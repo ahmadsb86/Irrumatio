@@ -1,0 +1,43 @@
+[gd_scene load_steps=6 format=4 uid="uid://21s0ks4oddnf"]
+
+[ext_resource type="Script" uid="uid://bph757g8pkcvr" path="res://ramp.gd" id="2_lamue"]
+[ext_resource type="Texture2D" uid="uid://c13614uxnj4h2" path="res://addons/kenney_prototype_textures/purple/texture_01.png" id="2_uq1p1"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_w0huv"]
+albedo_texture = ExtResource("2_uq1p1")
+uv1_triplanar = true
+texture_filter = 4
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_lamue"]
+_surfaces = [{
+"aabb": AABB(-0.5, -1.1, -1, 1, 1.1, 1),
+"attribute_data": PackedByteArray("AAAAAAAAAD4AAIA/AAAAPgAAgD8AAIA+AACAPwAAAD8AAIA/6aILPwAAAD8AAIA/AAAAAAAAgD4AAIA/AACAPgAAgD8AAMA+AACAPwAAgD4AAAAAAACAPgAAAAAAAAA+AACAPwAAAD4AAAAAAAAAPgAAAAAAAAAAAAAAPwAAgD8AAAAA6aILPwAAAAAAAAA/AAAAPwAAgD8AAAA/F110PwAAgD8AAAA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAAA+AAAAAAAAwD4AAIA/AADAPgAAgD8AAAA/AACAPwAAwD4AAAAAAADAPgAAAAAAAIA+AAAAAAAAAD8AAAA/F110PwAAAD8AAIA/AACAPwAAAD8AAAAAAAAAPwAAAAAAAMA+"),
+"format": 34359738391,
+"material": SubResource("StandardMaterial3D_w0huv"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 36,
+"vertex_data": PackedByteArray("AAAAv83MzL0AAAAAAAAAv83MzL0AAIC/AAAAvwAAAAAAAIC/AAAAvwAAAAAAAIC/AAAAv83MzL0AAIC/AAAAP83MjL8AAIC/AAAAvwAAAAAAAAAAAAAAvwAAAAAAAIC/AAAAPwAAgL8AAIC/AAAAvwAAAAAAAIC/AAAAvwAAAAAAAAAAAAAAv83MzL0AAAAAAAAAv83MzL0AAIC/AAAAv83MzL0AAAAAAAAAP83MjL8AAAAAAAAAP83MjL8AAAAAAAAAv83MzL0AAAAAAAAAvwAAAAAAAAAAAAAAP83MjL8AAIC/AAAAPwAAgL8AAIC/AAAAvwAAAAAAAIC/AAAAP83MjL8AAAAAAAAAP83MjL8AAIC/AAAAv83MzL0AAIC/AAAAPwAAgL8AAAAAAAAAPwAAgL8AAIC/AAAAP83MjL8AAIC/AAAAPwAAgL8AAIC/AAAAPwAAgL8AAAAAAAAAvwAAAAAAAAAAAAAAvwAAAAAAAAAAAAAAPwAAgL8AAAAAAAAAP83MjL8AAAAAAAAAP83MjL8AAIC/AAAAP83MjL8AAAAAAAAAPwAAgL8AAAAAAAD/f/////8AAP9//////wAA/3///////////wAA/7//////AAD/v/////8AAP+//7//v///////v/+///////+//7//////AAD/f/////8AAP9//////wAA/3///////z//P///////P/8///////8//z///////3//f////7//f/9/////v/9//3////+//////wAA/7//////AAD/v/////8AAP+//z//P///////P/8///////8//z//////////f/////////9//////////3///////7//v///////v/+///////+//7///////3//f////7//f/9/////v/9//3////+/////f/////////9//////////3//////")
+}]
+
+[sub_resource type="ConcavePolygonShape3D" id="ConcavePolygonShape3D_uq1p1"]
+data = PackedVector3Array(-0.5, -0.1, 0, -0.5, -0.1, -1, -0.5, 0, -1, -0.5, 0, -1, -0.5, -0.1, -1, 0.5, -1.1, -1, -0.5, 0, 0, -0.5, 0, -1, 0.5, -1, -1, -0.5, 0, -1, -0.5, 0, 0, -0.5, -0.1, 0, -0.5, -0.1, -1, -0.5, -0.1, 0, 0.5, -1.1, 0, 0.5, -1.1, 0, -0.5, -0.1, 0, -0.5, 0, 0, 0.5, -1.1, -1, 0.5, -1, -1, -0.5, 0, -1, 0.5, -1.1, 0, 0.5, -1.1, -1, -0.5, -0.1, -1, 0.5, -1, 0, 0.5, -1, -1, 0.5, -1.1, -1, 0.5, -1, -1, 0.5, -1, 0, -0.5, 0, 0, -0.5, 0, 0, 0.5, -1, 0, 0.5, -1.1, 0, 0.5, -1.1, -1, 0.5, -1.1, 0, 0.5, -1, 0)
+
+[node name="Ramp" type="StaticBody3D" groups=["buildable"]]
+collision_layer = 8
+script = ExtResource("2_lamue")
+
+[node name="CSGPolygon3D" type="CSGPolygon3D" parent="." groups=["buildable"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+visible = false
+collision_layer = 8
+polygon = PackedVector2Array(0.5, -1.1, -0.5, -0.1, -0.5, 0, 0.5, -1)
+material = SubResource("StandardMaterial3D_w0huv")
+
+[node name="CSGBakedMeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+mesh = SubResource("ArrayMesh_lamue")
+
+[node name="CSGBakedCollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+shape = SubResource("ConcavePolygonShape3D_uq1p1")

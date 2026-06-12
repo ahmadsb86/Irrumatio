@@ -1,0 +1,349 @@
+[gd_scene load_steps=100 format=3 uid="uid://coxwtwx7w24gy"]
+
+[ext_resource type="PackedScene" uid="uid://b2enjpopg0gmh" path="res://Assets/Characters/Dummy.glb" id="1_sukon"]
+[ext_resource type="Animation" uid="uid://4fhwidwjaqu4" path="res://Assets/Animations_Source/Animations/Crawling.res" id="2_ls2vd"]
+[ext_resource type="Animation" uid="uid://eirto1aghe5c" path="res://Assets/Animations_Source/Animations/Crouching.res" id="3_lob3m"]
+[ext_resource type="Animation" uid="uid://6ighikebdmvx" path="res://Assets/Animations_Source/Animations/Dodge_Backward.res" id="4_n67sn"]
+[ext_resource type="Animation" uid="uid://d10gx14plhu40" path="res://Assets/Animations_Source/Animations/Dodge_Forward.res" id="5_ivi1h"]
+[ext_resource type="Animation" uid="uid://dfb1v7b7h1vl6" path="res://Assets/Animations_Source/Animations/Dodge_Left.res" id="6_buid4"]
+[ext_resource type="Animation" uid="uid://das4d7d4pcfip" path="res://Assets/Animations_Source/Animations/Dodge_Right.res" id="7_8cptu"]
+[ext_resource type="Animation" uid="uid://2qsytr8mq662" path="res://Assets/Animations_Source/Animations/Jump_Full_Long.res" id="8_idvck"]
+[ext_resource type="Animation" uid="uid://h6c3lbv40vw" path="res://Assets/Animations_Source/Animations/Jump_Full_Short.res" id="9_v7d1h"]
+[ext_resource type="Animation" uid="uid://cn0qmsv2h2pfr" path="res://Assets/Animations_Source/Animations/Jump_Idle.res" id="10_qgk0k"]
+[ext_resource type="Animation" uid="uid://cia64h3wa3580" path="res://Assets/Animations_Source/Animations/Jump_Land.res" id="11_4aapf"]
+[ext_resource type="Animation" uid="uid://dh51ofu16b2um" path="res://Assets/Animations_Source/Animations/Jump_Start.res" id="12_bv8ha"]
+[ext_resource type="Animation" uid="uid://5ei4dbh6e3ct" path="res://Assets/Animations_Source/Animations/Melee_1H_Attack_Chop.res" id="13_vmagx"]
+[ext_resource type="Animation" uid="uid://clslpctux2hra" path="res://Assets/Animations_Source/Animations/Melee_1H_Attack_Jump_Chop.res" id="14_ctg07"]
+[ext_resource type="Animation" uid="uid://crv7gh8i0gtfd" path="res://Assets/Animations_Source/Animations/Melee_1H_Attack_Slice_Diagonal.res" id="15_gjnlt"]
+[ext_resource type="Animation" uid="uid://qjopae36nuj" path="res://Assets/Animations_Source/Animations/Melee_1H_Attack_Slice_Horizontal.res" id="16_sw5ce"]
+[ext_resource type="Animation" uid="uid://3rd5ocxx5wl6" path="res://Assets/Animations_Source/Animations/Melee_1H_Attack_Stab.res" id="17_5pulm"]
+[ext_resource type="Animation" uid="uid://im63ypnr7fw4" path="res://Assets/Animations_Source/Animations/Melee_2H_Attack_Chop.res" id="18_d7ms2"]
+[ext_resource type="Animation" uid="uid://dyl3su5vdgbd7" path="res://Assets/Animations_Source/Animations/Melee_2H_Attack_Slice.res" id="19_imxjh"]
+[ext_resource type="Animation" uid="uid://br3ry1obv5q3u" path="res://Assets/Animations_Source/Animations/Melee_2H_Attack_Spin.res" id="20_b0dcb"]
+[ext_resource type="Animation" uid="uid://bkh6emrmd0gnh" path="res://Assets/Animations_Source/Animations/Melee_2H_Attack_Spinning.res" id="21_wb5i1"]
+[ext_resource type="Animation" uid="uid://cajsbwo0r8cl6" path="res://Assets/Animations_Source/Animations/Melee_2H_Attack_Stab.res" id="22_iyinx"]
+[ext_resource type="Animation" uid="uid://dg7ns45ymhftv" path="res://Assets/Animations_Source/Animations/Melee_2H_Idle.res" id="23_2wesh"]
+[ext_resource type="Animation" uid="uid://6vrg87b2c22e" path="res://Assets/Animations_Source/Animations/Melee_Block.res" id="24_ehnp6"]
+[ext_resource type="Animation" uid="uid://dqlm6ux6agc6r" path="res://Assets/Animations_Source/Animations/Melee_Blocking.res" id="25_4bpv1"]
+[ext_resource type="Animation" uid="uid://cxyx5w0wiaajh" path="res://Assets/Animations_Source/Animations/Melee_Block_Attack.res" id="26_0yqed"]
+[ext_resource type="Animation" uid="uid://ctx0rxuy66gc0" path="res://Assets/Animations_Source/Animations/Melee_Block_Hit.res" id="27_kqih6"]
+[ext_resource type="Animation" uid="uid://wvdso4ta4o3k" path="res://Assets/Animations_Source/Animations/Melee_Dualwield_Attack_Chop.res" id="28_5jj8s"]
+[ext_resource type="Animation" uid="uid://dw0ryvjqn0jn1" path="res://Assets/Animations_Source/Animations/Melee_Dualwield_Attack_Slice.res" id="29_4p1ge"]
+[ext_resource type="Animation" uid="uid://bnuiru4eoe2o5" path="res://Assets/Animations_Source/Animations/Melee_Dualwield_Attack_Stab.res" id="30_e71nv"]
+[ext_resource type="Animation" uid="uid://cea1f01nydmwe" path="res://Assets/Animations_Source/Animations/Melee_Unarmed_Attack_Kick.res" id="31_xpsmn"]
+[ext_resource type="Animation" uid="uid://lsggi3xipg58" path="res://Assets/Animations_Source/Animations/Melee_Unarmed_Attack_Punch_A.res" id="32_qsvgx"]
+[ext_resource type="Animation" uid="uid://cquuntxexmcfy" path="res://Assets/Animations_Source/Animations/Melee_Unarmed_Idle.res" id="33_trp17"]
+[ext_resource type="Animation" uid="uid://ctim1ge5tyuv0" path="res://Assets/Animations_Source/Animations/Running_A.res" id="34_erine"]
+[ext_resource type="Animation" uid="uid://b42vsls871f5m" path="res://Assets/Animations_Source/Animations/Running_B.res" id="35_r32ci"]
+[ext_resource type="Animation" uid="uid://bqak44x0gy8rv" path="res://Assets/Animations_Source/Animations/Running_HoldingBow.res" id="36_ehi31"]
+[ext_resource type="Animation" uid="uid://cfscycuxy7im" path="res://Assets/Animations_Source/Animations/Running_HoldingRifle.res" id="37_v5c5t"]
+[ext_resource type="Animation" uid="uid://ku0b2q3mo58r" path="res://Assets/Animations_Source/Animations/Running_Strafe_Left.res" id="38_3e0ua"]
+[ext_resource type="Animation" uid="uid://cbf2pjjoe7v0c" path="res://Assets/Animations_Source/Animations/Running_Strafe_Right.res" id="39_iltil"]
+[ext_resource type="Animation" uid="uid://cn2u6k5sl2ded" path="res://Assets/Animations_Source/Animations/Sneaking.res" id="40_a1nqn"]
+[ext_resource type="Animation" uid="uid://djn01ylquo22q" path="res://Assets/Animations_Source/Animations/T-Pose.res" id="41_she7l"]
+[ext_resource type="Animation" uid="uid://i25fos4qu6f" path="res://Assets/Animations_Source/Animations/Walking_A.res" id="42_xmpku"]
+[ext_resource type="Animation" uid="uid://cmw55al7ywk7v" path="res://Assets/Animations_Source/Animations/Walking_B.res" id="43_y3jon"]
+[ext_resource type="Animation" uid="uid://bxvjcdkijf616" path="res://Assets/Animations_Source/Animations/Walking_Backwards.res" id="44_ju6hb"]
+[ext_resource type="Animation" uid="uid://cqs1wmi1ihn3s" path="res://Assets/Animations_Source/Animations/Walking_C.res" id="45_qpq8p"]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_lob3m"]
+animation = &"Player/Running_A"
+use_custom_timeline = true
+timeline_length = -1.0
+stretch_time_scale = false
+start_offset = 0.0
+loop_mode = 0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_n67sn"]
+animation = &"Player/Walking_Backwards"
+use_custom_timeline = true
+timeline_length = 0.5
+stretch_time_scale = true
+start_offset = 0.0
+loop_mode = 0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_ivi1h"]
+animation = &"Player/Running_A"
+use_custom_timeline = true
+timeline_length = 0.5
+stretch_time_scale = true
+start_offset = 0.0
+loop_mode = 0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_ls2vd"]
+animation = &"Player/Melee_Unarmed_Idle"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_v7d1h"]
+animation = &"Player/Jump_Idle"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_qgk0k"]
+animation = &"Player/Jump_Land"
+use_custom_timeline = true
+timeline_length = 0.4
+stretch_time_scale = true
+start_offset = 0.0
+loop_mode = 0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_4aapf"]
+animation = &"Player/Jump_Start"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_buid4"]
+animation = &"Player/Running_Strafe_Left"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_sukon"]
+animation = &"Player/Melee_Unarmed_Attack_Punch_A"
+use_custom_timeline = true
+timeline_length = 0.5
+stretch_time_scale = true
+start_offset = 0.0
+loop_mode = 0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_8cptu"]
+animation = &"Player/Running_Strafe_Right"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_idvck"]
+animation = &"Player/Melee_1H_Attack_Slice_Diagonal"
+use_custom_timeline = true
+timeline_length = 0.5
+stretch_time_scale = true
+start_offset = 0.0
+loop_mode = 0
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_v7d1h"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_qgk0k"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_4aapf"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_bv8ha"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_vmagx"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ctg07"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_gjnlt"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_sw5ce"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_5pulm"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_d7ms2"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_imxjh"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_b0dcb"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_wb5i1"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_iyinx"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_2wesh"]
+xfade_time = 0.1
+switch_mode = 2
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ehnp6"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_4bpv1"]
+xfade_time = 0.1
+switch_mode = 2
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_0yqed"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_kqih6"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_5jj8s"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_4p1ge"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_e71nv"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_xpsmn"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_qsvgx"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_trp17"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_erine"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_r32ci"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ehi31"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_v5c5t"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_3e0ua"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_iltil"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_a1nqn"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_she7l"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_xmpku"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_y3jon"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_sukon"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ls2vd"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_lob3m"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_n67sn"]
+xfade_time = 0.1
+switch_mode = 2
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ivi1h"]
+xfade_time = 0.1
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_lob3m"]
+states/End/position = Vector2(1160, 83)
+states/Player_Running_A/node = SubResource("AnimationNodeAnimation_lob3m")
+states/Player_Running_A/position = Vector2(1175, 206)
+states/Start/position = Vector2(292, 248)
+states/back/node = SubResource("AnimationNodeAnimation_n67sn")
+states/back/position = Vector2(485, -45)
+states/forward/node = SubResource("AnimationNodeAnimation_ivi1h")
+states/forward/position = Vector2(384, 123)
+states/idle/node = SubResource("AnimationNodeAnimation_ls2vd")
+states/idle/position = Vector2(518, 281)
+states/jump_idle/node = SubResource("AnimationNodeAnimation_v7d1h")
+states/jump_idle/position = Vector2(791, 408)
+states/jump_land/node = SubResource("AnimationNodeAnimation_qgk0k")
+states/jump_land/position = Vector2(619, 408)
+states/jump_start/node = SubResource("AnimationNodeAnimation_4aapf")
+states/jump_start/position = Vector2(783, 281)
+states/left/node = SubResource("AnimationNodeAnimation_buid4")
+states/left/position = Vector2(873, 123)
+states/punch/node = SubResource("AnimationNodeAnimation_sukon")
+states/punch/position = Vector2(287, 501)
+states/right/node = SubResource("AnimationNodeAnimation_8cptu")
+states/right/position = Vector2(783, -45)
+states/slice/node = SubResource("AnimationNodeAnimation_idvck")
+states/slice/position = Vector2(518, 501)
+transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_v7d1h"), "idle", "forward", SubResource("AnimationNodeStateMachineTransition_qgk0k"), "forward", "idle", SubResource("AnimationNodeStateMachineTransition_4aapf"), "left", "right", SubResource("AnimationNodeStateMachineTransition_bv8ha"), "right", "left", SubResource("AnimationNodeStateMachineTransition_vmagx"), "forward", "left", SubResource("AnimationNodeStateMachineTransition_ctg07"), "left", "forward", SubResource("AnimationNodeStateMachineTransition_gjnlt"), "forward", "right", SubResource("AnimationNodeStateMachineTransition_sw5ce"), "right", "forward", SubResource("AnimationNodeStateMachineTransition_5pulm"), "idle", "left", SubResource("AnimationNodeStateMachineTransition_d7ms2"), "left", "idle", SubResource("AnimationNodeStateMachineTransition_imxjh"), "idle", "right", SubResource("AnimationNodeStateMachineTransition_b0dcb"), "right", "idle", SubResource("AnimationNodeStateMachineTransition_wb5i1"), "idle", "punch", SubResource("AnimationNodeStateMachineTransition_iyinx"), "punch", "idle", SubResource("AnimationNodeStateMachineTransition_2wesh"), "idle", "slice", SubResource("AnimationNodeStateMachineTransition_ehnp6"), "slice", "idle", SubResource("AnimationNodeStateMachineTransition_4bpv1"), "forward", "back", SubResource("AnimationNodeStateMachineTransition_0yqed"), "back", "forward", SubResource("AnimationNodeStateMachineTransition_kqih6"), "back", "left", SubResource("AnimationNodeStateMachineTransition_5jj8s"), "left", "back", SubResource("AnimationNodeStateMachineTransition_4p1ge"), "back", "idle", SubResource("AnimationNodeStateMachineTransition_e71nv"), "idle", "back", SubResource("AnimationNodeStateMachineTransition_xpsmn"), "back", "right", SubResource("AnimationNodeStateMachineTransition_qsvgx"), "right", "back", SubResource("AnimationNodeStateMachineTransition_trp17"), "jump_start", "left", SubResource("AnimationNodeStateMachineTransition_erine"), "left", "jump_start", SubResource("AnimationNodeStateMachineTransition_r32ci"), "jump_start", "right", SubResource("AnimationNodeStateMachineTransition_ehi31"), "right", "jump_start", SubResource("AnimationNodeStateMachineTransition_v5c5t"), "jump_start", "idle", SubResource("AnimationNodeStateMachineTransition_3e0ua"), "idle", "jump_start", SubResource("AnimationNodeStateMachineTransition_iltil"), "jump_start", "forward", SubResource("AnimationNodeStateMachineTransition_a1nqn"), "forward", "jump_start", SubResource("AnimationNodeStateMachineTransition_she7l"), "jump_start", "back", SubResource("AnimationNodeStateMachineTransition_xmpku"), "back", "jump_start", SubResource("AnimationNodeStateMachineTransition_y3jon"), "jump_start", "jump_idle", SubResource("AnimationNodeStateMachineTransition_sukon"), "jump_idle", "jump_land", SubResource("AnimationNodeStateMachineTransition_ls2vd"), "jump_idle", "idle", SubResource("AnimationNodeStateMachineTransition_lob3m"), "jump_land", "idle", SubResource("AnimationNodeStateMachineTransition_n67sn"), "idle", "jump_idle", SubResource("AnimationNodeStateMachineTransition_ivi1h")]
+graph_offset = Vector2(-8, -110)
+
+[sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_n67sn"]
+nodes/StateMachine/node = SubResource("AnimationNodeStateMachine_lob3m")
+nodes/StateMachine/position = Vector2(-276.15335, 191.56998)
+node_connections = [&"output", 0, &"StateMachine"]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_nk1yx"]
+_data = {
+&"Crawling": ExtResource("2_ls2vd"),
+&"Crouching": ExtResource("3_lob3m"),
+&"Dodge_Backward": ExtResource("4_n67sn"),
+&"Dodge_Forward": ExtResource("5_ivi1h"),
+&"Dodge_Left": ExtResource("6_buid4"),
+&"Dodge_Right": ExtResource("7_8cptu"),
+&"Jump_Full_Long": ExtResource("8_idvck"),
+&"Jump_Full_Short": ExtResource("9_v7d1h"),
+&"Jump_Idle": ExtResource("10_qgk0k"),
+&"Jump_Land": ExtResource("11_4aapf"),
+&"Jump_Start": ExtResource("12_bv8ha"),
+&"Melee_1H_Attack_Chop": ExtResource("13_vmagx"),
+&"Melee_1H_Attack_Jump_Chop": ExtResource("14_ctg07"),
+&"Melee_1H_Attack_Slice_Diagonal": ExtResource("15_gjnlt"),
+&"Melee_1H_Attack_Slice_Horizontal": ExtResource("16_sw5ce"),
+&"Melee_1H_Attack_Stab": ExtResource("17_5pulm"),
+&"Melee_2H_Attack_Chop": ExtResource("18_d7ms2"),
+&"Melee_2H_Attack_Slice": ExtResource("19_imxjh"),
+&"Melee_2H_Attack_Spin": ExtResource("20_b0dcb"),
+&"Melee_2H_Attack_Spinning": ExtResource("21_wb5i1"),
+&"Melee_2H_Attack_Stab": ExtResource("22_iyinx"),
+&"Melee_2H_Idle": ExtResource("23_2wesh"),
+&"Melee_Block": ExtResource("24_ehnp6"),
+&"Melee_Block_Attack": ExtResource("26_0yqed"),
+&"Melee_Block_Hit": ExtResource("27_kqih6"),
+&"Melee_Blocking": ExtResource("25_4bpv1"),
+&"Melee_Dualwield_Attack_Chop": ExtResource("28_5jj8s"),
+&"Melee_Dualwield_Attack_Slice": ExtResource("29_4p1ge"),
+&"Melee_Dualwield_Attack_Stab": ExtResource("30_e71nv"),
+&"Melee_Unarmed_Attack_Kick": ExtResource("31_xpsmn"),
+&"Melee_Unarmed_Attack_Punch_A": ExtResource("32_qsvgx"),
+&"Melee_Unarmed_Idle": ExtResource("33_trp17"),
+&"Running_A": ExtResource("34_erine"),
+&"Running_B": ExtResource("35_r32ci"),
+&"Running_HoldingBow": ExtResource("36_ehi31"),
+&"Running_HoldingRifle": ExtResource("37_v5c5t"),
+&"Running_Strafe_Left": ExtResource("38_3e0ua"),
+&"Running_Strafe_Right": ExtResource("39_iltil"),
+&"Sneaking": ExtResource("40_a1nqn"),
+&"T-Pose": ExtResource("41_she7l"),
+&"Walking_A": ExtResource("42_xmpku"),
+&"Walking_B": ExtResource("43_y3jon"),
+&"Walking_Backwards": ExtResource("44_ju6hb"),
+&"Walking_C": ExtResource("45_qpq8p")
+}
+
+[node name="Dummy" instance=ExtResource("1_sukon")]
+
+[node name="Rig_Medium" parent="." index="0"]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="Skeleton3D" parent="Rig_Medium" index="0"]
+bones/2/rotation = Quaternion(0.9998491, 7.426558e-08, -3.1726263e-08, 0.017373193)
+bones/3/rotation = Quaternion(0.10622513, -6.865223e-08, 7.376966e-08, 0.99434215)
+bones/4/rotation = Quaternion(-0.45523903, 1.6598169e-07, 2.2507112e-09, 0.8903693)
+bones/5/rotation = Quaternion(2.1219837e-08, 0.92035496, -0.3910841, 6.450607e-08)
+bones/8/rotation = Quaternion(-0.51412165, 0.48546773, 0.48546776, 0.5141218)
+bones/9/rotation = Quaternion(1.49426e-09, 6.228117e-08, 0.055285532, 0.99847066)
+bones/11/rotation = Quaternion(1.1999162e-09, -9.210969e-08, 5.4551956e-06, 1)
+bones/12/rotation = Quaternion(1.6805921e-09, -1.6805919e-09, 0.7071068, 0.7071067)
+bones/14/rotation = Quaternion(-0.5141216, -0.48546767, -0.48546773, 0.5141217)
+bones/15/rotation = Quaternion(1.4942605e-09, -6.228117e-08, -0.055285532, 0.99847066)
+bones/17/rotation = Quaternion(1.2001637e-09, 1.3589292e-07, -5.4551956e-06, 1)
+bones/18/rotation = Quaternion(1.6806122e-09, 1.680612e-09, -0.7071068, 0.7071067)
+bones/19/rotation = Quaternion(0.9998491, -7.13275e-08, -1.20427455e-08, 0.017373193)
+bones/20/rotation = Quaternion(0.10622513, 6.8652206e-08, -7.376967e-08, 0.99434215)
+bones/21/rotation = Quaternion(-0.45523903, 1.619773e-08, -3.435674e-08, 0.8903693)
+bones/22/rotation = Quaternion(4.7759816e-08, 0.92035496, -0.3910841, 5.801577e-08)
+
+[node name="AnimationTree" type="AnimationTree" parent="." index="1"]
+tree_root = SubResource("AnimationNodeBlendTree_n67sn")
+anim_player = NodePath("../AnimationPlayer")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." index="2"]
+libraries = {
+&"Player": SubResource("AnimationLibrary_nk1yx")
+}

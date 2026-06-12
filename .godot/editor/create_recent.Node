@@ -1,0 +1,14 @@
+TextureRect
+AnimatedSprite2D
+AnimationTree
+Node3D
+AnimationPlayer
+Camera3D
+SubViewport
+SubViewportContainer
+AnimatedSprite3D
+StaticBody3D
+CollisionPolygon3D
+Area3D
+CSGPolygon3D
+Node
