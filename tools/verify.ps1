@@ -43,7 +43,7 @@ function Invoke-Godot([string[]]$godotArgs, [string]$showPattern) {
 
 Push-Location $project
 try {
-    $gdFiles = git ls-files --cached --others --exclude-standard "*.gd" | Where-Object { $_ -notlike "addons/*" -and $_ -notlike ".claude/*" }
+    $gdFiles = git ls-files --cached --others --exclude-standard "*.gd" | Where-Object { $_ -notlike "addons/*" -and $_ -notlike "agent-skills/*" }
 
     Invoke-Step "Import" { Invoke-Godot @("--headless", "--path", ".", "--import") ""; $global:LASTEXITCODE = 0 }
     Invoke-Step "Compile check (typed)" {
