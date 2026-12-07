@@ -28,6 +28,7 @@ const TESTS: Array[String] = [
 	"test_floor_placement_looking_ahead",
 	"test_ramp_placement_looking_down",
 	"test_no_building_in_the_air",
+	"test_no_building_right_after_landing",
 	"test_preview_follows_build_tool",
 ]
 
@@ -276,4 +277,14 @@ func test_no_building_in_the_air() -> bool:
 	check(not player.is_on_floor(), "player is airborne")
 	check(player.build_controller.placement_to_build(BuildController.FLOOR).is_empty(), "no floor mid-air")
 	check(player.build_controller.placement_to_build(BuildController.RAMP).is_empty(), "no ramp mid-air")
+	return true
+
+
+func test_no_building_right_after_landing() -> bool:
+	await _look(0.0, 0.0)
+	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "can build after standing")
+	player.build_controller.grounded_time = 0.0  # as if this frame were a bhop landing
+	check(player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "no build on the landing frame")
+	await _physics_frames(ceili(BuildController.GROUND_TIME_TO_BUILD * Engine.physics_ticks_per_second) + 1)
+	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "build works after the wait")
 	return true

@@ -104,6 +104,7 @@ func _physics_process(delta: float) -> void:
 		sync_velocity = velocity
 		sync_rotation = rotation.y
 		_update_animations()
+		build_controller.tick(delta)
 		build_controller.update_preview(held_items.equipped == HeldItems.BUILD)
 	else:
 		_handle_remote_interpolation(delta)

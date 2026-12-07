@@ -13,11 +13,15 @@ extends RefCounted
 
 const FLOOR := PlacementRules.FLOOR
 const RAMP := PlacementRules.RAMP
+## Seconds on the ground before building works. A bhop touches the ground for a
+## single physics frame, so this blocks building mid-bhop but not after a landing.
+const GROUND_TIME_TO_BUILD := 0.15
 
 var player: Player
 var build_ray: RayCast3D
 var preview: BuildPreview
 var last_build: String = FLOOR  # piece the build tool's primary click builds
+var grounded_time := 0.0  # seconds the player has been standing on the ground
 
 
 func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
@@ -35,8 +39,8 @@ func placement_to_build(kind: String) -> Dictionary:
 
 ## Where `kind` would go right now, without changing the selected piece.
 func placement_for(kind: String) -> Dictionary:
-	if not player.is_on_floor():
-		return {}  # no building while airborne
+	if not player.is_on_floor() or grounded_time < GROUND_TIME_TO_BUILD:
+		return {}  # no building while airborne or mid-bhop
 	var origin := build_ray.global_position
 	var full := build_ray.to_global(build_ray.target_position) - origin
 	var max_t := full.length()
@@ -49,6 +53,11 @@ func placement_for(kind: String) -> Dictionary:
 ## The grid axis the player's body faces (yaw only, so pitch never flips it).
 func facing() -> Vector3:
 	return PlacementRules.snap_axis(-player.global_transform.basis.z)
+
+
+## Call every physics frame, after movement: tracks how long the player has stood still on the ground.
+func tick(delta: float) -> void:
+	grounded_time = grounded_time + delta if player.is_on_floor() else 0.0
 
 
 ## Call every physics frame: outline the last piece while the build tool is held.
