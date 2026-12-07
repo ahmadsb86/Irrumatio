@@ -1,25 +1,20 @@
 extends Node3D
 class_name BuildPreview
 
-# Local-only hologram shown while a build button is held.
-# Draws the outline of the piece that would be built, plus a highlight on the
-# edge of the existing piece it latches onto. Nothing here has collision, so it
-# never blocks the build raycast.
+# Local-only hologram shown while the build tool is equipped.
+# Draws the outline of the piece that would be built. Nothing here has
+# collision, so it never blocks the build raycast.
 
-const COLOR_VALID := Color(0.35, 0.85, 1.0)
+const COLOR_VALID := Color(1.0, 1.0, 1.0)
 const COLOR_INVALID := Color(1.0, 0.3, 0.3)
-const COLOR_EDGE := Color(1.0, 0.85, 0.2)
-const EDGE_THICKNESS := 0.03
-const LATCH_THICKNESS := 0.045
+const EDGE_THICKNESS := 0.018
 const FILL_ALPHA := 0.12
 
 var _piece_root: Node3D
 var _floor_shape: Node3D
 var _ramp_shape: Node3D
-var _latch: MeshInstance3D
 var _line_mat: StandardMaterial3D
 var _fill_mat: StandardMaterial3D
-var _latch_mat: StandardMaterial3D
 var _time := 0.0
 
 func _ready() -> void:
@@ -27,9 +22,6 @@ func _ready() -> void:
 	_line_mat = _make_material(COLOR_VALID, 0.9)
 	_line_mat.no_depth_test = true # outline stays visible when the spot is behind or inside other pieces
 	_fill_mat = _make_material(COLOR_VALID, FILL_ALPHA)
-	_latch_mat = _make_material(COLOR_EDGE, 0.95)
-	_latch_mat.no_depth_test = true # always visible, even behind the piece
-	_latch_mat.render_priority = 1
 
 	_piece_root = Node3D.new()
 	add_child(_piece_root)
@@ -46,24 +38,15 @@ func _ready() -> void:
 	_ramp_shape = _make_prism(ramp_pts)
 	_piece_root.add_child(_ramp_shape)
 
-	_latch = MeshInstance3D.new()
-	var bar := BoxMesh.new()
-	bar.size = Vector3(1.0 + LATCH_THICKNESS, LATCH_THICKNESS, LATCH_THICKNESS)
-	_latch.mesh = bar
-	_latch.material_override = _latch_mat
-	_latch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_latch)
-
 	hide_all()
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
 	_time += delta
-	# Gentle pulse so the hologram and latched edge read as "not built yet".
+	# Gentle pulse so the hologram reads as "not built yet".
 	var pulse := 0.75 + 0.25 * sin(_time * 6.0)
 	_line_mat.albedo_color.a = 0.9 * pulse
-	_latch_mat.albedo_color.a = 0.95 * pulse
 
 ## kind: "floor" or "ramp". yaw: the same rotation.y the real piece would get.
 func show_piece(kind: String, pos: Vector3, yaw: float, valid: bool) -> void:
@@ -77,19 +60,8 @@ func show_piece(kind: String, pos: Vector3, yaw: float, valid: bool) -> void:
 	_line_mat.albedo_color = Color(c, _line_mat.albedo_color.a)
 	_fill_mat.albedo_color = Color(c, FILL_ALPHA)
 
-## center: midpoint of the edge. normal: horizontal axis direction the edge faces
-## (the edge itself runs perpendicular to it).
-func show_latch(center: Vector3, normal: Vector3, valid: bool) -> void:
-	_latch.visible = true
-	_latch.global_position = center
-	# BoxMesh's long side is X; turn it so it runs perpendicular to the normal.
-	_latch.rotation = Vector3(0, 0.0 if abs(normal.z) > abs(normal.x) else PI / 2.0, 0)
-	_latch_mat.albedo_color = Color(COLOR_EDGE if valid else COLOR_INVALID, _latch_mat.albedo_color.a)
-
 func hide_all() -> void:
 	visible = false
-	if _latch:
-		_latch.visible = false
 
 func _make_material(c: Color, alpha: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

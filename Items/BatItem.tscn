@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.71, 0.49, 0.29, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Grip"]
+albedo_color = Color(0.13, 0.13, 0.15, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="BarrelMesh"]
+top_radius = 0.06
+bottom_radius = 0.032
+height = 0.55
+radial_segments = 16
+
+[sub_resource type="SphereMesh" id="TipMesh"]
+radius = 0.06
+height = 0.06
+is_hemisphere = true
+radial_segments = 16
+rings = 4
+
+[sub_resource type="CylinderMesh" id="HandleMesh"]
+top_radius = 0.028
+bottom_radius = 0.026
+height = 0.3
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="KnobMesh"]
+top_radius = 0.04
+bottom_radius = 0.042
+height = 0.035
+radial_segments = 12
+
+[node name="BatItem" type="Node3D"]
+
+[node name="Barrel" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("BarrelMesh")
+surface_material_override/0 = SubResource("Wood")
+
+[node name="Tip" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.745, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("TipMesh")
+surface_material_override/0 = SubResource("Wood")
+
+[node name="Handle" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("HandleMesh")
+surface_material_override/0 = SubResource("Grip")
+
+[node name="Knob" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.115, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("KnobMesh")
+surface_material_override/0 = SubResource("Wood")

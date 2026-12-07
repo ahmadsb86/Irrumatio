@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Metal"]
+albedo_color = Color(0.32, 0.34, 0.38, 1)
+metallic = 0.6
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Body"]
+albedo_color = Color(0.95, 0.55, 0.12, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Glow"]
+albedo_color = Color(0.45, 0.9, 1, 1)
+emission_enabled = true
+emission = Color(0.35, 0.85, 1, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="CylinderMesh" id="HandleMesh"]
+top_radius = 0.026
+bottom_radius = 0.028
+height = 0.36
+radial_segments = 12
+
+[sub_resource type="BoxMesh" id="HeadMesh"]
+size = Vector3(0.26, 0.11, 0.11)
+
+[sub_resource type="BoxMesh" id="StripeMesh"]
+size = Vector3(0.2, 0.025, 0.115)
+
+[sub_resource type="BoxMesh" id="NozzleMesh"]
+size = Vector3(0.05, 0.07, 0.07)
+
+[node name="BuildToolItem" type="Node3D"]
+
+[node name="Handle" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("HandleMesh")
+surface_material_override/0 = SubResource("Metal")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("HeadMesh")
+surface_material_override/0 = SubResource("Body")
+
+[node name="GlowStripe" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("StripeMesh")
+surface_material_override/0 = SubResource("Glow")
+
+[node name="Nozzle" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.155, 0.3, 0)
+layers = 16
+cast_shadow = 0
+mesh = SubResource("NozzleMesh")
+surface_material_override/0 = SubResource("Metal")

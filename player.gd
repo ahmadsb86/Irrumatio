@@ -13,9 +13,16 @@ var building_registry = {} # Stores Vector3: String (type)
 
 var can_attack = true
 
-# Build preview (local only): "", "floor" or "ramp" while a build button is held
-var build_mode: String = ""
+# Held items (local only)
+const ITEM_BAT = "bat"
+const ITEM_BUILD = "build"
+var equipped: String = ITEM_BAT
+var last_build: String = "floor" # piece the build tool previews and builds
 var build_preview: BuildPreview
+var bat_item: Node3D
+var build_tool_item: Node3D
+var bat_item_scene = preload("res://Items/BatItem.tscn")
+var build_tool_item_scene = preload("res://Items/BuildToolItem.tscn")
 var fps_label: Label
 var speed_label: Label
 var bhop_label: Label
@@ -88,6 +95,7 @@ func _ready():
 	if synchronizer.is_multiplayer_authority():
 		build_preview = BuildPreview.new()
 		add_child(build_preview)
+		_setup_held_items()
 
 	
 	#building_registry[Vector3(1,-1,0)] = "floor" # Registry Update	
@@ -470,73 +478,93 @@ func _input(event):
 
 	if event is InputEventKey and event.is_pressed() and event.keycode == KEY_P:
 		print_building_registry()
-	if event.is_action_pressed("attack") and build_mode != "":
-		cancel_build() # attack while holding a build button cancels the build
-		return
-	if event.is_action_pressed("attack") and can_attack:
-		hand_cam_playback.travel("slice")
-		can_attack = false # "Lock" the attack
-		hand_cam_playback.travel("slice")
-		perform_attack_attempt()
-		# Wait for 0.5 seconds then "Unlock"
-		await get_tree().create_timer(0.5).timeout
-		can_attack = true
-		
-	# Build: hold to preview, release to build.
+
+	# Item switching: 1 = bat, 2 = build tool, mouse wheel toggles.
+	if event is InputEventKey and event.is_pressed() and not event.echo:
+		if event.keycode == KEY_1:
+			equip(ITEM_BAT)
+		elif event.keycode == KEY_2:
+			equip(ITEM_BUILD)
+	if event is InputEventMouseButton and event.pressed and \
+			(event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		equip(ITEM_BUILD if equipped == ITEM_BAT else ITEM_BAT)
+
+	# Floor / ramp buttons: switch to the build tool and build right away.
 	if event.is_action_pressed("floor"):
-		build_mode = "floor"
+		_build_now("floor")
 	elif event.is_action_pressed("ramp"):
-		build_mode = "ramp"
-	elif build_mode != "" and event.is_action_released(build_mode):
-		_finish_build()
+		_build_now("ramp")
+	elif event.is_action_pressed("attack"):
+		if equipped == ITEM_BUILD:
+			_build_now(last_build) # primary click with the build tool builds the selected piece
+		elif can_attack:
+			hand_cam_playback.travel("slice")
+			can_attack = false # "Lock" the attack
+			perform_attack_attempt()
+			# Wait for 0.5 seconds then "Unlock"
+			await get_tree().create_timer(0.5).timeout
+			can_attack = true
+
+# --- Items ----------------------------------------------------------------------
+
+func equip(item: String) -> void:
+	equipped = item
+	if bat_item:
+		bat_item.visible = item == ITEM_BAT
+	if build_tool_item:
+		build_tool_item.visible = item == ITEM_BUILD
+	if item != ITEM_BUILD and build_preview:
+		build_preview.hide_all()
+
+# Puts the bat and build tool in the first-person hand (the HUD arm rig).
+func _setup_held_items() -> void:
+	var skeleton: Skeleton3D = $HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D
+	var slot := BoneAttachment3D.new()
+	slot.name = "HandSlot"
+	slot.bone_name = "handslot.r"
+	skeleton.add_child(slot)
+	bat_item = bat_item_scene.instantiate()
+	build_tool_item = build_tool_item_scene.instantiate()
+	slot.add_child(bat_item)
+	slot.add_child(build_tool_item)
+	equip(equipped)
 
 # --- Building -----------------------------------------------------------------
-# Placement is computed every physics frame while a build button is held, so the
-# hologram shows exactly what releasing the button will build.
-# A placement is a Dictionary:
-#   pos: Vector3           where the piece goes (integer grid)
-#   dir: Vector3           ramp pointing direction (ramps only)
-#   latch_center: Vector3  midpoint of the existing piece's edge it attaches to
-#   latch_normal: Vector3  horizontal direction that edge faces
-# An empty Dictionary means there is nothing to latch onto.
+# While the build tool is equipped, the placement for the last-used piece type is
+# computed every physics frame and shown as a hologram. Pressing floor / ramp
+# (or primary click with the build tool) builds immediately where it shows.
+# A placement is a Dictionary { pos: Vector3, dir: Vector3 (ramps only) };
+# an empty Dictionary means there is nothing to build off.
 
 func _update_build_preview() -> void:
 	if not build_preview:
 		return
-	if build_mode == "" or not is_on_floor():
+	if equipped != ITEM_BUILD or not is_on_floor():
 		build_preview.hide_all()
 		return
-	var p := compute_placement(build_mode)
+	var p := compute_placement(last_build)
 	if p.is_empty():
 		build_preview.hide_all()
 		return
-	var valid := is_placement_valid(p)
-	var yaw: float = ramp_yaw(p.dir) if build_mode == "ramp" else 0.0
-	build_preview.show_piece(build_mode, p.pos, yaw, valid)
-	build_preview.show_latch(p.latch_center, p.latch_normal, valid)
+	var yaw: float = ramp_yaw(p.dir) if last_build == "ramp" else 0.0
+	build_preview.show_piece(last_build, p.pos, yaw, is_placement_valid(p))
 
-func _finish_build() -> void:
-	var mode := build_mode
-	build_mode = ""
-	if build_preview:
-		build_preview.hide_all()
+func _build_now(kind: String) -> void:
+	last_build = kind
+	if equipped != ITEM_BUILD:
+		equip(ITEM_BUILD)
 	if not is_on_floor():
 		return
-	var p := compute_placement(mode)
+	var p := compute_placement(kind)
 	if p.is_empty() or not is_placement_valid(p):
 		return
-	if mode == "floor":
+	if kind == "floor":
 		request_floor.rpc_id(1, p.pos)
 	else:
 		request_ramp.rpc_id(1, p.pos, p.dir)
 
-func cancel_build() -> void:
-	build_mode = ""
-	if build_preview:
-		build_preview.hide_all()
-
 func is_placement_valid(p: Dictionary) -> bool:
-	# Mirrors the server's checks so a green preview means the build will land.
+	# Mirrors the server's checks so a white preview means the build will land.
 	return not is_buildable_at_location(p.pos) \
 		and global_position.distance_to(p.pos) <= SERVER_REACH + 2.0
 
@@ -545,13 +573,7 @@ func compute_placement(kind: String) -> Dictionary:
 
 # Horizontal look direction snapped to the nearest grid axis.
 func _snapped_look_dir() -> Vector3:
-	var d = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-	d.y = 0
-	if abs(d.x) > abs(d.z):
-		d.z = 0
-	else:
-		d.x = 0
-	return d.normalized()
+	return _snap_axis(build_ray.to_global(build_ray.target_position) - build_ray.global_position)
 
 # Snap a horizontal offset to the nearest grid axis.
 func _snap_axis(v: Vector3) -> Vector3:
@@ -570,16 +592,6 @@ func _ground_piece():
 		return ground_cast.get_collider()
 	return null
 
-func _placement(pos: Vector3, dir: Vector3, latch_center: Vector3, latch_normal: Vector3) -> Dictionary:
-	return {"pos": pos, "dir": dir, "latch_center": latch_center, "latch_normal": latch_normal}
-
-# Edge of a ramp: the high lip (top) or the low lip (bottom).
-func _ramp_lip(ramp, top: bool) -> Vector3:
-	var pointing = ramp.get_pointing()
-	if top:
-		return ramp.global_position + pointing * 0.5
-	return ramp.global_position - pointing * 0.5 + Vector3(0, -1, 0)
-
 func compute_floor_placement() -> Dictionary:
 	if build_ray.is_colliding():
 		var target = build_ray.get_collider()
@@ -588,27 +600,21 @@ func compute_floor_placement() -> Dictionary:
 		var diff = build_ray.get_collision_point() - target.global_position
 		if target is Ramp:
 			var pointing = target.get_pointing()
-			var top = abs(diff.y) <= 0.5
-			var pos = target.global_position + pointing if top \
-				else target.global_position - pointing + Vector3(0, -1, 0)
-			return _placement(pos, Vector3.ZERO, _ramp_lip(target, top), pointing)
+			if abs(diff.y) <= 0.5:
+				return {"pos": target.global_position + pointing, "dir": Vector3.ZERO}
+			return {"pos": target.global_position - pointing + Vector3(0, -1, 0), "dir": Vector3.ZERO}
 		if target is Floor:
-			var d = _snap_axis(diff)
-			return _placement(target.global_position + d, Vector3.ZERO,
-				target.global_position + d * 0.5, d)
+			return {"pos": target.global_position + _snap_axis(diff), "dir": Vector3.ZERO}
 		return {}
 
 	var ground = _ground_piece()
 	if ground is Floor:
-		var d = _snapped_look_dir()
-		return _placement(ground.global_position + d, Vector3.ZERO,
-			ground.global_position + d * 0.5, d)
+		return {"pos": ground.global_position + _snapped_look_dir(), "dir": Vector3.ZERO}
 	if ground is Ramp:
 		var pointing = ground.get_pointing()
-		var top = _snapped_look_dir().dot(pointing) >= 0
-		var pos = ground.global_position + pointing if top \
-			else ground.global_position - pointing + Vector3(0, -1, 0)
-		return _placement(pos, Vector3.ZERO, _ramp_lip(ground, top), pointing)
+		if _snapped_look_dir().dot(pointing) >= 0:
+			return {"pos": ground.global_position + pointing, "dir": Vector3.ZERO}
+		return {"pos": ground.global_position - pointing + Vector3(0, -1, 0), "dir": Vector3.ZERO}
 	return {}
 
 func compute_ramp_placement() -> Dictionary:
@@ -619,28 +625,23 @@ func compute_ramp_placement() -> Dictionary:
 		var diff = build_ray.get_collision_point() - target.global_position
 		if target is Ramp:
 			var pointing = target.get_pointing()
-			var top = abs(diff.y) <= 0.5
-			var pos = target.global_position + pointing + Vector3(0, 1, 0) if top \
-				else target.global_position - pointing + Vector3(0, -1, 0)
-			return _placement(pos, pointing, _ramp_lip(target, top), pointing)
+			if abs(diff.y) <= 0.5:
+				return {"pos": target.global_position + pointing + Vector3(0, 1, 0), "dir": pointing}
+			return {"pos": target.global_position - pointing + Vector3(0, -1, 0), "dir": pointing}
 		if target is Floor:
 			# Ramp sits above the floor tile, its foot on the edge being aimed at.
-			var d = _snap_axis(diff)
-			return _placement(target.global_position + Vector3(0, 1, 0), -d,
-				target.global_position + d * 0.5, d)
+			return {"pos": target.global_position + Vector3(0, 1, 0), "dir": -_snap_axis(diff)}
 		return {}
 
 	var ground = _ground_piece()
 	if ground is Floor:
 		var d = _snapped_look_dir()
-		return _placement(ground.global_position + Vector3(0, 1, 0) + d, d,
-			ground.global_position + d * 0.5, d)
+		return {"pos": ground.global_position + Vector3(0, 1, 0) + d, "dir": d}
 	if ground is Ramp:
 		var pointing = ground.get_pointing()
-		var top = _snapped_look_dir().dot(pointing) >= 0
-		var pos = ground.global_position + pointing + Vector3(0, 1, 0) if top \
-			else ground.global_position - pointing + Vector3(0, -1, 0)
-		return _placement(pos, pointing, _ramp_lip(ground, top), pointing)
+		if _snapped_look_dir().dot(pointing) >= 0:
+			return {"pos": ground.global_position + pointing + Vector3(0, 1, 0), "dir": pointing}
+		return {"pos": ground.global_position - pointing + Vector3(0, -1, 0), "dir": pointing}
 	return {}
 
 # rotation.y a ramp gets for a pointing direction (inverse of Ramp.get_pointing()).
