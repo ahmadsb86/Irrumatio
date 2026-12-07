@@ -175,7 +175,9 @@ player.tscn / player.gd        Player root: authority setup, synced state, ALL R
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
 player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
-building/build_controller.gd   BuildController: original rule-based placement        [owner only]
+building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
+building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
+building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
 building/seed_layout.gd        SeedLayout: the starting arena pieces
 floor.tscn / floor.gd          Buildable floor (class_name Floor)
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
@@ -190,16 +192,21 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Grid: pieces snap to integer coordinates. `building_registry`
   (`Vector3 -> String`, one copy per peer) tracks occupancy: `"floor"` or
   `"ramp:x,y,z"` (the ramp's pointing direction, its high end).
-- Placement (client):
-  1. `BuildController.floor_placement` / `ramp_placement` (the original
-     `attempt_floor` / `attempt_ramp` rules) work from the build raycast hit, or from the piece under the player.
-  2. `player._build_now` sends `request_floor` / `request_ramp` via `rpc_id(1)`.
+- Placement (client): `PlacementRules.find_placement` lists every spot the
+  original `attempt_floor` / `attempt_ramp` connections allow next to existing
+  pieces, then picks the one the build ray (same 1.8 length as the attack ray,
+  cut short at the first piece it hits) enters first. Floor cells span
+  y..y+1 above the key, ramp cells y-1..y below it; the camera's own cell is
+  skipped. Ramps always rise the way the player's body faces (yaw snapped to
+  the grid). Nothing valid on the ray = nothing built. `player._build_now`
+  sends `request_floor` / `request_ramp` via `rpc_id(1)`.
 - Server: reach check (`SERVER_REACH + 2.0`), then `spawn_floor` / `spawn_ramp`
   broadcast to everyone.
 - Deletion: swinging the bat at a buildable calls `request_deletion`. The server
   checks reach, then `delete_node` broadcasts.
-- No preview and no mid-air building (`placement_to_build` requires `is_on_floor()`).
-  Floor/ramp keys build instantly; primary click with the build tool builds the
+- While the build tool is held, `BuildPreview` outlines the last piece type at
+  exactly the spot a press would build. No building while airborne
+  (`placement_for` requires `is_on_floor()`). Floor/ramp keys build instantly; primary click with the build tool builds the
   last piece type. Press **P** to print the current registry (to update `SeedLayout`).
 
 ### Combat

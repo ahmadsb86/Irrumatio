@@ -7,7 +7,7 @@ extends CharacterBody3D
 ##   PlayerMovement (player/player_movement.gd)  - movement for the owning peer
 ##   DebugHud       (player/debug_hud.gd)        - FPS / speed / bhop labels
 ##   HeldItems      (player/held_items.gd)       - bat and build tool in hand
-##   BuildController (building/build_controller.gd) - original build placement rules
+##   BuildController (building/build_controller.gd) - build targeting + preview
 
 const SERVER_REACH := 4.5
 
@@ -63,7 +63,7 @@ func _ready() -> void:
 	camera.current = synchronizer.is_multiplayer_authority()
 	movement = PlayerMovement.new(self, camera, hud)
 	if synchronizer.is_multiplayer_authority():
-		build_controller = BuildController.new(self, build_ray, ground_cast)
+		build_controller = BuildController.new(self, build_ray)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
 
 	for pos: Vector3 in SeedLayout.PIECES:
@@ -104,6 +104,7 @@ func _physics_process(delta: float) -> void:
 		sync_velocity = velocity
 		sync_rotation = rotation.y
 		_update_animations()
+		build_controller.update_preview(held_items.equipped == HeldItems.BUILD)
 	else:
 		_handle_remote_interpolation(delta)
 		_sync_remote_animations()

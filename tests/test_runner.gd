@@ -18,9 +18,17 @@ const TESTS: Array[String] = [
 	"test_server_rejects_out_of_reach_floor",
 	"test_server_accepts_in_reach_floor",
 	"test_server_rejects_out_of_reach_deletion",
-	"test_original_floor_placement_from_ground",
-	"test_original_ramp_placement_from_ground",
+	"test_rules_floor_extends_floor",
+	"test_rules_nothing_without_support",
+	"test_rules_ramp_faces_player",
+	"test_rules_ramp_chain_needs_same_facing",
+	"test_rules_closest_spot_wins",
+	"test_rules_skip_own_cell",
+	"test_ramp_yaw_matches_spawn",
+	"test_floor_placement_looking_ahead",
+	"test_ramp_placement_looking_down",
 	"test_no_building_in_the_air",
+	"test_preview_follows_build_tool",
 ]
 
 var passed := 0
@@ -155,20 +163,109 @@ func test_server_rejects_out_of_reach_deletion() -> bool:
 	return true
 
 
-# Standing on floor (0, -1, 0), looking north and down at floor (0, -1, -1).
-func test_original_floor_placement_from_ground() -> bool:
-	check(player.is_on_floor(), "player is on the floor")
-	await _look(-0.5, 0.0)
-	var p := player.build_controller.placement_to_build(BuildController.FLOOR)
-	check_eq(p.get("pos"), Vector3(0, -1, -2), "floor goes past the aimed floor")
+# PlacementRules on hand-made registries. Ray at eye height (y = -0.5) above floor y = -1.
+const NORTH := Vector3(0, 0, -1)
+const EAST := Vector3(1, 0, 0)
+const EYE := Vector3(0, -0.5, 0)
+const REACH := 1.8
+
+
+func test_rules_floor_extends_floor() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
+	check_eq(p.get("pos"), Vector3(0, -1, -1), "floor continues the floor ahead")
 	return true
 
 
-func test_original_ramp_placement_from_ground() -> bool:
+func test_rules_nothing_without_support() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	# Looking up: the ray only passes cells nothing could attach to.
+	var up := Vector3(0, 0.8, -0.6).normalized()
+	check(PlacementRules.find_placement("floor", EYE, up, REACH, NORTH, reg).is_empty(), "no floor in the air")
+	check(PlacementRules.find_placement("ramp", EYE, up, REACH, NORTH, reg).is_empty(), "no ramp in the air")
+	check(PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, {}).is_empty(), "nothing to attach to")
+	return true
+
+
+func test_rules_ramp_faces_player() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	for facing: Vector3 in [NORTH, EAST]:
+		var p := PlacementRules.find_placement("ramp", EYE, facing, REACH, facing, reg)
+		check_eq(p.get("pos"), Vector3(0, 0, 0) + facing, "ramp starts at the floor edge (%s)" % facing)
+		check_eq(p.get("dir"), facing, "ramp rises the way the player faces (%s)" % facing)
+	return true
+
+
+func test_rules_ramp_chain_needs_same_facing() -> bool:
+	var reg := {Vector3(0, 0, -1): "ramp:0,0,-1"}
+	var eye := Vector3(0, 0.5, -1)  # standing on the ramp's high end
+	var p := PlacementRules.find_placement("ramp", eye, NORTH, REACH, NORTH, reg)
+	check_eq(p.get("pos"), Vector3(0, 1, -2), "ramp continues upward when facing the same way")
+	check(PlacementRules.find_placement("ramp", eye, EAST, REACH, EAST, reg).is_empty(), "no sideways ramp chain")
+	return true
+
+
+func test_rules_closest_spot_wins() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor", Vector3(0, -1, -1): "floor"}
+	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
+	check_eq(p.get("pos"), Vector3(0, -1, -2), "first free spot along the ray")
+	check_eq(PlacementRules.find_placement("floor", EYE, NORTH, 0.9, NORTH, reg), {}, "nothing within reach")
+	return true
+
+
+func test_rules_skip_own_cell() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	var down := Vector3(0, -1, -0.05).normalized()
+	var p := PlacementRules.find_placement("ramp", EYE, down, REACH, NORTH, reg)
+	check(p.get("pos") != Vector3(0, 0, 0), "no ramp in the player's own cell")
+	return true
+
+
+func test_ramp_yaw_matches_spawn() -> bool:
+	for dir: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		var pos := Vector3(30, 5, 30) + dir * 2
+		player.spawn_ramp(pos, dir)
+		for node: Node in get_nodes_in_group("buildable"):
+			if node is Ramp and (node as Ramp).global_position.is_equal_approx(pos):
+				var r := (node as Ramp).rotation.y
+				check(is_equal_approx(r, PlacementRules.ramp_yaw(dir)), "preview yaw = spawned yaw for %s" % dir)
+	return true
+
+
+# In game: standing on seed floor (0, -1, 0), floor (0, -1, -1) ahead.
+func test_floor_placement_looking_ahead() -> bool:
+	check(player.is_on_floor(), "player is on the floor")
+	await _look(0.0, 0.0)
+	var p := player.build_controller.placement_to_build(BuildController.FLOOR)
+	check_eq(p.get("pos"), Vector3(0, -1, -2), "floor goes past the floor ahead")
+	return true
+
+
+func test_ramp_placement_looking_down() -> bool:
 	await _look(-0.5, 0.0)
 	var p := player.build_controller.placement_to_build(BuildController.RAMP)
 	check_eq(p.get("pos"), Vector3(0, 0, -1), "ramp sits on the aimed floor")
-	check_eq(p.get("dir"), Vector3(0, 0, 1), "ramp foot on the aimed edge")
+	check_eq(p.get("dir"), NORTH, "ramp faces the player's direction")
+	await _look(-0.5, PI / 2)  # turn to face west (-X)
+	p = player.build_controller.placement_to_build(BuildController.RAMP)
+	check_eq(p.get("dir"), Vector3(-1, 0, 0), "ramp turns with the player")
+	return true
+
+
+func test_preview_follows_build_tool() -> bool:
+	await _look(0.0, 0.0)
+	player.held_items.equip(HeldItems.BAT)
+	await _physics_frames(2)
+	check_eq(player.build_controller.preview.shown_kind, "", "no preview with the bat")
+	player.held_items.equip(HeldItems.BUILD)
+	await _physics_frames(2)
+	var preview := player.build_controller.preview
+	check_eq(preview.shown_kind, "floor", "preview shows the last piece")
+	check(preview.global_position.is_equal_approx(Vector3(0, -1, -2)), "preview sits where the floor would go")
+	player.build_controller.last_build = BuildController.RAMP
+	await _look(-0.5, 0.0)
+	check_eq(preview.shown_kind, "ramp", "preview switches to the ramp")
+	check(preview.global_position.is_equal_approx(Vector3(0, 0, -1)), "preview sits where the ramp would go")
 	return true
 
 

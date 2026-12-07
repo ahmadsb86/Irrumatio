@@ -1,124 +1,69 @@
 class_name BuildController
 extends RefCounted
 
-## Client-side build targeting for the player this peer controls: the original
-## rule-based placement (attempt_floor / attempt_ramp from the first version of
-## the game, unchanged in behaviour).
+## Client-side build targeting for the player this peer controls.
+## The build ray (same length as the attack ray) picks the closest spot it
+## passes through where the original connection rules allow the piece
+## (PlacementRules). Ramps always rise the way the player faces.
 ## It never builds anything itself. player.gd sends the request to the server,
 ## and the server re-checks it (see request_floor / request_ramp).
 ##
 ## Placement returns { pos: Vector3, dir: Vector3 (ramps only) }, or {} when
 ## nothing should be built.
 
-const FLOOR := "floor"
-const RAMP := "ramp"
+const FLOOR := PlacementRules.FLOOR
+const RAMP := PlacementRules.RAMP
 
 var player: Player
 var build_ray: RayCast3D
-var ground_cast: RayCast3D
+var preview: BuildPreview
 var last_build: String = FLOOR  # piece the build tool's primary click builds
 
 
-func _init(p_player: Player, p_build_ray: RayCast3D, p_ground_cast: RayCast3D) -> void:
+func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
 	player = p_player
 	build_ray = p_build_ray
-	ground_cast = p_ground_cast
+	preview = BuildPreview.new()
+	player.add_child(preview)
 
 
 ## The placement to request for this piece, or {} if nothing should be built.
 func placement_to_build(kind: String) -> Dictionary:
 	last_build = kind
+	return placement_for(kind)
+
+
+## Where `kind` would go right now, without changing the selected piece.
+func placement_for(kind: String) -> Dictionary:
 	if not player.is_on_floor():
-		return {}
-	var p := floor_placement() if kind == FLOOR else ramp_placement()
-	# The original code skipped a spawn position of (0, 0, 0) (a falsy Vector3).
-	if p.is_empty() or p.pos == Vector3.ZERO or player.is_buildable_at_location(p.pos):
-		return {}
-	return p
-
-
-## Original attempt_floor rules.
-func floor_placement() -> Dictionary:
+		return {}  # no building while airborne
+	var origin := build_ray.global_position
+	var full := build_ray.to_global(build_ray.target_position) - origin
+	var max_t := full.length()
+	# Stop the ray at the first piece it touches, so nothing is built behind walls.
 	if build_ray.is_colliding():
-		var target := build_ray.get_collider() as Node3D
-		if not target:
-			return {}
-		var diff := build_ray.get_collision_point() - target.global_position
-		if target is Ramp:
-			var pointing := (target as Ramp).get_pointing()
-			if abs(diff.y) <= 0.5:
-				return {"pos": target.global_position + pointing}
-			return {"pos": target.global_position - pointing + Vector3.DOWN}
-		if target is Floor:
-			return {"pos": target.global_position + snap_axis(diff)}
-		return {}
-
-	var ground := _ground_piece()
-	if ground is Floor:
-		return {"pos": ground.global_position + snap_axis(_look_dir())}
-	if ground is Ramp:
-		var pointing := (ground as Ramp).get_pointing()
-		if _flat_look_dir().dot(pointing) >= 0:
-			return {"pos": ground.global_position + pointing}
-		return {"pos": ground.global_position - pointing + Vector3.DOWN}
-	return {}
+		max_t = minf(max_t, origin.distance_to(build_ray.get_collision_point()))
+	return PlacementRules.find_placement(kind, origin, full.normalized(), max_t, facing(), player.building_registry)
 
 
-## Original attempt_ramp rules.
-func ramp_placement() -> Dictionary:
-	if build_ray.is_colliding():
-		var target := build_ray.get_collider() as Node3D
-		if not target:
-			return {}
-		var diff := build_ray.get_collision_point() - target.global_position
-		if target is Ramp:
-			var pointing := (target as Ramp).get_pointing()
-			if abs(diff.y) <= 0.5:
-				return {"pos": target.global_position + pointing + Vector3.UP, "dir": pointing}
-			return {"pos": target.global_position - pointing + Vector3.DOWN, "dir": pointing}
-		if target is Floor:
-			# Ramp sits above the floor tile, its foot on the edge being aimed at.
-			return {"pos": target.global_position + Vector3.UP, "dir": -snap_axis(diff)}
-		return {}
-
-	var ground := _ground_piece()
-	if ground is Floor:
-		var d := snap_axis(_look_dir())
-		return {"pos": ground.global_position + Vector3.UP + d, "dir": d}
-	if ground is Ramp:
-		var pointing := (ground as Ramp).get_pointing()
-		if _flat_look_dir().dot(pointing) >= 0:
-			return {"pos": ground.global_position + pointing + Vector3.UP, "dir": pointing}
-		return {"pos": ground.global_position - pointing + Vector3.DOWN, "dir": pointing}
-	return {}
+## The grid axis the player's body faces (yaw only, so pitch never flips it).
+func facing() -> Vector3:
+	return PlacementRules.snap_axis(-player.global_transform.basis.z)
 
 
-## Snap a horizontal offset to the nearest grid axis (unit length).
+## Call every physics frame: outline the last piece while the build tool is held.
+func update_preview(build_tool_held: bool) -> void:
+	if not build_tool_held:
+		preview.hide_piece()
+		return
+	var p := placement_for(last_build)
+	if p.is_empty():
+		preview.hide_piece()
+		return
+	var yaw := PlacementRules.ramp_yaw(p.dir) if last_build == RAMP else 0.0
+	preview.show_piece(last_build, p.pos, yaw)
+
+
+## Kept for callers and tests that used the old name.
 static func snap_axis(v: Vector3) -> Vector3:
-	v.y = 0
-	if abs(v.x) > abs(v.z):
-		v.z = 0
-	else:
-		v.x = 0
-	return v.normalized()
-
-
-# The piece the player is standing on, if any.
-func _ground_piece() -> Node3D:
-	var last_collision: KinematicCollision3D = player.get_last_slide_collision()
-	if last_collision:
-		return last_collision.get_collider() as Node3D
-	if ground_cast.is_colliding():
-		return ground_cast.get_collider() as Node3D
-	return null
-
-
-func _look_dir() -> Vector3:
-	return (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-
-
-# Look direction with the vertical part removed (not re-normalised, as originally).
-func _flat_look_dir() -> Vector3:
-	var d := _look_dir()
-	d.y = 0
-	return d
+	return PlacementRules.snap_axis(v)
