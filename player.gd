@@ -537,8 +537,11 @@ func _setup_held_items() -> void:
 # The cell under the crosshair is picked first. If a piece already fills it, the
 # target steps ahead one cell in the look direction (following a ramp's slope up
 # or down), so aiming at something you built places the next piece beyond it.
+# A target is only buildable when it is within BUILD_REACH of where you stand and
+# matches the original connection rules (_connections_from).
 
-const BUILD_RANGE = 4.0        # how far the aim ray looks for pieces
+const BUILD_RANGE = 2.6        # how far the aim ray looks for pieces
+const BUILD_REACH = 1.9        # max horizontal distance from you to the new piece's cell centre
 const BUILD_AIR_DIST = 1.3     # aim distance used when the ray hits nothing
 const FEET_OFFSET = 0.375      # player origin to feet (GroundCast offset)
 const MAX_STEP_AHEAD = 3
@@ -598,14 +601,8 @@ func compute_placement(kind: String) -> Dictionary:
 	var cell := Vector3i(roundi(aim.x), level, roundi(aim.z))
 	var dir := look
 	if not hit_piece:
-		if kind == "floor":
-			# Looking out into empty space: floors stay at your level or above.
-			cell.y = max(cell.y, feet_level)
-		elif cell.y < feet_level:
-			# Aiming below your feet with a ramp: build a ramp going down,
-			# its high end toward you.
-			cell.y = feet_level - 1
-			dir = -look
+		# Looking out into empty space: build at your level or above.
+		cell.y = max(cell.y, feet_level)
 
 	# Step ahead past cells that are already built.
 	var steps := 0
@@ -626,9 +623,20 @@ func compute_placement(kind: String) -> Dictionary:
 		steps += 1
 
 	var pos := Vector3(cell.x, cell.y + (1 if kind == "ramp" else 0), cell.z)
-	var valid := not _cell_blocked(kind, cell) \
-		and _has_support(pos) \
-		and global_position.distance_to(pos) <= SERVER_REACH + 2.0
+	var reach := Vector2(pos.x - global_position.x, pos.z - global_position.z).length()
+	var valid := not _cell_blocked(kind, cell) and reach <= BUILD_REACH
+	if valid:
+		var allowed := _allowed_dirs(kind, pos)
+		if allowed.is_empty():
+			valid = false
+		elif kind == "ramp" and not allowed.has(dir):
+			# Same spot is allowed, but facing another way: pick the allowed
+			# direction closest to where you're looking.
+			var best: Vector3 = allowed[0]
+			for d in allowed:
+				if d.dot(look) > best.dot(look):
+					best = d
+			dir = best
 	return {"pos": pos, "dir": dir, "valid": valid}
 
 # Is something already in this cell for the given piece type?
@@ -657,12 +665,43 @@ func _is_ramp_at(key: Vector3) -> bool:
 			return String(building_registry[existing]).begins_with("ramp:")
 	return false
 
-# A new piece has to touch something already built.
-func _has_support(pos: Vector3) -> bool:
-	for existing in building_registry.keys():
-		if existing.distance_to(pos) < 1.5:
-			return true
-	return false
+const GRID_AXES = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
+
+# Every placement the original build code (attempt_floor / attempt_ramp, before
+# the crosshair rework) could produce off one existing piece. Each entry is
+# [kind, pos, dir]; dir is Vector3.ZERO for floors.
+func _connections_from(src: Vector3, src_type: String) -> Array:
+	var out := []
+	if src_type == "floor":
+		for d in GRID_AXES:
+			# Floor aimed at / stood on: next floor along the grid.
+			out.append(["floor", src + d, Vector3.ZERO])
+			# Ramp aimed at a floor: sits over that floor, high end away from the aimed edge.
+			out.append(["ramp", src + Vector3(0, 1, 0), -d])
+			# Ramp while standing on a floor: next cell over, rising the way you look.
+			out.append(["ramp", src + Vector3(0, 1, 0) + d, d])
+	else:
+		var parts := src_type.substr(5).split(",")
+		var p := Vector3(int(parts[0]), int(parts[1]), int(parts[2]))
+		# Floor off a ramp: past its top, or below its bottom.
+		out.append(["floor", src + p, Vector3.ZERO])
+		out.append(["floor", src - p + Vector3(0, -1, 0), Vector3.ZERO])
+		# Ramp off a ramp: continue up, or continue down.
+		out.append(["ramp", src + p + Vector3(0, 1, 0), p])
+		out.append(["ramp", src - p + Vector3(0, -1, 0), p])
+	return out
+
+# Directions the given piece may have at pos under the original rules
+# (floors return [Vector3.ZERO] when allowed). Empty = not allowed here.
+func _allowed_dirs(kind: String, pos: Vector3) -> Array:
+	var dirs := []
+	for src in building_registry.keys():
+		if src.distance_to(pos) > 2.5:
+			continue
+		for c in _connections_from(src, building_registry[src]):
+			if c[0] == kind and c[1].distance_to(pos) < 0.1 and not dirs.has(c[2]):
+				dirs.append(c[2])
+	return dirs
 
 # Snap a horizontal direction to the nearest grid axis.
 func _snap_axis(v: Vector3) -> Vector3:
