@@ -47,11 +47,10 @@ func update(delta: float, velocity: Vector3, bhop_count: int) -> void:
 	var sum_001pct := 0.0
 	for i in range(count_001pct):
 		sum_001pct += sorted[i]
-	fps_label.text = "FPS: %d\n1%% Low: %d\n0.01%% Low: %d" % [
-		roundi(1.0 / delta),
-		roundi(count_1pct / sum_1pct),
-		roundi(count_001pct / sum_001pct)
-	]
+	fps_label.text = (
+		"FPS: %d\n1%% Low: %d\n0.01%% Low: %d"
+		% [roundi(1.0 / delta), roundi(count_1pct / sum_1pct), roundi(count_001pct / sum_001pct)]
+	)
 
 	var h_speed := Vector2(velocity.x, velocity.z).length()
 	var speed_color := Color.GREEN

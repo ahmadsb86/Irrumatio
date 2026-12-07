@@ -1,0 +1,70 @@
+# Launch a host and a client of the game together.
+#   Windowed (to play both):  powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1
+#   Headless smoke check:     powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1 -Smoke
+# -Smoke runs both headless for a few seconds, then checks that each peer sees
+# 2 players and prints any engine errors. Exit code 0 = both peers saw 2 players.
+# Errors are printed but don't fail the run yet: some are known, pre-existing
+# networking issues (see CLAUDE.md). Uses main.gd's --host / --join dev flags.
+
+param(
+    [switch]$Smoke,
+    [int]$Port = 9876,
+    [int]$Seconds = 8
+)
+
+$project = Split-Path -Parent $PSScriptRoot
+$godot = $env:GODOT
+if (-not $godot) {
+    $install = Join-Path $env:USERPROFILE ".summer\engine-install.json"
+    if (Test-Path $install) { $godot = (Get-Content $install -Raw | ConvertFrom-Json).binary }
+}
+if (-not $godot -or -not (Test-Path $godot)) {
+    Write-Host "Engine not found. Set `$env:GODOT to Summer.exe or godot.exe." -ForegroundColor Red
+    exit 2
+}
+
+if (-not $Smoke) {
+    Start-Process $godot -ArgumentList @("--path", "`"$project`"", "--position", "0,40", "--", "--host", "--port=$Port")
+    Start-Sleep -Seconds 2
+    Start-Process $godot -ArgumentList @("--path", "`"$project`"", "--position", "960,40", "--", "--join", "--port=$Port")
+    Write-Host "Host and client started on port $Port."
+    exit 0
+}
+
+$logDir = Join-Path $env:TEMP "irrumatio-smoke"
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$hostLog = Join-Path $logDir "host.log"
+$clientLog = Join-Path $logDir "client.log"
+
+$hostArgs = @("--headless", "--path", "`"$project`"", "--", "--host", "--port=$Port", "--smoke-seconds=$($Seconds + 3)")
+$clientArgs = @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--smoke-seconds=$Seconds")
+$hostProc = Start-Process $godot -ArgumentList $hostArgs -RedirectStandardOutput $hostLog `
+    -RedirectStandardError "$hostLog.err" -PassThru -NoNewWindow
+Start-Sleep -Seconds 2
+$clientProc = Start-Process $godot -ArgumentList $clientArgs -RedirectStandardOutput $clientLog `
+    -RedirectStandardError "$clientLog.err" -PassThru -NoNewWindow
+$null = $clientProc.WaitForExit(($Seconds + 20) * 1000)
+$null = $hostProc.WaitForExit(20000)
+foreach ($p in @($hostProc, $clientProc)) { if (-not $p.HasExited) { $p.Kill() } }
+
+$ok = $true
+foreach ($role in @("host", "client")) {
+    $log = Join-Path $logDir "$role.log"
+    $text = (Get-Content $log, "$log.err" -ErrorAction SilentlyContinue) -join "`n"
+    $seen = [regex]::Match($text, "\[net\] $role sees (\d+) players")
+    if ($seen.Success -and [int]$seen.Groups[1].Value -eq 2) {
+        Write-Host "$role sees 2 players" -ForegroundColor Green
+    } else {
+        Write-Host "$role did not see 2 players" -ForegroundColor Red
+        $ok = $false
+    }
+    $errors = $text -split "`n" | Where-Object { $_ -match "SCRIPT ERROR|^ERROR:" } | Group-Object | ForEach-Object {
+        "  $($_.Count)x $($_.Name)"
+    }
+    if ($errors) {
+        Write-Host "$role errors:" -ForegroundColor Yellow
+        $errors | ForEach-Object { Write-Host $_ }
+    }
+}
+Write-Host "Logs: $logDir"
+if ($ok) { exit 0 } else { exit 1 }

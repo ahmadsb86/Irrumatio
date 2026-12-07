@@ -19,6 +19,10 @@ run/main_scene="uid://tx8mq0l5u6lu"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
+[debug]
+
+gdscript/warnings/untyped_declaration=2
+
 [dotnet]
 
 project/assembly_name="Attemp01"

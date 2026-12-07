@@ -15,10 +15,10 @@ const RESPAWN_Y := -10.0
 const RESPAWN_POSITION := Vector3(0, 1, 0)
 
 # Bunny-hop
-const BHOP_BOOST_PER_HOP := 0.08        # extra speed per consecutive hop (normal)
+const BHOP_BOOST_PER_HOP := 0.08  # extra speed per consecutive hop (normal)
 const BHOP_DRIFT_BOOST_PER_HOP := 0.25  # extra speed per consecutive hop (drifting)
-const BHOP_MAX_HOPS := 10               # cap so speed can't grow forever
-const BHOP_GROUND_WINDOW := 0.12        # max time on ground to still count as a quick hop
+const BHOP_MAX_HOPS := 10  # cap so speed can't grow forever
+const BHOP_GROUND_WINDOW := 0.12  # max time on ground to still count as a quick hop
 
 # Drift
 const DRIFT_TURN_RATE := 4.0  # how fast drift_dir tracks the held direction
@@ -40,7 +40,7 @@ var prev_h_speed := 0.0
 
 var is_drifting := false
 var drift_dir := Vector3.ZERO  # the direction actually used for movement while drifting
-var drift_zoom_t := 0.0        # time spent drifting, drives the speed-line zoom
+var drift_zoom_t := 0.0  # time spent drifting, drives the speed-line zoom
 
 
 func _init(p_body: CharacterBody3D, p_camera: Camera3D, p_hud: CanvasLayer) -> void:
@@ -54,18 +54,30 @@ func physics_step(delta: float) -> void:
 
 	# 1. Input
 	var direction := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W): direction -= basis.z
-	elif Input.is_key_pressed(KEY_S): direction += basis.z
-	if Input.is_key_pressed(KEY_A): direction -= basis.x
-	elif Input.is_key_pressed(KEY_D): direction += basis.x
+	if Input.is_key_pressed(KEY_W):
+		direction -= basis.z
+	elif Input.is_key_pressed(KEY_S):
+		direction += basis.z
+	if Input.is_key_pressed(KEY_A):
+		direction -= basis.x
+	elif Input.is_key_pressed(KEY_D):
+		direction += basis.x
 	var move_dir := direction.normalized()
 
 	# 1b. Bunny-hop tracking. Any break in the chain resets it.
-	var holding_movt_key := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_S) \
-		or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_SHIFT)
+	var holding_movt_key := (
+		Input.is_key_pressed(KEY_W)
+		or Input.is_key_pressed(KEY_S)
+		or Input.is_key_pressed(KEY_A)
+		or Input.is_key_pressed(KEY_D)
+		or Input.is_key_pressed(KEY_SHIFT)
+	)
 	var h_speed := Vector2(body.velocity.x, body.velocity.z).length()
-	if not holding_movt_key or (body.is_on_floor() and not Input.is_key_pressed(KEY_SPACE)) \
-			or (bhop_count > 0 and h_speed < prev_h_speed - 0.001):
+	if (
+		not holding_movt_key
+		or (body.is_on_floor() and not Input.is_key_pressed(KEY_SPACE))
+		or (bhop_count > 0 and h_speed < prev_h_speed - 0.001)
+	):
 		bhop_count = 0
 	if body.is_on_floor():
 		time_on_ground += delta
@@ -73,8 +85,9 @@ func physics_step(delta: float) -> void:
 		time_on_ground = 0.0
 
 	# 1c. Drift (Shift held; stays active while Shift is held even with no keys).
-	var drifting_this_frame := Input.is_key_pressed(KEY_SHIFT) \
-		and (move_dir != Vector3.ZERO or (is_drifting and drift_dir != Vector3.ZERO))
+	var drifting_this_frame := (
+		Input.is_key_pressed(KEY_SHIFT) and (move_dir != Vector3.ZERO or (is_drifting and drift_dir != Vector3.ZERO))
+	)
 	# Leaving a drift kills the bhop chain so drift speed doesn't carry over.
 	if is_drifting and not drifting_this_frame:
 		bhop_count = 0

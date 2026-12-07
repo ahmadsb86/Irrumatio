@@ -9,19 +9,19 @@ extends CharacterBody3D
 ##   HeldItems      (player/held_items.gd)       - bat and build tool in hand
 ##   BuildController (building/build_controller.gd) - original build placement rules
 
-const SERVER_REACH = 4.5
+const SERVER_REACH := 4.5
 
 # Building tracker: registry key (Vector3) -> "floor" or "ramp:x,y,z".
 # Every peer keeps its own copy, updated by spawn_* / delete_node.
-var building_registry = {}
+var building_registry: Dictionary = {}
 
-var can_attack = true
+var can_attack: bool = true
 
 # Settings
-var sens = 0.1
-var particle_scene = preload("res://HitParticles.tscn")
-var floor_scene = preload("res://floor.tscn")
-var ramp_scene = preload("res://Ramp.tscn")
+var sens: float = 0.1
+var particle_scene: PackedScene = preload("res://HitParticles.tscn")
+var floor_scene: PackedScene = preload("res://floor.tscn")
+var ramp_scene: PackedScene = preload("res://Ramp.tscn")
 
 # Local-only components (null on peers that don't own this player, except movement).
 var movement: PlayerMovement
@@ -34,27 +34,29 @@ var build_controller: BuildController
 @export var sync_velocity: Vector3
 @export var sync_rotation: float
 
-@onready var camera = $Camera3D
-@onready var bodyMesh = $Dummy
-@onready var synchronizer = $MultiplayerSynchronizer
-@onready var build_ray = $Camera3D/BuildRayCast
-@onready var hud = $HUD
-@onready var ground_cast = $GroundCast
+@onready var camera: Camera3D = $Camera3D
+@onready var body_mesh: Node3D = $Dummy
+@onready var synchronizer: MultiplayerSynchronizer = $MultiplayerSynchronizer
+@onready var build_ray: RayCast3D = $Camera3D/BuildRayCast
+@onready var hud: CanvasLayer = $HUD
+@onready var ground_cast: RayCast3D = $GroundCast
 
 # Animation control
-@onready var anim_tree = $Dummy/AnimationTree
+const STATE_MACHINE_PLAYBACK := "parameters/StateMachine/playback"
+@onready var anim_tree: AnimationTree = $Dummy/AnimationTree
 # Use the full path through the BlendTree to the StateMachine
-@onready var playback = $Dummy/AnimationTree.get("parameters/StateMachine/playback")
-@onready var hand_cam_anim_tree = $Dummy/AnimationTree
-@onready var hand_cam_playback = $HUD/SubViewportContainer/SubViewport/HandCam/AnimationTree.get("parameters/StateMachine/playback")
+@onready var playback: AnimationNodeStateMachinePlayback = $Dummy/AnimationTree.get(STATE_MACHINE_PLAYBACK)
+@onready var hand_cam_anim_tree: AnimationTree = $Dummy/AnimationTree
+@onready var hand_cam_tree: AnimationTree = $HUD/SubViewportContainer/SubViewport/HandCam/AnimationTree
+@onready var hand_cam_playback: AnimationNodeStateMachinePlayback = hand_cam_tree.get(STATE_MACHINE_PLAYBACK)
 
 # Variable to sync animation state across network
-@export var playback_path : String
+@export var playback_path: String
 
 
-func _ready():
+func _ready() -> void:
 	add_to_group("players")
-	build_ray.add_exception(self) # Ignore own body
+	build_ray.add_exception(self)  # Ignore own body
 
 	# Set authority based on node name (assigned in Main.gd)
 	synchronizer.set_multiplayer_authority(str(name).to_int())
@@ -64,33 +66,35 @@ func _ready():
 		build_controller = BuildController.new(self, build_ray, ground_cast)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
 
-	for pos in SeedLayout.PIECES:
+	for pos: Vector3 in SeedLayout.PIECES:
 		building_registry[pos] = SeedLayout.PIECES[pos]
 
 	if synchronizer.is_multiplayer_authority():
-		for pos in building_registry:
-			var data = building_registry[pos].split(":")
-			var type = data[0]
+		for pos: Vector3 in building_registry:
+			var data: PackedStringArray = (building_registry[pos] as String).split(":")
+			var type: String = data[0]
 
 			if type == "floor":
 				spawn_floor.rpc(pos)
 			elif type == "ramp":
 				# Convert the "1,0,0" string back into a Vector3
-				var dir_parts = data[1].split(",")
-				var dir_vec = Vector3(float(dir_parts[0]), float(dir_parts[1]), float(dir_parts[2]))
+				var dir_parts: PackedStringArray = data[1].split(",")
+				var dir_vec := Vector3(float(dir_parts[0]), float(dir_parts[1]), float(dir_parts[2]))
 				spawn_ramp.rpc(pos, dir_vec)
 
 	if synchronizer.is_multiplayer_authority():
-		bodyMesh.visible = false
+		body_mesh.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		hud.show()
 		debug_hud = DebugHud.new(hud)
 	else:
 		hud.hide()
 
+
 func _process(delta: float) -> void:
 	if debug_hud:
 		debug_hud.update(delta, velocity, movement.bhop_count)
+
 
 func _physics_process(delta: float) -> void:
 	if synchronizer.is_multiplayer_authority():
@@ -104,9 +108,10 @@ func _physics_process(delta: float) -> void:
 		_handle_remote_interpolation(delta)
 		_sync_remote_animations()
 
-func _update_animations():
+
+func _update_animations() -> void:
 	# 1. Determine the movement state
-	var local_dir = velocity.rotated(Vector3.UP, -rotation.y)
+	var local_dir: Vector3 = velocity.rotated(Vector3.UP, -rotation.y)
 
 	if not is_on_floor():
 		if velocity.y > 0:
@@ -128,41 +133,51 @@ func _update_animations():
 	playback_path = playback.get_current_node()
 
 
-func _sync_remote_animations():
+func _sync_remote_animations() -> void:
 	# Non-owners use the synced path to play animations locally
 	if playback.get_current_node() != playback_path:
 		playback.travel(playback_path)
 
 
-func _handle_remote_interpolation(delta: float):
+func _handle_remote_interpolation(delta: float) -> void:
 	# Dead Reckoning: Keep moving in last known velocity
 	global_position += sync_velocity * delta
 	# Interpolate to actual server position
 	global_position = global_position.lerp(sync_position, 15.0 * delta)
 	rotation.y = lerp_angle(rotation.y, sync_rotation, 15.0 * delta)
 
-func _input(event):
-	if not synchronizer.is_multiplayer_authority(): return
 
-	if event is InputEventKey and event.is_pressed() and event.keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE else Input.MOUSE_MODE_VISIBLE
+func _input(event: InputEvent) -> void:
+	if not synchronizer.is_multiplayer_authority():
+		return
 
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-deg_to_rad(event.relative.x) * sens)
-		var change = -deg_to_rad(event.relative.y) * sens
-		camera.rotation.x = clamp(camera.rotation.x + change, deg_to_rad(-89.9), deg_to_rad(89.9))
+	var key := event as InputEventKey
+	var mouse_button := event as InputEventMouseButton
+	var mouse_motion := event as InputEventMouseMotion
 
-	if event is InputEventKey and event.is_pressed() and event.keycode == KEY_P:
+	if key and key.is_pressed() and key.keycode == KEY_ESCAPE:
+		var was_visible := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if was_visible else Input.MOUSE_MODE_VISIBLE
+
+	if mouse_motion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-deg_to_rad(mouse_motion.relative.x) * sens)
+		var change: float = -deg_to_rad(mouse_motion.relative.y) * sens
+		camera.rotation.x = clampf(camera.rotation.x + change, deg_to_rad(-89.9), deg_to_rad(89.9))
+
+	if key and key.is_pressed() and key.keycode == KEY_P:
 		print_building_registry()
 
 	# Item switching: 1 = bat, 2 = build tool, mouse wheel toggles.
-	if event is InputEventKey and event.is_pressed() and not event.echo:
-		if event.keycode == KEY_1:
+	if key and key.is_pressed() and not key.echo:
+		if key.keycode == KEY_1:
 			held_items.equip(HeldItems.BAT)
-		elif event.keycode == KEY_2:
+		elif key.keycode == KEY_2:
 			held_items.equip(HeldItems.BUILD)
-	if event is InputEventMouseButton and event.pressed and \
-			(event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+	if (
+		mouse_button
+		and mouse_button.pressed
+		and (mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP or mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+	):
 		held_items.toggle()
 
 	# Floor / ramp buttons: switch to the build tool and build right away.
@@ -172,14 +187,15 @@ func _input(event):
 		_build_now(BuildController.RAMP)
 	elif event.is_action_pressed("attack"):
 		if held_items.equipped == HeldItems.BUILD:
-			_build_now(build_controller.last_build) # primary click with the build tool builds the selected piece
+			_build_now(build_controller.last_build)  # primary click with the build tool builds the selected piece
 		elif can_attack:
 			hand_cam_playback.travel("slice")
-			can_attack = false # "Lock" the attack
+			can_attack = false  # "Lock" the attack
 			perform_attack_attempt()
 			# Wait for 0.5 seconds then "Unlock"
 			await get_tree().create_timer(0.5).timeout
 			can_attack = true
+
 
 # Local build press: pick the placement, then ask the server to build it.
 func _build_now(kind: String) -> void:
@@ -192,74 +208,85 @@ func _build_now(kind: String) -> void:
 	else:
 		request_ramp.rpc_id(1, p.pos, p.dir)
 
+
 func is_buildable_at_location(target_pos: Vector3) -> bool:
 	# Check registry for any building at the snapped coordinate
-	for existing_pos in building_registry.keys():
+	for existing_pos: Vector3 in building_registry.keys():
 		if existing_pos.distance_to(target_pos) < 0.1:
 			return true
 	return false
+
 
 # --- Network: combat, building, deletion ------------------------------------
 # Clients send requests to the server (rpc_id(1, ...)); the server validates
 # and broadcasts the result. Change these only with care: see CLAUDE.md.
 
-func perform_attack_attempt():
+
+func perform_attack_attempt() -> void:
 	if build_ray.is_colliding():
-		
-		var target = build_ray.get_collider()
+		var target := build_ray.get_collider() as Node3D
 		if target.is_in_group("buildable"):
 			request_deletion.rpc_id(1, target.get_path())
 			return
 		if target is CharacterBody3D and target.has_method("receive_knockback_rpc"):
-			var knockback_strength = 20
-			var dir = (target.global_position - global_position).normalized()
-			var knockback_vector = (dir + Vector3(0, 0.5, 0)).normalized() * knockback_strength
+			var knockback_strength: float = 20
+			var dir: Vector3 = (target.global_position - global_position).normalized()
+			var knockback_vector: Vector3 = (dir + Vector3(0, 0.5, 0)).normalized() * knockback_strength
 			handle_hit.rpc_id(1, target.get_path(), knockback_vector)
 
+
 @rpc("any_peer", "call_local")
-func handle_hit(target_path, knockback_vector):
-	if not multiplayer.is_server(): return
-	var target_node = get_node(target_path)
+func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var target_node := get_node(target_path) as Player
 	if target_node and global_position.distance_to(target_node.global_position) <= SERVER_REACH:
 		target_node.receive_knockback_rpc.rpc_id(target_node.get_multiplayer_authority(), knockback_vector)
 		play_hit_effects.rpc(target_node.global_position)
 
+
 @rpc("authority", "call_local", "reliable")
-func receive_knockback_rpc(strength_vector: Vector3):
+func receive_knockback_rpc(strength_vector: Vector3) -> void:
 	velocity += strength_vector
 
+
 @rpc("authority", "call_local", "unreliable")
-func play_hit_effects(pos: Vector3):
-	var p = particle_scene.instantiate()
+func play_hit_effects(pos: Vector3) -> void:
+	var p := particle_scene.instantiate() as Node3D
 	get_tree().root.add_child(p)
 	p.global_position = pos
 
+
 @rpc("any_peer", "call_local")
-func request_floor(pos: Vector3):
-	if not multiplayer.is_server(): return
-	var dist = global_position.distance_to(pos)
+func request_floor(pos: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var dist: float = global_position.distance_to(pos)
 	if dist <= SERVER_REACH + 2.0:
 		spawn_floor.rpc(pos)
-			
-			
+
+
 @rpc("any_peer", "call_local")
-func request_ramp(pos: Vector3, dir:Vector3):
-	if not multiplayer.is_server(): return
-	var dist = global_position.distance_to(pos)
+func request_ramp(pos: Vector3, dir: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var dist: float = global_position.distance_to(pos)
 	if dist <= SERVER_REACH + 2.0:
 		spawn_ramp.rpc(pos, dir)
 
+
 @rpc("authority", "call_local", "reliable")
-func spawn_floor(pos: Vector3):
-	var f = floor_scene.instantiate()
+func spawn_floor(pos: Vector3) -> void:
+	var f := floor_scene.instantiate() as Node3D
 	get_tree().root.add_child(f)
 	f.global_position = pos
 	f.add_to_group("buildable")
-	building_registry[pos] = "floor" # Registry Update
+	building_registry[pos] = "floor"  # Registry Update
+
 
 @rpc("authority", "call_local", "reliable")
-func spawn_ramp(pos: Vector3, dir: Vector3):
-	var f = ramp_scene.instantiate()
+func spawn_ramp(pos: Vector3, dir: Vector3) -> void:
+	var f := ramp_scene.instantiate() as Node3D
 	get_tree().root.add_child(f)
 	f.global_position = pos
 	if dir.x > 0:
@@ -270,30 +297,34 @@ func spawn_ramp(pos: Vector3, dir: Vector3):
 		f.rotation.y = deg_to_rad(90)
 	if dir.z < 0:
 		f.rotation.y = deg_to_rad(270)
-	
+
 	f.add_to_group("buildable")
 	building_registry[pos] = "ramp:%d,%d,%d" % [dir.x, dir.y, dir.z]
 
+
 @rpc("any_peer", "call_local")
-func request_deletion(target_path: NodePath):
-	if not multiplayer.is_server(): return
-	var target_node = get_node_or_null(target_path)
+func request_deletion(target_path: NodePath) -> void:
+	if not multiplayer.is_server():
+		return
+	var target_node := get_node_or_null(target_path) as Node3D
 	if target_node and global_position.distance_to(target_node.global_position) <= SERVER_REACH + 2.0:
 		delete_node.rpc(target_path)
 
+
 @rpc("authority", "call_local", "reliable")
-func delete_node(target_path: NodePath):
-	var target_node = get_node_or_null(target_path)
+func delete_node(target_path: NodePath) -> void:
+	var target_node := get_node_or_null(target_path) as Node3D
 	if target_node:
 		# Remove from registry before deletion
 		building_registry.erase(target_node.global_position)
 		play_hit_effects(target_node.global_position)
 		target_node.queue_free()
 
-func print_building_registry():
+
+func print_building_registry() -> void:
 	print("\n--- COPY START ---")
-	for pos in building_registry:
-		var type = building_registry[pos]
+	for pos: Vector3 in building_registry:
+		var type: String = building_registry[pos]
 		# Formats the Vector3 and String into copy-pasteable code
-		print("building_registry[Vector3(%d, %d, %d)] = \"%s\"" % [pos.x, pos.y, pos.z, type])
+		print('building_registry[Vector3(%d, %d, %d)] = "%s"' % [pos.x, pos.y, pos.z, type])
 	print("--- COPY END ---\n")
