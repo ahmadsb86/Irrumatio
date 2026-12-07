@@ -1,0 +1,164 @@
+class_name PlayerMovement
+extends RefCounted
+
+## Local movement for the player this peer controls: walking, sliding,
+## bunny-hopping, drifting, jump, gravity, respawn and the speed FOV effect.
+## Runs only on the owning peer (called from player.gd's authority branch).
+## It never touches networking; player.gd copies the result into the sync vars.
+
+const GRAVITY := 15.0
+const SPEED := 2.8
+const SLIDE_SPEED := 10.0
+const JUMP_VELOCITY := 4.0
+const SLIDE_MAX_TIME := 0.5
+const RESPAWN_Y := -10.0
+const RESPAWN_POSITION := Vector3(0, 1, 0)
+
+# Bunny-hop
+const BHOP_BOOST_PER_HOP := 0.08        # extra speed per consecutive hop (normal)
+const BHOP_DRIFT_BOOST_PER_HOP := 0.25  # extra speed per consecutive hop (drifting)
+const BHOP_MAX_HOPS := 10               # cap so speed can't grow forever
+const BHOP_GROUND_WINDOW := 0.12        # max time on ground to still count as a quick hop
+
+# Drift
+const DRIFT_TURN_RATE := 4.0  # how fast drift_dir tracks the held direction
+const FOV_NORMAL := 90.0
+const FOV_MAX := 150.0
+const FOV_LERP_SPEED := 8.0
+
+var body: CharacterBody3D
+var camera: Camera3D
+var hud: CanvasLayer
+
+var is_sliding := false
+var slide_timer := 0.0
+var slide_vector := Vector3.ZERO
+
+var bhop_count := 0
+var time_on_ground := 0.0
+var prev_h_speed := 0.0
+
+var is_drifting := false
+var drift_dir := Vector3.ZERO  # the direction actually used for movement while drifting
+var drift_zoom_t := 0.0        # time spent drifting, drives the speed-line zoom
+
+
+func _init(p_body: CharacterBody3D, p_camera: Camera3D, p_hud: CanvasLayer) -> void:
+	body = p_body
+	camera = p_camera
+	hud = p_hud
+
+
+func physics_step(delta: float) -> void:
+	var basis := body.global_transform.basis
+
+	# 1. Input
+	var direction := Vector3.ZERO
+	if Input.is_key_pressed(KEY_W): direction -= basis.z
+	elif Input.is_key_pressed(KEY_S): direction += basis.z
+	if Input.is_key_pressed(KEY_A): direction -= basis.x
+	elif Input.is_key_pressed(KEY_D): direction += basis.x
+	var move_dir := direction.normalized()
+
+	# 1b. Bunny-hop tracking. Any break in the chain resets it.
+	var holding_movt_key := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_S) \
+		or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_SHIFT)
+	var h_speed := Vector2(body.velocity.x, body.velocity.z).length()
+	if not holding_movt_key or (body.is_on_floor() and not Input.is_key_pressed(KEY_SPACE)) \
+			or (bhop_count > 0 and h_speed < prev_h_speed - 0.001):
+		bhop_count = 0
+	if body.is_on_floor():
+		time_on_ground += delta
+	else:
+		time_on_ground = 0.0
+
+	# 1c. Drift (Shift held; stays active while Shift is held even with no keys).
+	var drifting_this_frame := Input.is_key_pressed(KEY_SHIFT) \
+		and (move_dir != Vector3.ZERO or (is_drifting and drift_dir != Vector3.ZERO))
+	# Leaving a drift kills the bhop chain so drift speed doesn't carry over.
+	if is_drifting and not drifting_this_frame:
+		bhop_count = 0
+	is_drifting = drifting_this_frame
+
+	var effective_move_dir: Vector3
+	if is_drifting:
+		if move_dir != Vector3.ZERO:
+			if drift_dir == Vector3.ZERO:
+				drift_dir = move_dir
+			else:
+				drift_dir = drift_dir.lerp(move_dir, DRIFT_TURN_RATE * delta).normalized()
+		effective_move_dir = drift_dir
+	else:
+		drift_dir = move_dir
+		effective_move_dir = move_dir
+
+	# 2. Sliding
+	if Input.is_key_pressed(KEY_CTRL) and body.is_on_floor() and not is_sliding and move_dir != Vector3.ZERO:
+		is_sliding = true
+		slide_timer = SLIDE_MAX_TIME
+		slide_vector = move_dir
+		body.velocity.x = slide_vector.x * SLIDE_SPEED
+		body.velocity.z = slide_vector.z * SLIDE_SPEED
+
+	var boost_per_hop := BHOP_DRIFT_BOOST_PER_HOP if is_drifting else BHOP_BOOST_PER_HOP
+	var current_speed := SPEED + bhop_count * boost_per_hop
+	var target_vel_x := effective_move_dir.x * current_speed
+	var target_vel_z := effective_move_dir.z * current_speed
+	var weight := 10.0 * delta if is_drifting else 25.0 * delta
+
+	if is_sliding:
+		slide_timer -= delta
+		target_vel_x = slide_vector.x * SLIDE_SPEED
+		target_vel_z = slide_vector.z * SLIDE_SPEED
+		weight = 8.0 * delta
+		if slide_timer <= 0 or not body.is_on_floor():
+			is_sliding = false
+	elif body.is_on_floor():
+		weight = 10.0 * delta if is_drifting else 100.0 * delta
+
+	# 3. Velocity, jump, gravity
+	body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
+	body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
+
+	if Input.is_action_pressed("ui_accept") and body.is_on_floor():
+		# A bhop only counts when jumping right after landing.
+		if holding_movt_key and time_on_ground <= BHOP_GROUND_WINDOW:
+			bhop_count = mini(bhop_count + 1, BHOP_MAX_HOPS)
+		else:
+			bhop_count = 0
+		body.velocity.y = JUMP_VELOCITY
+		time_on_ground = 0.0
+		is_sliding = false
+
+	if not body.is_on_floor():
+		body.velocity.y -= GRAVITY * delta
+
+	prev_h_speed = Vector2(body.velocity.x, body.velocity.z).length()
+	body.move_and_slide()
+
+	if body.global_position.y < RESPAWN_Y:
+		body.global_position = RESPAWN_POSITION
+		body.velocity = Vector3.ZERO
+		is_sliding = false
+
+	_update_speed_feedback(delta, h_speed)
+
+
+# FOV widens with horizontal speed; speed lines zoom while drifting.
+func _update_speed_feedback(delta: float, h_speed: float) -> void:
+	var speed_t := clampf((h_speed - SPEED) / (SLIDE_SPEED - SPEED), 0.0, 1.0)
+	var target_fov: float = lerp(FOV_NORMAL, FOV_MAX, speed_t)
+	camera.fov = lerp(camera.fov, target_fov, FOV_LERP_SPEED * delta)
+	var streak := hud.get_node_or_null("SpeedLines") as Control
+	if not streak:
+		return
+	if is_drifting:
+		drift_zoom_t += delta
+		# Asymptotic curve from 1.0 toward 2.5; ~85% of the way after ~8 s.
+		var drift_scale := 1.0 + 1.5 * (1.0 - exp(-0.25 * drift_zoom_t))
+		streak.pivot_offset = streak.size / 2.0
+		streak.scale = Vector2(drift_scale, drift_scale)
+		streak.visible = true
+	else:
+		drift_zoom_t = 0.0
+		streak.visible = false
