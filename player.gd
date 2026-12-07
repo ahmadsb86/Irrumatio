@@ -12,6 +12,10 @@ var building_registry = {} # Stores Vector3: String (type)
 
 
 var can_attack = true
+
+# Build preview (local only): "", "floor" or "ramp" while a build button is held
+var build_mode: String = ""
+var build_preview: BuildPreview
 var fps_label: Label
 var speed_label: Label
 var bhop_label: Label
@@ -81,6 +85,9 @@ func _ready():
 	# Set authority based on node name (assigned in Main.gd)
 	synchronizer.set_multiplayer_authority(str(name).to_int())
 	camera.current = synchronizer.is_multiplayer_authority()
+	if synchronizer.is_multiplayer_authority():
+		build_preview = BuildPreview.new()
+		add_child(build_preview)
 
 	
 	#building_registry[Vector3(1,-1,0)] = "floor" # Registry Update	
@@ -292,6 +299,7 @@ func _physics_process(delta: float) -> void:
 	if synchronizer.is_multiplayer_authority():
 		_handle_authority_physics(delta)
 		_update_animations()
+		_update_build_preview()
 	else:
 		_handle_remote_interpolation(delta)
 		_sync_remote_animations()
@@ -462,6 +470,9 @@ func _input(event):
 
 	if event is InputEventKey and event.is_pressed() and event.keycode == KEY_P:
 		print_building_registry()
+	if event.is_action_pressed("attack") and build_mode != "":
+		cancel_build() # attack while holding a build button cancels the build
+		return
 	if event.is_action_pressed("attack") and can_attack:
 		hand_cam_playback.travel("slice")
 		can_attack = false # "Lock" the attack
@@ -471,143 +482,176 @@ func _input(event):
 		await get_tree().create_timer(0.5).timeout
 		can_attack = true
 		
+	# Build: hold to preview, release to build.
 	if event.is_action_pressed("floor"):
-		attempt_floor()
-	if event.is_action_pressed("ramp"):
-		attempt_ramp()
+		build_mode = "floor"
+	elif event.is_action_pressed("ramp"):
+		build_mode = "ramp"
+	elif build_mode != "" and event.is_action_released(build_mode):
+		_finish_build()
 
-func attempt_floor():
-	
+# --- Building -----------------------------------------------------------------
+# Placement is computed every physics frame while a build button is held, so the
+# hologram shows exactly what releasing the button will build.
+# A placement is a Dictionary:
+#   pos: Vector3           where the piece goes (integer grid)
+#   dir: Vector3           ramp pointing direction (ramps only)
+#   latch_center: Vector3  midpoint of the existing piece's edge it attaches to
+#   latch_normal: Vector3  horizontal direction that edge faces
+# An empty Dictionary means there is nothing to latch onto.
+
+func _update_build_preview() -> void:
+	if not build_preview:
+		return
+	if build_mode == "" or not is_on_floor():
+		build_preview.hide_all()
+		return
+	var p := compute_placement(build_mode)
+	if p.is_empty():
+		build_preview.hide_all()
+		return
+	var valid := is_placement_valid(p)
+	var yaw: float = ramp_yaw(p.dir) if build_mode == "ramp" else 0.0
+	build_preview.show_piece(build_mode, p.pos, yaw, valid)
+	build_preview.show_latch(p.latch_center, p.latch_normal, valid)
+
+func _finish_build() -> void:
+	var mode := build_mode
+	build_mode = ""
+	if build_preview:
+		build_preview.hide_all()
 	if not is_on_floor():
 		return
-	var spawn_pos
-	if build_ray.is_colliding():
-		var target = build_ray.get_collider()
-		if target:
-			var hit_pos = build_ray.get_collision_point()
-			var diff = hit_pos - target.global_position
-			if target is Ramp:
-				if abs(diff.y) <= 0.5:
-					spawn_pos = target.global_position + target.get_pointing()
-				else:
-					spawn_pos = target.global_position - target.get_pointing() + Vector3(0,-1,0)
-				
-			if target is Floor:
-				diff.y = 0
-				if abs(diff.x) > abs(diff.z): 
-					diff.z = 0 
-				else:
-					diff.x = 0
-				diff = diff.normalized()
-				spawn_pos = target.global_position + diff
-
-	else:
-		var last_collision = get_last_slide_collision()
-		var ground
-		if last_collision:
-			ground = last_collision.get_collider()
-		elif ground_cast.is_colliding():
-			ground = ground_cast.get_collider()
-		else:
-			return
-		print(ground)
-		if ground is Floor:
-			print('trying')
-			var ray_direction = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-			ray_direction.y = 0
-			if abs(ray_direction.x) > abs(ray_direction.z):
-				ray_direction.z = 0
-			else: 
-				ray_direction.x = 0
-			ray_direction = ray_direction.normalized()
-			spawn_pos = ground.global_position + ray_direction
-			
-		if ground is Ramp:
-			var ray_direction = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-			ray_direction.y = 0
-			if ray_direction.dot(ground.get_pointing()) >= 0:
-				spawn_pos = ground.global_position + ground.get_pointing()
-			else: 
-				spawn_pos = ground.global_position - ground.get_pointing() + Vector3(0,-1,0)
-	
-	if spawn_pos and not is_buildable_at_location(spawn_pos):
-		request_floor.rpc_id(1, spawn_pos)
-	else:
-		pass
-
-func attempt_ramp():
-	if not is_on_floor():
+	var p := compute_placement(mode)
+	if p.is_empty() or not is_placement_valid(p):
 		return
-	var spawn_pos
-	var spawn_dir
+	if mode == "floor":
+		request_floor.rpc_id(1, p.pos)
+	else:
+		request_ramp.rpc_id(1, p.pos, p.dir)
+
+func cancel_build() -> void:
+	build_mode = ""
+	if build_preview:
+		build_preview.hide_all()
+
+func is_placement_valid(p: Dictionary) -> bool:
+	# Mirrors the server's checks so a green preview means the build will land.
+	return not is_buildable_at_location(p.pos) \
+		and global_position.distance_to(p.pos) <= SERVER_REACH + 2.0
+
+func compute_placement(kind: String) -> Dictionary:
+	return compute_floor_placement() if kind == "floor" else compute_ramp_placement()
+
+# Horizontal look direction snapped to the nearest grid axis.
+func _snapped_look_dir() -> Vector3:
+	var d = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
+	d.y = 0
+	if abs(d.x) > abs(d.z):
+		d.z = 0
+	else:
+		d.x = 0
+	return d.normalized()
+
+# Snap a horizontal offset to the nearest grid axis.
+func _snap_axis(v: Vector3) -> Vector3:
+	v.y = 0
+	if abs(v.x) > abs(v.z):
+		v.z = 0
+	else:
+		v.x = 0
+	return v.normalized()
+
+func _ground_piece():
+	var last_collision = get_last_slide_collision()
+	if last_collision:
+		return last_collision.get_collider()
+	if ground_cast.is_colliding():
+		return ground_cast.get_collider()
+	return null
+
+func _placement(pos: Vector3, dir: Vector3, latch_center: Vector3, latch_normal: Vector3) -> Dictionary:
+	return {"pos": pos, "dir": dir, "latch_center": latch_center, "latch_normal": latch_normal}
+
+# Edge of a ramp: the high lip (top) or the low lip (bottom).
+func _ramp_lip(ramp, top: bool) -> Vector3:
+	var pointing = ramp.get_pointing()
+	if top:
+		return ramp.global_position + pointing * 0.5
+	return ramp.global_position - pointing * 0.5 + Vector3(0, -1, 0)
+
+func compute_floor_placement() -> Dictionary:
 	if build_ray.is_colliding():
 		var target = build_ray.get_collider()
-		if target:
-			
-			var hit_pos = build_ray.get_collision_point()
-			var diff = hit_pos - target.global_position
-			if target is Ramp:
-				spawn_dir = target.get_pointing()
-				if abs(diff.y) <= 0.5:
-					spawn_pos = target.global_position + target.get_pointing() + Vector3(0,1,0)
-				else:
-					spawn_pos = target.global_position - target.get_pointing() + Vector3(0,-1,0)
-				
-			if target is Floor:
-				diff.y = 0
-				if abs(diff.x) > abs(diff.z): 
-					diff.z = 0 
-				else:
-					diff.x = 0
-				diff = diff.normalized()
-				spawn_pos = target.global_position + Vector3(0,1,0)
-				spawn_dir = -diff
-	else:
-		var last_collision = get_last_slide_collision()
-		var ground
-		if last_collision:
-			ground = last_collision.get_collider()
-		elif ground_cast.is_colliding():
-			ground = ground_cast.get_collider()
-		else:
-			return
-		if ground is Floor:
-			var ray_direction = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-			ray_direction.y = 0
-			if abs(ray_direction.x) > abs(ray_direction.z):
-				ray_direction.z = 0
-			else: 
-				ray_direction.x = 0
-			ray_direction = ray_direction.normalized()
-			spawn_pos = ground.global_position + Vector3(0,1,0) + ray_direction
-			spawn_dir = ray_direction
-		if ground is Ramp:
-			var ray_direction = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-			ray_direction.y = 0
-			spawn_dir = ground.get_pointing()
-			if ray_direction.dot(ground.get_pointing()) >= 0:
-				spawn_pos = ground.global_position + ground.get_pointing() + Vector3(0,1,0)
-			else: 
-				spawn_pos = ground.global_position - ground.get_pointing() + Vector3(0,-1,0)
-	
-	if spawn_pos and not is_buildable_at_location(spawn_pos):
-		request_ramp.rpc_id(1, spawn_pos, spawn_dir)
-	else:
-		pass
-		
-	#if build_ray.is_colliding():
-		#var target = build_ray.get_collider()
-		#if target.get_tree().current_scene:
-			#var ray_direction = (build_ray.to_global(build_ray.target_position) - build_ray.global_position).normalized()
-			#ray_direction.y = 0
-			#if abs(ray_direction.x) > abs(ray_direction.z):
-				#ray_direction.z = 0
-			#else: 
-				#ray_direction.x = 0
-			#ray_direction = ray_direction.normalized()
-			#var spawn_pos = target.global_position + Vector3(0,1,0)
-			#if not is_buildable_at_location(spawn_pos):
-				#request_build.rpc_id(1, spawn_pos, "ramp")
+		if not target:
+			return {}
+		var diff = build_ray.get_collision_point() - target.global_position
+		if target is Ramp:
+			var pointing = target.get_pointing()
+			var top = abs(diff.y) <= 0.5
+			var pos = target.global_position + pointing if top \
+				else target.global_position - pointing + Vector3(0, -1, 0)
+			return _placement(pos, Vector3.ZERO, _ramp_lip(target, top), pointing)
+		if target is Floor:
+			var d = _snap_axis(diff)
+			return _placement(target.global_position + d, Vector3.ZERO,
+				target.global_position + d * 0.5, d)
+		return {}
+
+	var ground = _ground_piece()
+	if ground is Floor:
+		var d = _snapped_look_dir()
+		return _placement(ground.global_position + d, Vector3.ZERO,
+			ground.global_position + d * 0.5, d)
+	if ground is Ramp:
+		var pointing = ground.get_pointing()
+		var top = _snapped_look_dir().dot(pointing) >= 0
+		var pos = ground.global_position + pointing if top \
+			else ground.global_position - pointing + Vector3(0, -1, 0)
+		return _placement(pos, Vector3.ZERO, _ramp_lip(ground, top), pointing)
+	return {}
+
+func compute_ramp_placement() -> Dictionary:
+	if build_ray.is_colliding():
+		var target = build_ray.get_collider()
+		if not target:
+			return {}
+		var diff = build_ray.get_collision_point() - target.global_position
+		if target is Ramp:
+			var pointing = target.get_pointing()
+			var top = abs(diff.y) <= 0.5
+			var pos = target.global_position + pointing + Vector3(0, 1, 0) if top \
+				else target.global_position - pointing + Vector3(0, -1, 0)
+			return _placement(pos, pointing, _ramp_lip(target, top), pointing)
+		if target is Floor:
+			# Ramp sits above the floor tile, its foot on the edge being aimed at.
+			var d = _snap_axis(diff)
+			return _placement(target.global_position + Vector3(0, 1, 0), -d,
+				target.global_position + d * 0.5, d)
+		return {}
+
+	var ground = _ground_piece()
+	if ground is Floor:
+		var d = _snapped_look_dir()
+		return _placement(ground.global_position + Vector3(0, 1, 0) + d, d,
+			ground.global_position + d * 0.5, d)
+	if ground is Ramp:
+		var pointing = ground.get_pointing()
+		var top = _snapped_look_dir().dot(pointing) >= 0
+		var pos = ground.global_position + pointing + Vector3(0, 1, 0) if top \
+			else ground.global_position - pointing + Vector3(0, -1, 0)
+		return _placement(pos, pointing, _ramp_lip(ground, top), pointing)
+	return {}
+
+# rotation.y a ramp gets for a pointing direction (inverse of Ramp.get_pointing()).
+func ramp_yaw(dir: Vector3) -> float:
+	if dir.x > 0:
+		return deg_to_rad(180)
+	if dir.z > 0:
+		return deg_to_rad(90)
+	if dir.z < 0:
+		return deg_to_rad(270)
+	return 0.0
 
 func is_buildable_at_location(target_pos: Vector3) -> bool:
 	# Check registry for any building at the snapped coordinate
