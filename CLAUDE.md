@@ -1,153 +1,232 @@
 # CLAUDE.md
 
-Guidance for working in this repository.
+Guidance for AI agents (and humans) working in this repository. Read the
+**Rules** section before changing anything.
 
 ## What this project is
 
-A multiplayer, first-person **melee combat + building** game built in **Godot 4.6**
-(internal project name `Attemp01`, repo folder `Irrumatio`).
+A multiplayer, first-person **melee combat + building** game (internal name
+`Attemp01`, repo `Irrumatio`). It runs on **Summer Engine** (a Godot 4.7 fork) and
+still opens in stock Godot 4.6+.
 
-**Game vision:** Two players (or teams) spawn at opposite ends of an open arena and
-race to reach the other side to score points. Along the way they fight in melee and
-can **build floors and ramps** to traverse terrain and gain position. The current code
-is an early prototype focused on the core loop: networked movement, building, and
-melee knockback.
+**Vision:** two players or teams spawn at opposite ends of an arena and race to
+the other side to score. On the way they fight in melee and build floors and
+ramps to cross terrain and gain position. The current code is a prototype of
+the core loop: networked movement, building and melee knockback.
 
-Renderer is `gl_compatibility` (Mobile preset). Multiplayer uses **ENet** with a
-**server-authoritative** model.
+Multiplayer is **ENet** with a **server-authoritative** model. The host is the
+server (peer 1).
+
+---
+
+## Rules
+
+These rules are not optional. If a task seems to need breaking one, stop and ask
+Haiqa first. Explain which rule it breaks and why.
+
+### 1. Networking and authority (highest priority)
+
+A networking bug can desync every player or let a client cheat. It is the most
+expensive kind of bug in this project, so:
+
+1. **Do not change networking code without explicit approval.** This covers:
+   - every `@rpc` function;
+   - every `.rpc()` / `.rpc_id()` call;
+   - `set_multiplayer_authority` and `is_multiplayer_authority` checks;
+   - the `MultiplayerSynchronizer` and its `SceneReplicationConfig`;
+   - `MultiplayerSpawner` setup;
+   - the synced `@export` vars (`sync_*`, `playback_path`);
+   - `main.gd`'s peer setup.
+
+   Ask first, even for "harmless" renames or refactors. An RPC is addressed by
+   node path and method name, so moving or renaming it breaks the protocol.
+2. **All RPCs live in `player.gd`** (or another file named in this section).
+   Component scripts (`player/`, `building/`) must never declare or send RPCs.
+   They compute things and return them; `player.gd` does the networking.
+3. **The server decides shared state.** Shared state is:
+   - pieces existing or being deleted, and `building_registry`;
+   - hits and knockback;
+   - scores, health and any future gameplay state another player can see.
+
+   The flow is always: client sends `rpc_id(1, ...)` request → server validates
+   (`multiplayer.is_server()`, reach/distance, occupancy) → server broadcasts the
+   result with an `"authority", "call_local"` RPC.
+4. **Never trust the client.** A client-side check, such as the registry
+   occupancy check before a build request, is only a UX hint. The server must repeat every check that matters.
+   Don't remove a server check because "the client already checks it."
+5. **Client-only code stays client-only.** These run only for the owning peer and
+   never change shared state directly:
+   - input;
+   - camera, HUD and viewmodel;
+   - held items;
+   - build targeting.
+
+   Gate them on `synchronizer.is_multiplayer_authority()`.
+6. **When unsure which side a piece of logic belongs on, ask.** Say which peer
+   runs it, which peers see the effect, and what a malicious client could do
+   with it.
+7. **Any change near networking must be tested with two instances**, one host
+   and one client, not just one host. Check that the client sees the same
+   result as the host.
+
+### 2. Scope and changes
+
+- Do what was asked, nothing more. Note unrelated problems in your reply and
+  don't fix them unasked.
+- Never rewrite a working system as a side effect of a feature. If a feature
+  needs a system replaced, propose the replacement first.
+- Keep every script **under ~300 lines**. When a file grows past that, split it
+  by responsibility (a component `RefCounted`/`Node` per job).
+- Prefer editing `.gd` files directly. Create or edit scenes (`.tscn`) through
+  Summer/Godot tools, not by hand-editing scene text, unless the change is trivial.
+- Don't change collision layers, input actions or project settings without saying so.
+
+### 3. Code style
+
+- **Static typing everywhere** in new code: typed vars (`var x: int`, `:=`),
+  typed parameters and return types, typed arrays (`Array[Node3D]`). Cast with
+  `as` instead of relying on untyped calls.
+- `class_name` on every reusable script. `class_name` first, then `extends`, then a
+  `##` doc comment saying what the script is for and which peer runs it.
+- Constants in `UPPER_SNAKE`, no magic numbers in logic.
+- Comments explain *why*, not *what*.
+
+### 4. Verification before saying "done"
+
+1. Run `tools/verify.ps1` (`powershell -ExecutionPolicy Bypass -File tools\verify.ps1`).
+   It must end with "All checks passed". It runs:
+   - a compile check of every script (untyped code is a compile error);
+   - gdlint and gdformat;
+   - the headless tests in `tests/test_runner.gd`;
+   - a host + client smoke run.
+2. Add or update a test in `tests/test_runner.gd` for any rule you change
+   (placement, server checks, registry).
+3. Play the game and actually exercise the feature:
+   - `summer_play` offscreen, then call `/root/Main:_on_host_pressed`;
+   - drive input;
+   - check with `summer_game_probe` (screenshot + properties).
+
+   Static checks alone don't count.
+4. For networking-adjacent work, run `tools/run_host_client.ps1` (windowed or
+   `-Smoke`) and check that both peers behave the same (rule 1.7).
+5. Report new errors and warnings honestly. Known smoke-run errors are listed
+   under Gotchas; anything else is new.
+6. Commit and push after each working feature, so Haiqa can roll back.
+   One feature per commit, message explaining *why*.
+
+### 5. Working with Haiqa
+
+- When a request can be read more than one way, or a design choice changes how
+  the game *feels*, ask (or state the reading you chose) before building.
+- Show screenshots of visual changes.
+- Keep the original feel unless asked to change it. "Fix" does not mean "redesign."
+
+### 6. Skills
+
+- Skills are off by default, to keep the context window small. Don't move,
+  copy or install anything into `.claude/skills/` unless Haiqa asks for it.
+- Before using any skill (from `agent-skills/` or anywhere else), **stop and
+  ask Haiqa first**. Name the skill and say what it will accomplish for the
+  current task. Proceed only after a yes, and use only the skills approved.
+- Once approved, read `agent-skills/<skill>/SKILL.md` directly, plus only the
+  reference files the task needs.
+
+---
 
 ## How to run
 
-- Open the project in the Godot 4.6 editor and run. The main scene is `Main.tscn`.
-- In the in-game menu, enter a port (default `9999`) and click **HOST** or **JOIN**
-  (`Join` connects to `localhost`). See `main.gd`.
-- To test multiplayer locally, run multiple instances (Debug > Run Multiple Instances
-  in the editor): one hosts, the others join.
-
-There is no automated build/test tooling — this is a pure Godot project edited and run
-through the editor.
+- Open the project in Summer Engine (or Godot). The main scene is `Main.tscn`.
+- In the menu, enter a port (default `9999`) and click **HOST** or **JOIN**
+  (Join connects to `localhost`).
+- Local multiplayer: run two instances. One hosts and the other joins.
+- Host + client together: `tools/run_host_client.ps1` (main.gd accepts dev flags
+  `--host`, `--join`, `--port=N`, `--smoke-seconds=N` after `--`).
+- Agent skills: Godot skills from awesome-gamedev-agent-skills are stored in
+  `agent-skills/`, outside `.claude/skills/`, so they are never loaded by default.
+  See rule 6 before using one.
+- Agent playtest recipe (Summer MCP):
+  1. `summer_play {mode: offscreen, instance: tN}`.
+  2. `summer_runtime_call /root/Main _on_host_pressed`.
+  3. The player is `/root/Main/1`.
+  4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
+     ramp = 3, attack = 1). Keys use `type: key`.
 
 ## Architecture
 
-### Networking & authority
-- `main.gd` (on `Main.tscn`) owns the `ENetMultiplayerPeer`, the host/join menu, and
-  spawns one `player.tscn` per peer via `add_player_character(id)`. The player node is
-  **named after the peer id** (`character.name = str(id)`).
-- `Main.tscn` has a `MultiplayerSpawner` (spawns `player.tscn`) so player instances
-  replicate to all peers.
-- Each player's `MultiplayerSynchronizer` authority is set from its node name:
-  `synchronizer.set_multiplayer_authority(str(name).to_int())` in `player.gd::_ready()`.
-  So the peer that owns a player drives its input/physics; everyone else interpolates.
-- **The server (peer 1) is authoritative** for all gameplay-affecting actions
-  (building, deletion, hits, knockback). Clients send `rpc_id(1, ...)` *requests*; the
-  server validates (distance/reach checks) and then broadcasts the result via an
-  `authority`/`call_local` RPC.
+### Networking and authority
+- `main.gd` owns the `ENetMultiplayerPeer` and the host/join menu. It spawns one
+  `player.tscn` per peer via `add_player_character(id)`; the node is **named after
+  the peer id**.
+- `Main.tscn` has a `MultiplayerSpawner` for `player.tscn`.
+- Each player's `MultiplayerSynchronizer` authority is set from its node name in
+  `player.gd::_ready()`. The owning peer drives input and physics, and everyone else
+  interpolates. (Known: setting this in `_ready` triggers an engine error about
+  pending spawns. Fixing it is a networking change, so ask first.)
+- Synced state: `sync_position`, `sync_velocity`, `sync_rotation`,
+  `playback_path`.
 
-### The player (`player.gd` — the bulk of the logic)
-`player.tscn` root is a `CharacterBody3D` (script `player.gd`) with children:
-- `Dummy` — instance of `PlayerVisuals.tscn` (the character mesh + `AnimationTree`/
-  `AnimationPlayer`). Hidden for the local authority (you don't see your own body).
-- `CollisionShape3D` — a cylinder.
-- `GroundCast` (`RayCast3D`) — short downward ray for ground/build queries.
-- `Camera3D` — first-person camera; `current` only for the local authority. Children:
-  - `BuildRayCast` (mask = buildables) — used for placing/deleting and **also for
-    attacks** (`perform_attack_attempt()` reads `build_ray`).
-  - `AttackRayCast` (mask = players) — present in the scene but **not referenced by the
-    script** currently.
-- `MultiplayerSynchronizer` — replicates the synced `@export` vars (see below).
-- `HUD` (`CanvasLayer`) — contains a `SubViewport` rendering a separate `HandCam`
-  camera + `Rig_Medium` arm rig (the first-person viewmodel / hands), plus a crosshair
-  `CenterContainer`. Shown only for the local authority.
+### Files
 
-`_physics_process` branches on authority:
-- **Authority:** `_handle_authority_physics()` (custom movement) + `_update_animations()`.
-- **Remote:** `_handle_remote_interpolation()` (dead-reckoning + lerp toward synced
-  pose) + `_sync_remote_animations()`.
+```
+Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawning   [NETWORK]
+player.tscn / player.gd        Player root: authority setup, synced state, ALL RPCs [NETWORK]
+                               (hits, knockback, build requests, spawn, deletion),
+                               input dispatch, animation sync
+player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
+player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
+player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
+building/build_controller.gd   BuildController: original rule-based placement        [owner only]
+building/seed_layout.gd        SeedLayout: the starting arena pieces
+floor.tscn / floor.gd          Buildable floor (class_name Floor)
+Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
+Items/*.tscn                   Simple held-item models (render layer 16)
+tests/test_runner.gd           Headless tests (placement, server checks, seed layout)
+tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
+HitParticles.tscn              One-shot hit VFX
+PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
+```
 
-Synced state (`@export`, configured in the `SceneReplicationConfig` on the
-synchronizer): `sync_position`, `sync_velocity`, `sync_rotation`, `playback_path`
-(the current animation state-machine node name).
-
-### Movement (custom, in `_handle_authority_physics`)
-- Input is read by **direct key polling** (`Input.is_key_pressed(KEY_W/A/S/D)`),
-  not input actions, except jump (`ui_accept`).
-- Custom gravity constant `GRAVITY = 15` (does not use Godot's project gravity).
-- Has a **slide** mechanic (Ctrl while moving on floor): higher speed, lower friction,
-  time-limited by `slide_max_time`.
-- Mouse look in `_input()` (only for the authority); Esc toggles mouse capture.
-
-### Building system
-This is the most involved part. Buildable pieces are `floor.tscn` (`class_name Floor`)
-and `Ramp.tscn` (`class_name Ramp`), both `StaticBody3D` in the `buildable` group,
-built from CSG-baked meshes.
-
-- **Grid:** pieces snap to **integer coordinates**. `building_registry` (a
-  `Dictionary` on each player, `Vector3 -> String`) tracks occupancy. Floors store
-  `"floor"`; ramps store `"ramp:x,y,z"` encoding the ramp's pointing direction.
-- `Ramp.get_pointing()` derives the ramp's facing `Vector3` from its `rotation.y`.
-  `spawn_ramp()` does the inverse (direction → `rotation.y`).
-- **Placement flow:** client presses the `floor` / `ramp` input action →
-  `attempt_floor()` / `attempt_ramp()` compute a snapped `spawn_pos` (and direction for
-  ramps) from the build raycast hit (or the ground under the player as a fallback) →
-  check `is_buildable_at_location()` against the registry → `request_floor`/
-  `request_ramp` `rpc_id(1, ...)` → server reach-checks (`SERVER_REACH + 2.0`) →
-  `spawn_floor`/`spawn_ramp` broadcast to all peers, which instantiate the piece, add
-  it to the `buildable` group, and update their registry.
-- **Deletion:** attacking a `buildable` target calls `request_deletion` → server
-  validates reach → `delete_node` broadcasts removal + erases from registry.
-- **Prebuilt level:** `player.gd::_ready()` currently hard-codes a large
-  `building_registry` of floors/ramps that the server spawns on start (a prototype
-  test course). `print_building_registry()` (press **P**) dumps the current registry
-  as copy-pasteable code — that's how the hard-coded course was authored.
+### Building
+- Grid: pieces snap to integer coordinates. `building_registry`
+  (`Vector3 -> String`, one copy per peer) tracks occupancy: `"floor"` or
+  `"ramp:x,y,z"` (the ramp's pointing direction, its high end).
+- Placement (client):
+  1. `BuildController.floor_placement` / `ramp_placement` (the original
+     `attempt_floor` / `attempt_ramp` rules) work from the build raycast hit, or from the piece under the player.
+  2. `player._build_now` sends `request_floor` / `request_ramp` via `rpc_id(1)`.
+- Server: reach check (`SERVER_REACH + 2.0`), then `spawn_floor` / `spawn_ramp`
+  broadcast to everyone.
+- Deletion: swinging the bat at a buildable calls `request_deletion`. The server
+  checks reach, then `delete_node` broadcasts.
+- No preview and no mid-air building (`placement_to_build` requires `is_on_floor()`).
+  Floor/ramp keys build instantly; primary click with the build tool builds the
+  last piece type. Press **P** to print the current registry (to update `SeedLayout`).
 
 ### Combat
-- `attack` input → if `can_attack`, plays the viewmodel `slice` animation, runs
-  `perform_attack_attempt()`, then locks attacking for 0.5s.
-- `perform_attack_attempt()` uses the build raycast: if it hits a `buildable`, it
-  deletes it; if it hits a `CharacterBody3D` with `receive_knockback_rpc`, it sends
-  `handle_hit.rpc_id(1, ...)`.
-- Server validates distance (`SERVER_REACH = 4.5`) in `handle_hit`, then applies
-  knockback to the target's authority via `receive_knockback_rpc` and spawns
-  `HitParticles.tscn` for everyone via `play_hit_effects`.
-- There is no health/scoring yet — combat is currently knockback-only.
+- With the bat, `attack` plays `slice` and calls `perform_attack_attempt()`:
+  - a hit on a buildable requests deletion;
+  - a hit on a player sends `handle_hit` to the server, which reach-checks and
+    sends knockback to the target's owner.
+- No health or scoring yet.
 
-### Collision layers (by `collision_layer`/`collision_mask` bit values)
-- **Players** = layer bit `4` (the player body's `collision_layer = 4`).
-- **Buildables** (floor/ramp) = layer bit `8`.
-- `BuildRayCast` masks `8` (buildables); `AttackRayCast` masks `4` (players).
-- Player body `collision_mask = 15` (collides with everything 1–4).
+### Collision layers
+- Players: layer bit 4. Buildables: layer bit 8.
+- `BuildRayCast` masks 8 (and is also used for attacks).
+- `AttackRayCast` masks 4 (unused).
+- Viewmodel items render on layer 16, which the world camera does not draw.
 
-## Files
-
-```
-Main.tscn / main.gd          Entry scene: menu, ENet host/join, player spawning
-player.tscn / player.gd      The player: movement, building, combat, networking (core logic)
-PlayerVisuals.tscn           Character mesh + AnimationTree/Player (instanced as "Dummy")
-multiplayer_synchronizer.gd  Trivial subclass of MultiplayerSynchronizer
-floor.tscn / floor.gd        Buildable floor piece (class_name Floor)
-Ramp.tscn / ramp.gd          Buildable ramp piece (class_name Ramp, get_pointing())
-HitParticles.tscn / hit_particles.gd   One-shot hit VFX that self-frees
-BatModel.tscn                Melee weapon model (Assets/Objects/Bat.gltf)
-Assets/                      Characters, animations (KayKit-style Rig_Medium .glb), textures
-addons/customizableCrosshair Crosshair plugin used in the HUD
-addons/kenney_prototype_textures   Prototype grid textures
-```
-
-## Conventions & gotchas
-
-- **Server-authoritative pattern:** any new gameplay action that affects shared state
-  must follow request → server validate (incl. a reach/distance check) → broadcast.
-  Don't let clients mutate `building_registry` or spawn pieces directly outside this
-  flow.
-- Buildables live in the `buildable` global group; gameplay code identifies them with
-  `is_in_group("buildable")` or `is Floor` / `is Ramp`.
-- The building math assumes an **integer grid** — preserve snapping when editing
-  `attempt_floor`/`attempt_ramp`/`spawn_*`.
-- Movement reads raw keycodes rather than input actions; only `attack`, `floor`,
-  `ramp`, and `ui_accept` are defined as input actions/mappings.
-- Animation state is networked by name only via `playback_path`; remote players just
-  `travel()` to the synced node, so new animation states must exist in the
+### Gotchas
+- Movement reads raw keycodes. The only input actions are `attack`, `floor`,
+  `ramp` and `ui_accept`.
+- Animation state syncs by node name only, so new states must exist in the
   `StateMachine` on all peers.
-- Known loose ends in the prototype: `AttackRayCast` is unused (attacks reuse
-  `BuildRayCast`), the large hard-coded `building_registry` in `_ready()` is test
-  scaffolding, and `start_debug_knockback_timer()` in `main.gd` is debug-only/disabled.
+- Below y = -10 the player respawns at (0, 1, 0).
+- Known errors in a host + client run (pre-existing; fixing them is a networking
+  change, so ask first):
+  - every joining client's player re-sends the seed arena as `spawn_floor` /
+    `spawn_ramp` RPCs, which the host rejects ("RPC ... is not allowed");
+  - "MultiplayerSynchronizer ... unable to process the pending spawn", because
+    sync authority is set in `_ready` instead of `_enter_tree`.
+- Other known networking gaps: the server doesn't check that a request comes
+  from the player node it targets, and knockback is applied on the hit
+  player's own client.
