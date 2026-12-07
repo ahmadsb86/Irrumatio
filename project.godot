@@ -16,8 +16,12 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Attemp01"
 run/main_scene="uid://tx8mq0l5u6lu"
-config/features=PackedStringArray("4.6", "Mobile")
+config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
+
+[dotnet]
+
+project/assembly_name="Attemp01"
 
 [filesystem]
 
@@ -53,3 +57,7 @@ common/physics_ticks_per_second=165
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+
+[summer]
+
+version="0.8.8"

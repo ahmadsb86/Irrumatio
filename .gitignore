@@ -1,0 +1,10 @@
+# Godot cache (rebuilt automatically on open)
+.godot/
+
+# Editor temp and backup files
+*.tmp
+*.bak
+
+# Summer Engine per-machine state
+.summer/local/
+.summer/captures/

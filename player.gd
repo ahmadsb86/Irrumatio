@@ -23,7 +23,7 @@ const FRAME_BUFFER_SIZE = 1000
 var sens = 0.1
 var particle_scene = preload("res://HitParticles.tscn")
 var floor_scene = preload("res://floor.tscn")
-var ramp_scene = preload("res://ramp.tscn")
+var ramp_scene = preload("res://Ramp.tscn")
 
 # Sliding State
 var is_sliding = false
