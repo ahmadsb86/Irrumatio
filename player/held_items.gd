@@ -10,8 +10,6 @@ const BUILD := "build"
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
 
-signal equipped_changed(item: String)
-
 var equipped: String = BAT
 var _bat: Node3D
 var _build_tool: Node3D
@@ -33,7 +31,6 @@ func equip(item: String) -> void:
 	equipped = item
 	_bat.visible = item == BAT
 	_build_tool.visible = item == BUILD
-	equipped_changed.emit(item)
 
 
 func toggle() -> void:

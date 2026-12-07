@@ -7,7 +7,7 @@ extends CharacterBody3D
 ##   PlayerMovement (player/player_movement.gd)  - movement for the owning peer
 ##   DebugHud       (player/debug_hud.gd)        - FPS / speed / bhop labels
 ##   HeldItems      (player/held_items.gd)       - bat and build tool in hand
-##   BuildController (building/build_controller.gd) - build targeting + preview
+##   BuildController (building/build_controller.gd) - original build placement rules
 
 const SERVER_REACH = 4.5
 
@@ -63,8 +63,6 @@ func _ready():
 	if synchronizer.is_multiplayer_authority():
 		build_controller = BuildController.new(self, build_ray, ground_cast)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
-		held_items.equipped_changed.connect(_on_equipped_changed)
-		_on_equipped_changed(held_items.equipped)
 
 	for pos in SeedLayout.PIECES:
 		building_registry[pos] = SeedLayout.PIECES[pos]
@@ -102,7 +100,6 @@ func _physics_process(delta: float) -> void:
 		sync_velocity = velocity
 		sync_rotation = rotation.y
 		_update_animations()
-		build_controller.update_preview(held_items.equipped == HeldItems.BUILD)
 	else:
 		_handle_remote_interpolation(delta)
 		_sync_remote_animations()
@@ -183,10 +180,6 @@ func _input(event):
 			# Wait for 0.5 seconds then "Unlock"
 			await get_tree().create_timer(0.5).timeout
 			can_attack = true
-
-func _on_equipped_changed(item: String) -> void:
-	if item != HeldItems.BUILD:
-		build_controller.hide_preview()
 
 # Local build press: pick the placement, then ask the server to build it.
 func _build_now(kind: String) -> void:
