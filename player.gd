@@ -530,16 +530,23 @@ func _setup_held_items() -> void:
 	equip(equipped)
 
 # --- Building -----------------------------------------------------------------
-# While the build tool is equipped, the placement for the last-used piece type is
-# computed every physics frame and shown as a hologram. Pressing floor / ramp
-# (or primary click with the build tool) builds immediately where it shows.
-# A placement is a Dictionary { pos: Vector3, dir: Vector3 (ramps only) };
-# an empty Dictionary means there is nothing to build off.
+# Crosshair grid building. The world is a grid of 1 x 1 x 1 cells; cell (x, j, z)
+# spans x-0.5..x+0.5, z-0.5..z+0.5 and heights j..j+1.
+#   floor in cell (x, j, z)  -> registry key (x, j, z)      (its top surface is at height j)
+#   ramp in cell  (x, j, z)  -> registry key (x, j + 1, z)  (rises from j to j + 1)
+# The cell under the crosshair is picked first. If a piece already fills it, the
+# target steps ahead one cell in the look direction (following a ramp's slope up
+# or down), so aiming at something you built places the next piece beyond it.
+
+const BUILD_RANGE = 4.0        # how far the aim ray looks for pieces
+const BUILD_AIR_DIST = 1.3     # aim distance used when the ray hits nothing
+const FEET_OFFSET = 0.375      # player origin to feet (GroundCast offset)
+const MAX_STEP_AHEAD = 3
 
 func _update_build_preview() -> void:
 	if not build_preview:
 		return
-	if equipped != ITEM_BUILD or not is_on_floor():
+	if equipped != ITEM_BUILD:
 		build_preview.hide_all()
 		return
 	var p := compute_placement(last_build)
@@ -547,102 +554,126 @@ func _update_build_preview() -> void:
 		build_preview.hide_all()
 		return
 	var yaw: float = ramp_yaw(p.dir) if last_build == "ramp" else 0.0
-	build_preview.show_piece(last_build, p.pos, yaw, is_placement_valid(p))
+	build_preview.show_piece(last_build, p.pos, yaw, p.valid)
 
 func _build_now(kind: String) -> void:
 	last_build = kind
 	if equipped != ITEM_BUILD:
 		equip(ITEM_BUILD)
-	if not is_on_floor():
-		return
 	var p := compute_placement(kind)
-	if p.is_empty() or not is_placement_valid(p):
+	if p.is_empty() or not p.valid:
 		return
 	if kind == "floor":
 		request_floor.rpc_id(1, p.pos)
 	else:
 		request_ramp.rpc_id(1, p.pos, p.dir)
 
-func is_placement_valid(p: Dictionary) -> bool:
-	# Mirrors the server's checks so a white preview means the build will land.
-	return not is_buildable_at_location(p.pos) \
-		and global_position.distance_to(p.pos) <= SERVER_REACH + 2.0
-
+## Returns { pos: Vector3 (registry key), dir: Vector3 (ramp high-end direction),
+## valid: bool }, or {} when there is nothing sensible to show.
 func compute_placement(kind: String) -> Dictionary:
-	return compute_floor_placement() if kind == "floor" else compute_ramp_placement()
+	var eye: Vector3 = camera.global_position
+	var fwd: Vector3 = -camera.global_transform.basis.z
+	var look := _snap_axis(fwd)
+	if look == Vector3.ZERO:
+		look = _snap_axis(-global_transform.basis.z)
+	var feet_level := floori(global_position.y - FEET_OFFSET + 0.05)
 
-# Horizontal look direction snapped to the nearest grid axis.
-func _snapped_look_dir() -> Vector3:
-	return _snap_axis(build_ray.to_global(build_ray.target_position) - build_ray.global_position)
+	# Aim point: where the crosshair meets a piece, else a point in front of you.
+	var aim: Vector3
+	var hit_piece := false
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + fwd * BUILD_RANGE, 8, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var side_hit := false
+	if hit:
+		# Nudge into the surface so a hit exactly on a cell boundary picks the
+		# piece that was hit, not its neighbour.
+		aim = hit.position - hit.normal * 0.05
+		side_hit = abs(hit.normal.y) < 0.5
+		hit_piece = true
+	else:
+		aim = eye + fwd * BUILD_AIR_DIST
 
-# Snap a horizontal offset to the nearest grid axis.
+	# Hitting the thin edge of a floor slab counts as that floor's level.
+	var level := roundi(aim.y) if side_hit else floori(aim.y + 0.1)
+	var cell := Vector3i(roundi(aim.x), level, roundi(aim.z))
+	var dir := look
+	if not hit_piece:
+		if kind == "floor":
+			# Looking out into empty space: floors stay at your level or above.
+			cell.y = max(cell.y, feet_level)
+		elif cell.y < feet_level:
+			# Aiming below your feet with a ramp: build a ramp going down,
+			# its high end toward you.
+			cell.y = feet_level - 1
+			dir = -look
+
+	# Step ahead past cells that are already built.
+	var steps := 0
+	while _cell_blocked(kind, cell) and steps < MAX_STEP_AHEAD:
+		var ramp_dir = _ramp_dir_in_cell(cell)
+		cell += Vector3i(look)
+		if ramp_dir != null:
+			# Follow the existing ramp: up its slope, or down when walking off its low end.
+			var along: float = Vector3(ramp_dir).dot(look)
+			if along > 0.5:
+				cell.y += 1
+				if kind == "ramp":
+					dir = ramp_dir
+			elif along < -0.5:
+				cell.y -= 1
+				if kind == "ramp":
+					dir = ramp_dir
+		steps += 1
+
+	var pos := Vector3(cell.x, cell.y + (1 if kind == "ramp" else 0), cell.z)
+	var valid := not _cell_blocked(kind, cell) \
+		and _has_support(pos) \
+		and global_position.distance_to(pos) <= SERVER_REACH + 2.0
+	return {"pos": pos, "dir": dir, "valid": valid}
+
+# Is something already in this cell for the given piece type?
+func _cell_blocked(kind: String, cell: Vector3i) -> bool:
+	var floor_key := Vector3(cell.x, cell.y, cell.z)
+	var ramp_key := Vector3(cell.x, cell.y + 1, cell.z)
+	if kind == "floor":
+		# A floor can't share a cell with a ramp, or a key with anything.
+		return is_buildable_at_location(floor_key) or _is_ramp_at(ramp_key)
+	return is_buildable_at_location(ramp_key)
+
+# Pointing direction of a ramp occupying this cell, or null.
+func _ramp_dir_in_cell(cell: Vector3i):
+	var key := Vector3(cell.x, cell.y + 1, cell.z)
+	for existing in building_registry.keys():
+		if existing.distance_to(key) < 0.1:
+			var t: String = building_registry[existing]
+			if t.begins_with("ramp:"):
+				var parts := t.substr(5).split(",")
+				return Vector3(int(parts[0]), int(parts[1]), int(parts[2]))
+	return null
+
+func _is_ramp_at(key: Vector3) -> bool:
+	for existing in building_registry.keys():
+		if existing.distance_to(key) < 0.1:
+			return String(building_registry[existing]).begins_with("ramp:")
+	return false
+
+# A new piece has to touch something already built.
+func _has_support(pos: Vector3) -> bool:
+	for existing in building_registry.keys():
+		if existing.distance_to(pos) < 1.5:
+			return true
+	return false
+
+# Snap a horizontal direction to the nearest grid axis.
 func _snap_axis(v: Vector3) -> Vector3:
 	v.y = 0
+	if v.length() < 0.001:
+		return Vector3.ZERO
 	if abs(v.x) > abs(v.z):
 		v.z = 0
 	else:
 		v.x = 0
 	return v.normalized()
-
-func _ground_piece():
-	var last_collision = get_last_slide_collision()
-	if last_collision:
-		return last_collision.get_collider()
-	if ground_cast.is_colliding():
-		return ground_cast.get_collider()
-	return null
-
-func compute_floor_placement() -> Dictionary:
-	if build_ray.is_colliding():
-		var target = build_ray.get_collider()
-		if not target:
-			return {}
-		var diff = build_ray.get_collision_point() - target.global_position
-		if target is Ramp:
-			var pointing = target.get_pointing()
-			if abs(diff.y) <= 0.5:
-				return {"pos": target.global_position + pointing, "dir": Vector3.ZERO}
-			return {"pos": target.global_position - pointing + Vector3(0, -1, 0), "dir": Vector3.ZERO}
-		if target is Floor:
-			return {"pos": target.global_position + _snap_axis(diff), "dir": Vector3.ZERO}
-		return {}
-
-	var ground = _ground_piece()
-	if ground is Floor:
-		return {"pos": ground.global_position + _snapped_look_dir(), "dir": Vector3.ZERO}
-	if ground is Ramp:
-		var pointing = ground.get_pointing()
-		if _snapped_look_dir().dot(pointing) >= 0:
-			return {"pos": ground.global_position + pointing, "dir": Vector3.ZERO}
-		return {"pos": ground.global_position - pointing + Vector3(0, -1, 0), "dir": Vector3.ZERO}
-	return {}
-
-func compute_ramp_placement() -> Dictionary:
-	if build_ray.is_colliding():
-		var target = build_ray.get_collider()
-		if not target:
-			return {}
-		var diff = build_ray.get_collision_point() - target.global_position
-		if target is Ramp:
-			var pointing = target.get_pointing()
-			if abs(diff.y) <= 0.5:
-				return {"pos": target.global_position + pointing + Vector3(0, 1, 0), "dir": pointing}
-			return {"pos": target.global_position - pointing + Vector3(0, -1, 0), "dir": pointing}
-		if target is Floor:
-			# Ramp sits above the floor tile, its foot on the edge being aimed at.
-			return {"pos": target.global_position + Vector3(0, 1, 0), "dir": -_snap_axis(diff)}
-		return {}
-
-	var ground = _ground_piece()
-	if ground is Floor:
-		var d = _snapped_look_dir()
-		return {"pos": ground.global_position + Vector3(0, 1, 0) + d, "dir": d}
-	if ground is Ramp:
-		var pointing = ground.get_pointing()
-		if _snapped_look_dir().dot(pointing) >= 0:
-			return {"pos": ground.global_position + pointing + Vector3(0, 1, 0), "dir": pointing}
-		return {"pos": ground.global_position - pointing + Vector3(0, -1, 0), "dir": pointing}
-	return {}
 
 # rotation.y a ramp gets for a pointing direction (inverse of Ramp.get_pointing()).
 func ramp_yaw(dir: Vector3) -> float:
