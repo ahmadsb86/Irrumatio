@@ -5,10 +5,10 @@ extends RefCounted
 ## opponent's spawn floor. The server runs it on each player's synced position
 ## (player.gd _server_check_score); it never sends or receives RPCs.
 
-## A floor's top is at its cell's y (see floor.gd); a standing player's origin
-## sits this far above it. The window is generous because the server's copy of
+## A floor's top is at its cell's y + 0.5 and a standing player's origin rests
+## about 0.38 above the cell's y (measured in game). The window is generous because the server's copy of
 ## a remote player lags, but low enough that jumping over the floor doesn't score.
-const STAND_MIN := 0.4
+const STAND_MIN := 0.2
 const STAND_MAX := 0.7
 ## Landing, not mid-jump: the vertical speed is near zero.
 const MAX_VERTICAL_SPEED := 0.5

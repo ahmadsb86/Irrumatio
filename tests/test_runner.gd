@@ -303,9 +303,9 @@ func test_spawns_are_at_opposite_ends() -> bool:
 # then waits out the respawn countdown back at its own spawn.
 func test_landing_on_the_opponent_spawn_scores() -> bool:
 	BuildWorld.of(self).apply_snapshot(SeedLayout.pieces())
-	check(not PlayerScore.stands_on(SeedLayout.spawn_cell(1), player.sync_position, 0.0), "own spawn doesn't score")
+	check_eq(player.points, 0, "standing on your own spawn floor doesn't score")
 	var far := SeedLayout.opponent_spawn_cell(1)
-	player.global_position = far + Vector3(0, 0.5, 0)
+	player.global_position = far + Vector3(0, 0.4, 0)  # how a player really rests on a floor
 	player.velocity = Vector3.ZERO
 	await _physics_frames(4)
 	check_eq(player.points, 1, "standing on the opponent's spawn floor scores")

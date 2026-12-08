@@ -44,10 +44,10 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
 	hud.add_child(combat_feed)
-	match_hud = MatchHud.new()
-	hud.add_child(match_hud)
 	death_wipe = DeathWipe.new()
-	hud.add_child(death_wipe)  # last, so it covers the rest of the HUD
+	hud.add_child(death_wipe)  # covers the HUD below it
+	match_hud = MatchHud.new()
+	hud.add_child(match_hud)  # last: score and the respawn countdown show over the wipe
 	_connect_combat_events()
 	player.movement.respawned.connect(death_wipe.on_respawned)
 

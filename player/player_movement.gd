@@ -15,6 +15,9 @@ const SLIDE_SPEED := 10.0
 const JUMP_VELOCITY := 4.0
 const SLIDE_MAX_TIME := 0.5
 const RESPAWN_Y := -10.0
+## Temporarily off: the crouch slide (Ctrl) and the shift drift.
+const SLIDE_ENABLED := false
+const DRIFT_ENABLED := false
 
 # Bunny-hop
 const BHOP_BOOST_PER_HOP := 0.08  # extra speed per consecutive hop (normal)
@@ -91,7 +94,7 @@ func physics_step(delta: float) -> void:
 		or Input.is_key_pressed(KEY_S)
 		or Input.is_key_pressed(KEY_A)
 		or Input.is_key_pressed(KEY_D)
-		or Input.is_key_pressed(KEY_SHIFT)
+		or (DRIFT_ENABLED and Input.is_key_pressed(KEY_SHIFT))
 	)
 	var h_speed := Vector2(body.velocity.x, body.velocity.z).length()
 	if (
@@ -107,7 +110,9 @@ func physics_step(delta: float) -> void:
 
 	# 1c. Drift (Shift held; stays active while Shift is held even with no keys).
 	var drifting_this_frame := (
-		Input.is_key_pressed(KEY_SHIFT) and (move_dir != Vector3.ZERO or (is_drifting and drift_dir != Vector3.ZERO))
+		DRIFT_ENABLED
+		and Input.is_key_pressed(KEY_SHIFT)
+		and (move_dir != Vector3.ZERO or (is_drifting and drift_dir != Vector3.ZERO))
 	)
 	# Leaving a drift kills the bhop chain so drift speed doesn't carry over.
 	if is_drifting and not drifting_this_frame:
@@ -127,7 +132,13 @@ func physics_step(delta: float) -> void:
 		effective_move_dir = move_dir
 
 	# 2. Sliding
-	if Input.is_key_pressed(KEY_CTRL) and body.is_on_floor() and not is_sliding and move_dir != Vector3.ZERO:
+	if (
+		SLIDE_ENABLED
+		and Input.is_key_pressed(KEY_CTRL)
+		and body.is_on_floor()
+		and not is_sliding
+		and move_dir != Vector3.ZERO
+	):
 		is_sliding = true
 		slide_timer = SLIDE_MAX_TIME
 		slide_vector = move_dir
