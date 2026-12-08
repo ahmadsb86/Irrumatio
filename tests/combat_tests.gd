@@ -12,6 +12,7 @@ const TESTS: Array[String] = [
 	"test_no_hit_out_of_range",
 	"test_no_hit_through_a_piece",
 	"test_hitting_a_player_knocks_back_and_keeps_builds",
+	"test_knockback_holds_fov_until_landing",
 ]
 
 const STAND_Y := -0.6  # a player's origin height when standing on a y = -1 floor
@@ -95,4 +96,24 @@ func test_hitting_a_player_knocks_back_and_keeps_builds() -> bool:
 	t.check(other.velocity.length() > 1.0, "knockback changes the hit player's velocity")
 	t.check(piece_cell != null and BuildWorld.of(t).has_piece(piece_cell), "the piece behind is not broken")
 	other.free()
+	return true
+
+
+# The debug K push throws the player backwards; while knocked back the FOV
+# doesn't change (the vignette shows instead), and landing ends it.
+func test_knockback_holds_fov_until_landing() -> bool:
+	await _aim(0.0)
+	var fov := t.player.camera.fov
+	DebugKnockback.apply(t.player)
+	t.check(t.player.velocity.z > 1.0, "pushed backwards, away from the front")
+	t.check(t.player.movement.knocked_back, "knocked back after the push")
+	for i in 20:
+		await t.physics_frame
+	t.check(not t.player.is_on_floor(), "in the air from the push")
+	t.check(is_equal_approx(t.player.camera.fov, fov), "FOV unchanged while knocked back")
+	for i in 400:
+		await t.physics_frame
+		if not t.player.movement.knocked_back:
+			break
+	t.check(not t.player.movement.knocked_back, "landing ends the knockback")
 	return true

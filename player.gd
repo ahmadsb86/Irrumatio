@@ -181,6 +181,7 @@ func _input(event: InputEvent) -> void:
 
 	if key and key.is_pressed() and key.keycode == KEY_P:
 		print_building_registry()
+	DebugKnockback.handle_input(event, self)  # DEBUG: K knocks you back; strip with player/debug_knockback.gd
 
 	# Item switching: 1 = bat, 2 = build tool, mouse wheel toggles.
 	if key and key.is_pressed() and not key.echo:
