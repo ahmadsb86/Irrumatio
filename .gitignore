@@ -10,3 +10,6 @@
 .summer/captures/
 
 __pycache__/
+
+sim/runs/
+__pycache__/
