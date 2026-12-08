@@ -11,11 +11,14 @@ extends Node3D
 ## replaces it with the server's snapshot (apply_snapshot).
 ##
 ## Registry: grid cell (Vector3, whole numbers) -> "floor" or "ramp:x,y,z".
+## Built and broken pieces animate (BuildFx, visual only).
 
 const NODE_NAME := "BuildWorld"
 const CELL_META := "cell"
 
 var registry: Dictionary = {}
+## True while apply_snapshot runs, so loading the arena doesn't animate.
+var _quiet := false
 
 var _floor_scene: PackedScene = preload("res://floor.tscn")
 var _ramp_scene: PackedScene = preload("res://Ramp.tscn")
@@ -72,6 +75,8 @@ func add_piece(cell: Vector3, type: String) -> bool:
 	node.add_to_group("buildable")
 	add_child(node)
 	registry[cell] = type
+	if not _quiet:
+		BuildFx.pop_in(node)
 	return true
 
 
@@ -83,6 +88,8 @@ func remove_piece(cell: Vector3) -> bool:
 	registry.erase(cell)
 	var node := piece_at(cell)
 	if node:
+		if not _quiet:
+			BuildFx.break_up(node)
 		remove_child(node)  # right away, so the name is free if the cell is rebuilt this frame
 		node.queue_free()
 	return true
@@ -90,10 +97,12 @@ func remove_piece(cell: Vector3) -> bool:
 
 ## Makes this machine's pieces exactly `pieces` (cell -> type).
 func apply_snapshot(pieces: Dictionary) -> void:
+	_quiet = true
 	for cell: Vector3 in registry.keys():
 		remove_piece(cell)
 	for cell: Vector3 in pieces:
 		add_piece(cell, pieces[cell])
+	_quiet = false
 
 
 ## Prints the registry in SeedLayout.PIECES format (press P in game), to update the seed arena.

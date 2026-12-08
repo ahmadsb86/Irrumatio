@@ -194,7 +194,7 @@ player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a t
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
 player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
-player/hit_box_overlay.gd      HitBoxOverlay: corners of the hit box while the bat is held [owner only]
+player/hit_box_overlay.gd      HitBoxOverlay: hit box corners (red, with the crosshair, when an opponent is in reach) [owner only]
 player/knockback_vignette.gd   KnockbackVignette: red screen edges while knocked back [owner only]
 player/debug_knockback.gd      DebugKnockback: K pushes you back (debug builds, no RPC) [owner only]
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
@@ -202,6 +202,7 @@ building/placement_rules.gd    PlacementRules: pure placement maths (connection 
 building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distance maths
 building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
+building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (every peer, no RPC)
 building/seed_layout.gd        SeedLayout: the starting arena pieces
 floor.tscn / floor.gd          Buildable floor (class_name Floor)
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
@@ -213,7 +214,7 @@ tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, slams, death + respawn
 tests/throw_tests.gd           Bat throw, thrown-bat hits, fists, fall respawn
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
-HitParticles.tscn              One-shot hit VFX
+HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```
 

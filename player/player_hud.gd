@@ -17,6 +17,7 @@ var speedometer: Speedometer
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
 var death_wipe: DeathWipe
+var crosshair: Control
 var combat_watcher := CombatWatcher.new()
 
 
@@ -24,6 +25,7 @@ func _init(p_player: Player) -> void:
 	player = p_player
 	var hud := player.hud
 	hud.show()
+	crosshair = hud.get_node("CenterContainer") as Control
 	debug_hud = DebugHud.new(hud)
 	hit_box_overlay = HitBoxOverlay.new()
 	hud.add_child(hit_box_overlay)
@@ -53,7 +55,11 @@ func update(delta: float) -> void:
 	knockback_vignette.update(delta, player.movement.knocked_back)
 	health_bar.update(player.health.current, delta)
 	charge_bar.update(player.player_input.charge())
-	hit_box_overlay.visible = player.held_items.equipped == HeldItems.BAT
+	var swinging := player.held_items.equipped == HeldItems.BAT
+	hit_box_overlay.visible = swinging
+	hit_box_overlay.set_in_range(swinging and MeleeHitArea.find_target(player) != null, delta)
+	# The crosshair turns red with the corners (white at heat 0).
+	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
 	hotbar.update(player.held_items.equipped, player.held_items.has_bat)
 	speedometer.update(delta, player.velocity, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
