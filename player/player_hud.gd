@@ -68,7 +68,7 @@ func update(delta: float) -> void:
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
 	match_hud.update(player)
-	death_wipe.update(delta, player.global_position)
+	death_wipe.update(delta, player.global_position, player.movement.respawn_left > 0.0)
 
 
 func _connect_combat_events() -> void:

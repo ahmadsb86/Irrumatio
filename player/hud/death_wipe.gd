@@ -1,17 +1,18 @@
 class_name DeathWipe
 extends Control
 
-## Death transition: a black screen slides down from the top, holds while the
-## player is back at spawn, then slides away top-first to show the new view.
-## Owning peer only; it only reads the local player's position and listens to
-## PlayerMovement.respawned. The server's respawn arrives at the same moment
-## as the knockout, so then the wipe runs over a still of the last frame
-## before the respawn. Falls start the wipe as soon as you drop below
-## PlayerMovement.RESPAWN_Y, before the server answers.
+## Respawn transition: a black screen slides down from the top, holds while the
+## player waits to respawn, then slides away top-first to show the new view.
+## Owning peer only; it only reads the local player's state and listens to
+## PlayerMovement.respawned. It covers as soon as the respawn countdown starts
+## (a death, a point by anyone, or a fall), so after a point every player who
+## respawns gets it, not only the scorer. Falls start it as soon as you drop
+## below PlayerMovement.RESPAWN_Y, before the server answers. A respawn that
+## comes with no countdown runs the wipe over a still of the last frame.
 
-const COVER_TIME := 0.35
-const HOLD_TIME := 0.25
-const REVEAL_TIME := 0.45
+const COVER_TIME := 0.12
+const HOLD_TIME := 0.08
+const REVEAL_TIME := 0.18
 ## Uncover anyway if the respawn hasn't come this long after a fall wipe.
 const RESPAWN_TIMEOUT := PlayerHealth.RESPAWN_DELAY + 3.0
 
@@ -46,9 +47,10 @@ func _ready() -> void:
 	add_child(_black)
 
 
-## Call once per frame with the local player's position.
-func update(delta: float, player_position: Vector3) -> void:
-	if _state == State.IDLE and player_position.y < PlayerMovement.RESPAWN_Y:
+## Call once per frame with the local player's position and whether it is
+## waiting out the respawn countdown.
+func update(delta: float, player_position: Vector3, waiting: bool) -> void:
+	if _state == State.IDLE and (waiting or player_position.y < PlayerMovement.RESPAWN_Y):
 		_cover(false)
 	if _state == State.COVERED:
 		_covered_for += delta
