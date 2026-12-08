@@ -36,19 +36,35 @@ PROJECT = HERE.parent
 HALL_OF_FAME_SIZE = 20
 BASE_PORT = 21000
 
-# Fitness weights ("default rewards"): scoring dominates, then not being scored
-# on; damage and getting closer to the goal are small hints that help early on.
+# Fitness weights (Haiqa's reward plan, 2026-12-08). Points matter most;
+# knockouts and deaths a fair amount; walking off the edge costs more than
+# dying. Small hints: progress toward the goal, building and breaking (each
+# capped at about what progress can give), looking at the opponent, speed
+# above a plain walk (bunny hops), and a small cost for standing within 0.1 m
+# of a cliff (ai/ai_shaping.gd).
 W_POINT = 100.0
 W_CONCEDED = -100.0
-W_DAMAGE = 0.5
+W_KNOCKOUT = 30.0
+W_DEATH = -30.0
+W_FALL = -60.0
+W_DAMAGE = 0.2
 W_PROGRESS = 10.0
-W_FALL = -5.0
+W_BUILD = 0.5
+W_BREAK = 0.5
+PIECE_REWARD_CAP = 10.0
+W_LOOK = 3.0
+W_EDGE = -5.0
+W_SPEED = 10.0
 
 
 def fitness(r: dict) -> float:
     return (
-        W_POINT * r["points"] + W_CONCEDED * r["conceded"] + W_DAMAGE * r["damage"]
-        + W_PROGRESS * r["progress"] + W_FALL * r["falls"]
+        W_POINT * r["points"] + W_CONCEDED * r["conceded"]
+        + W_KNOCKOUT * r["knockouts"] + W_DEATH * r["deaths"] + W_FALL * r["falls"]
+        + W_DAMAGE * r["damage"] + W_PROGRESS * r["progress"]
+        + min(W_BUILD * r["builds"], PIECE_REWARD_CAP) + min(W_BREAK * r["breaks"], PIECE_REWARD_CAP)
+        + W_LOOK * r["look_share"] + W_EDGE * r["edge_share"]
+        + W_SPEED * max(0.0, r["speed_ratio"] - 1.0)
     )
 
 

@@ -226,6 +226,7 @@ ai/ai_senses.gd                AiSenses: the AI's inputs (all builds; opponent o
 ai/ai_brain.gd                 AiBrain: the genome's neural network (pure maths)
 ai/ai_actions.gd               AiActions: network outputs -> the normal input events   [owner only]
 ai/ai_match_stats.gd           AiMatchStats: one match's result for the trainer        [owner only]
+ai/ai_shaping.gd               AiShaping: near-cliff and looking-at-opponent checks (rewards)
 tests/ai_tests.gd              AI brain maths, side view, line of sight, real key presses
 training/train.py              Genetic algorithm + self-play trainer (Python, numpy)
 training/match.py              Runs one headless host + client match between two genomes
@@ -345,8 +346,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Outputs (`AiActions.Out`, 10): forward, strafe, jump, turn, pitch, attack,
   throw, item, floor, ramp. The brain decides 15 times per game second.
 - `training/train.py` runs the genetic algorithm: population matches, hall of
-  fame matches, matches against a fixed walk-and-swing bot, fitness = 100 x points - 100 x conceded + 0.5 x damage
-  + 10 x progress - 5 x falls, elitism + tournament selection, per-neuron
+  fame matches, matches against a fixed walk-and-swing bot; fitness weights are
+  the `W_*` constants in `training/train.py` (stats from `AiMatchStats`, cliff and
+  look checks in `AiShaping`); elitism + tournament selection, per-neuron
   crossover, Gaussian mutation. `--ai-speed=K` multiplies `time_scale` and the
   physics tick rate together, so each step is the same size and the game plays
   the same, just faster. Changing `AiSenses` / `AiActions` sizes breaks old

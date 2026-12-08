@@ -101,7 +101,7 @@ func _physics_process(delta: float) -> void:
 		_actions = AiActions.new(me)
 		_stats = AiMatchStats.new()
 		print("[ai] match started")
-	_stats.tick(me, opponent, _senses, delta)
+	_stats.tick(me, opponent, _senses, _actions, delta)
 	if _match_seconds > 0.0 and _stats.seconds >= _match_seconds:
 		_finish()
 		return

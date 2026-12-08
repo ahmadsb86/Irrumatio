@@ -19,6 +19,9 @@ const PRESS_THRESHOLD := 0.5
 const MAX_TURN := 0.6
 const MAX_PITCH := 1.2
 
+## Grid cell of the piece aimed at by the last bat swing (null if none), so
+## AiMatchStats can tell the pieces this AI breaks.
+var last_swing_cell: Variant = null
 var _player: Player
 var _keys_down: Dictionary = {}  # Key -> true while this AI holds it
 var _throw_held := false
@@ -54,6 +57,8 @@ func apply(out: PackedFloat32Array) -> void:
 	elif out[Out.RAMP] > PRESS_THRESHOLD:
 		_tap_action("ramp")
 	elif out[Out.ATTACK] > 0.0:
+		if held.equipped == HeldItems.BAT and _player.build_ray.is_colliding():
+			last_swing_cell = BuildWorld.piece_cell(_player.build_ray.get_collider())
 		_tap_action("attack")  # a swing, or a build with the build tool held
 
 

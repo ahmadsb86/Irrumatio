@@ -13,6 +13,8 @@ const TESTS: Array[String] = [
 	"test_ai_senses_input_size",
 	"test_ai_sight_is_blocked_by_builds",
 	"test_ai_actions_press_real_keys",
+	"test_ai_edge_check",
+	"test_ai_look_check",
 ]
 
 const STAND_Y := -0.6
@@ -108,4 +110,34 @@ func test_ai_actions_press_real_keys() -> bool:
 	for i in 2:
 		await t.process_frame
 	t.check(not Input.is_key_pressed(KEY_W), "release_all lets go of W")
+	return true
+
+
+func _stand_on_line(pos: Vector3) -> void:
+	BuildWorld.of(t.root.get_tree()).apply_snapshot(SeedLayout.pieces())
+	t.player.global_position = pos
+	t.player.velocity = Vector3.ZERO
+	for i in 30:
+		await t.physics_frame
+
+
+func test_ai_edge_check() -> bool:
+	await _stand_on_line(Vector3(5, STAND_Y, 0))
+	t.check(t.player.is_on_floor(), "the player stands on the line")
+	t.check(not AiShaping.near_edge(t.player), "the middle of the 1 m line is not near the edge")
+	await _stand_on_line(Vector3(5, STAND_Y, 0.25))
+	t.check(AiShaping.near_edge(t.player), "0.05 m from the side edge counts as near it")
+	return true
+
+
+func test_ai_look_check() -> bool:
+	await _stand_on_line(Vector3(5, STAND_Y, 0))
+	var other := _opponent(Vector3(8, STAND_Y, 0))
+	t.player.rotation.y = SeedLayout.spawn_yaw(SeedLayout.HOST_PEER)  # faces +x, toward the opponent
+	t.player.camera.rotation.x = 0.0
+	await t.physics_frame
+	t.check(AiShaping.looking_at(t.player, other), "facing the opponent counts as looking at them")
+	t.player.rotation.y += PI / 2
+	await t.physics_frame
+	t.check(not AiShaping.looking_at(t.player, other), "facing sideways does not")
 	return true
