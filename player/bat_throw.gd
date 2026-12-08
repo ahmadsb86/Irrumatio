@@ -10,8 +10,8 @@ extends RefCounted
 ## Holding longer than this gives no extra power (seconds).
 const MAX_CHARGE_TIME := 1.0
 ## Launch speed (m/s) for a tap and for a full charge.
-const MIN_SPEED := 6.0
-const MAX_SPEED := 18.0
+const MIN_SPEED := 9.0
+const MAX_SPEED := 27.0
 ## Pull on the bat in flight (m/s²); the same as on players, so arcs read alike.
 const GRAVITY := 15.0
 ## The bat leaves this far in front of the camera, clear of the thrower's face.

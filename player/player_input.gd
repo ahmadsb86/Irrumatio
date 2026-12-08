@@ -106,7 +106,8 @@ func _release_throw() -> void:
 
 
 func _swing() -> void:
-	player.hand_cam_playback.travel("slice" if player.held_items.has_bat else "punch")
+	# Fists reuse the bat swing; HeldItems already hides the bat once it is thrown.
+	player.hand_cam_playback.travel("slice")
 	_can_attack = false
 	player.perform_attack_attempt()
 	await player.get_tree().create_timer(ATTACK_COOLDOWN).timeout
