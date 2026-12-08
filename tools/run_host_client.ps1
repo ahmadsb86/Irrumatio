@@ -82,5 +82,11 @@ if ($clientText -match "client was knocked back") {
     Write-Host "host's bat hit did not knock the client back" -ForegroundColor Red
     $ok = $false
 }
+if ($clientText -match "client health after the hit: (\d+)" -and [int]$Matches[1] -lt 100) {
+    Write-Host "the client sees its own health drop to $($Matches[1])" -ForegroundColor Green
+} else {
+    Write-Host "the client's health did not drop after the hit" -ForegroundColor Red
+    $ok = $false
+}
 Write-Host "Logs: $logDir"
 if ($ok) { exit 0 } else { exit 1 }

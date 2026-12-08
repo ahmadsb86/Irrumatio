@@ -170,11 +170,14 @@ expensive kind of bug in this project, so:
 ```
 Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawning   [NETWORK]
 player.tscn / player.gd        Player root: authority setup, synced state, ALL RPCs [NETWORK]
-                               (hits, knockback, build requests, spawn, deletion),
-                               input dispatch, animation sync
+                               (hits, knockback, health, slams, respawn, build
+                               requests, spawn, deletion)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
+player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
+player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
+player/health_bar.gd           HealthBar: health along the bottom of the screen       [owner only]
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
 player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
@@ -194,6 +197,7 @@ tests/test_runner.gd           Headless tests (placement, server checks, seed la
 tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
+tests/health_tests.gd          Health, knockback scaling, slams, death + respawn
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 HitParticles.tscn              One-shot hit VFX
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
@@ -240,9 +244,18 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   - Only when no player is hit does the swing break the piece aimed at.
   - On the hit player, `PlayerMovement.KNOCKBACK_TIME` / `KNOCKBACK_CONTROL`
     let the push carry before input takes over again.
+- Health (server-authoritative, `PlayerHealth`): a hit deals `HIT_DAMAGE`
+  and its knockback is scaled 1x (full health) to `KNOCKBACK_MAX_MULTIPLIER`
+  (0 health). The server records where the knockback started. If the hit
+  player's own client sees them slam into a build (a side or underside, not a
+  walkable top) it sends `report_slam(cell)`; the server scores it once, within
+  `SLAM_WINDOW` of a hit, near that piece, for `SLAM_MAX_DAMAGE` falling off
+  linearly to 0 at `SLAM_FALLOFF_DISTANCE` from where the knockback started.
+  The server broadcasts `set_health`; at 0 it resets health and sends
+  `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
-- No health or scoring yet.
+- No scoring yet. Death only respawns.
 
 ### Collision layers
 - Players: layer bit 4. Buildables: layer bit 8.
@@ -260,6 +273,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   change, so ask first):
   - "MultiplayerSynchronizer ... unable to process the pending spawn", because
     sync authority is set in `_ready` instead of `_enter_tree`.
+- Health gaps: a hit player's client can skip reporting its own slam (it only
+  loses damage it would have taken); a client joining late sees other players
+  at full health until their next change; falling off the map respawns without
+  touching health.
 - Other known networking gaps: knockback is applied on the hit player's own
   client (it owns its movement), the hit area is checked only by the attacker
   (the server checks reach), and the 0.15 s ground time before building is

@@ -1,0 +1,44 @@
+class_name PlayerHud
+extends RefCounted
+
+## The local player's HUD pieces: debug readout, bat hit-box corners, knockback
+## vignette and health bar. Owning peer only; never sends RPCs.
+
+var player: Player
+var debug_hud: DebugHud
+var hit_box_overlay: HitBoxOverlay
+var knockback_vignette: KnockbackVignette
+var health_bar: HealthBar
+
+
+func _init(p_player: Player) -> void:
+	player = p_player
+	var hud := player.hud
+	hud.show()
+	debug_hud = DebugHud.new(hud)
+	hit_box_overlay = HitBoxOverlay.new()
+	hud.add_child(hit_box_overlay)
+	knockback_vignette = KnockbackVignette.new()
+	hud.add_child(knockback_vignette)
+	health_bar = HealthBar.new()
+	hud.add_child(health_bar)
+
+
+## Call once per rendered frame.
+func update(delta: float) -> void:
+	debug_hud.update(delta, player.velocity, player.movement.bhop_count)
+	knockback_vignette.update(delta, player.movement.knocked_back)
+	health_bar.update(player.health.current)
+	hit_box_overlay.visible = player.held_items.equipped == HeldItems.BAT
+
+
+## For players this peer doesn't own: hide their HUD and first-person arm.
+## The arm rig lives in the HUD's SubViewport, which shares the main World3D,
+## and a CanvasLayer cuts it off from the player's transform. So every
+## player's rig sits at the same spot in the world, and the local HandCam drew
+## the other players' (unanimated) arms on top of its own.
+static func hide_for_remote(player: Player) -> void:
+	player.hud.hide()
+	var viewport := player.get_node("HUD/SubViewportContainer/SubViewport") as SubViewport
+	(viewport.get_node("HandCam/Rig_Medium") as Node3D).visible = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED

@@ -5,7 +5,8 @@ extends CharacterBody3D
 ## state, and every RPC (hits, knockback, building, deletion). Local-only
 ## behaviour lives in components that never send or receive RPCs:
 ##   PlayerMovement (player/player_movement.gd)  - movement for the owning peer
-##   DebugHud       (player/debug_hud.gd)        - FPS / speed / bhop labels
+##   PlayerHud      (player/player_hud.gd)       - debug labels, hit box, vignette, health bar
+##   PlayerHealth   (player/player_health.gd)    - health and slam rules (server decides)
 ##   HeldItems      (player/held_items.gd)       - bat and build tool in hand
 ##   BuildController (building/build_controller.gd) - build targeting + preview
 ##   PlayerInput     (player/player_input.gd)     - mouse look, items, build/attack buttons
@@ -23,13 +24,13 @@ var particle_scene: PackedScene = preload("res://HitParticles.tscn")
 
 # Local-only components (null on peers that don't own this player, except movement).
 var movement: PlayerMovement
-var debug_hud: DebugHud
 var held_items: HeldItems
 var build_controller: BuildController
-var hit_box_overlay: HitBoxOverlay
-var knockback_vignette: KnockbackVignette
+var player_hud: PlayerHud
 var player_input: PlayerInput
 var animation: PlayerAnimation
+## On every peer; only the server changes it (see take_hit_damage).
+var health := PlayerHealth.new()
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -76,31 +77,14 @@ func _ready() -> void:
 	if synchronizer.is_multiplayer_authority():
 		body_mesh.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		hud.show()
-		debug_hud = DebugHud.new(hud)
-		hit_box_overlay = HitBoxOverlay.new()
-		hud.add_child(hit_box_overlay)
-		knockback_vignette = KnockbackVignette.new()
-		hud.add_child(knockback_vignette)
+		player_hud = PlayerHud.new(self)
 	else:
-		hud.hide()
-		_hide_hand_cam_rig()
-
-
-# The first-person arm rig lives in the HUD's SubViewport, which shares the main
-# World3D, and a CanvasLayer cuts it off from the player's transform. So every
-# player's rig sits at the same spot in the world, and the local HandCam drew
-# the other players' (unanimated) arms on top of its own. Only the owner needs it.
-func _hide_hand_cam_rig() -> void:
-	($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium as Node3D).visible = false
-	($HUD/SubViewportContainer/SubViewport as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+		PlayerHud.hide_for_remote(self)
 
 
 func _process(delta: float) -> void:
-	if debug_hud:
-		debug_hud.update(delta, velocity, movement.bhop_count)
-	if knockback_vignette:
-		knockback_vignette.update(delta, movement.knocked_back)
+	if player_hud:
+		player_hud.update(delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -117,17 +101,19 @@ func _physics_process(delta: float) -> void:
 		var drag_kind := build_controller.drag_build_kind(build_tool_held)
 		if not drag_kind.is_empty():
 			_build_now(drag_kind)  # button held and the target moved to a new cell
-		hit_box_overlay.visible = held_items.equipped == HeldItems.BAT
+		if movement.slam_cell != null:
+			report_slam.rpc_id(1, movement.slam_cell)  # the server scores it
+			movement.slam_cell = null
 	else:
 		animation.update_remote(delta)
 
 
-# Local build press: pick the placement, then ask the server to build it.
 func _input(event: InputEvent) -> void:
 	if synchronizer.is_multiplayer_authority():
 		player_input.handle(event)
 
 
+# Local build press: pick the placement, then ask the server to build it.
 func _build_now(kind: String) -> void:
 	held_items.equip(HeldItems.BUILD)
 	var p := build_controller.placement_to_build(kind)
@@ -179,8 +165,48 @@ func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
 		# synchronizer's authority; the player node's own authority is always 1).
 		var owner_peer := target_node.synchronizer.get_multiplayer_authority()
 		var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
+		push *= PlayerHealth.knockback_multiplier(target_node.health.current)  # hurt players fly further
+		target_node.health.start_knockback(target_node.global_position)
 		target_node.receive_knockback_rpc.rpc_id(owner_peer, push)
+		target_node.take_hit_damage(PlayerHealth.HIT_DAMAGE)
 		play_hit_effects.rpc(target_node.global_position)
+
+
+# --- Network: health ----------------------------------------------------------
+# Only the server changes health. It broadcasts the new value (set_health) and,
+# on death, tells the owning peer to respawn (its movement runs there).
+
+
+## Server only: take damage, then share the result; at 0 the player respawns
+## at full health.
+func take_hit_damage(amount: float) -> void:
+	if not multiplayer.is_server():
+		return
+	if health.take_damage(amount):
+		health.reset()
+		respawn_rpc.rpc_id(synchronizer.get_multiplayer_authority())
+	set_health.rpc(health.current)
+
+
+@rpc("authority", "call_local", "reliable")
+func set_health(value: float) -> void:
+	health.current = value
+
+
+@rpc("authority", "call_local", "reliable")
+func respawn_rpc() -> void:
+	movement.respawn()
+
+
+# The owning peer saw its knocked-back player slam into a build. The server
+# only scores it right after a real hit, once, near that piece (PlayerHealth).
+@rpc("any_peer", "call_local", "reliable")
+func report_slam(cell: Vector3) -> void:
+	if not multiplayer.is_server() or not _sender_owns_me():
+		return
+	var damage := health.slam_damage_for(cell, global_position, BuildWorld.of(get_tree()))
+	if damage > 0.0:
+		take_hit_damage(damage)
 
 
 @rpc("authority", "call_local", "reliable")

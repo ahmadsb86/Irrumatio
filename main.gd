@@ -12,7 +12,7 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #   --smoke-build        host and client each build and break a piece through the
 #                        normal requests; the smoke run then compares both worlds
 #   --smoke-hit          the host swings the bat at the client's player, and the
-#                        client reports whether the knockback reached it
+#                        client reports whether the knockback and damage reached it
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -83,6 +83,8 @@ func _smoke_hit(is_host: bool) -> void:
 		await get_tree().physics_frame
 		if me.movement.knockback_timer > 0.0:
 			print("[net] client was knocked back")
+			await get_tree().create_timer(0.5).timeout  # the server's set_health follows the knockback
+			print("[net] client health after the hit: %d" % me.health.current)
 			return
 
 

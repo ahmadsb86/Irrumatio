@@ -45,6 +45,11 @@ var knockback_timer := 0.0
 ## True from a knockback until the player lands again: the FOV holds still and
 ## the HUD shows a red vignette instead (KnockbackVignette).
 var knocked_back := false
+## Grid cell of a build the player slammed into (hit side-on or from below,
+## not landed on) during the current knockback; player.gd reports it to the
+## server and clears it. Only the first slam of each knockback is kept.
+var slam_cell: Variant = null
+var _slam_seen := false
 
 var is_drifting := false
 var drift_dir := Vector3.ZERO  # the direction actually used for movement while drifting
@@ -161,14 +166,13 @@ func physics_step(delta: float) -> void:
 	prev_h_speed = Vector2(body.velocity.x, body.velocity.z).length()
 	body.move_and_slide()
 
+	if knocked_back and not _slam_seen:
+		_find_slam()
 	if knocked_back and knockback_timer <= 0.0 and body.is_on_floor():
 		knocked_back = false
 
 	if body.global_position.y < RESPAWN_Y:
-		body.global_position = RESPAWN_POSITION
-		body.velocity = Vector3.ZERO
-		is_sliding = false
-		knocked_back = false
+		respawn()
 
 	_update_speed_feedback(delta, h_speed)
 
@@ -177,7 +181,29 @@ func physics_step(delta: float) -> void:
 func start_knockback() -> void:
 	knockback_timer = KNOCKBACK_TIME
 	knocked_back = true
+	_slam_seen = false
 	is_sliding = false
+
+
+## Back to the spawn point, standing still (fell off, or killed).
+func respawn() -> void:
+	body.global_position = RESPAWN_POSITION
+	body.velocity = Vector3.ZERO
+	is_sliding = false
+	knocked_back = false
+	knockback_timer = 0.0
+
+
+# A slam is touching a built piece anywhere but its walkable top: a wall-like
+# side or an underside. Landing on a floor or ramp is not a slam.
+func _find_slam() -> void:
+	for i in body.get_slide_collision_count():
+		var hit := body.get_slide_collision(i)
+		var cell: Variant = BuildWorld.piece_cell(hit.get_collider() as Node)
+		if cell != null and hit.get_normal().angle_to(Vector3.UP) > body.floor_max_angle + 0.01:
+			slam_cell = cell
+			_slam_seen = true
+			return
 
 
 # FOV widens with horizontal speed (but not from a knockback's push); speed

@@ -17,10 +17,13 @@ static func handle_input(event: InputEvent, player: Player) -> void:
 	apply(player)
 
 
-## Same push a bat hit from straight in front would give (MeleeHitArea).
+## Same push a bat hit from straight in front would give (MeleeHitArea),
+## scaled by health. It deals no damage: health is the server's, and a slam
+## only counts after a real hit.
 static func apply(player: Player) -> void:
 	var away := player.global_transform.basis.z  # backwards, away from a hitter in front
 	away.y = 0.0
 	var push := (away.normalized() + Vector3.UP * MeleeHitArea.KNOCKBACK_LIFT).normalized()
-	player.velocity += push * MeleeHitArea.KNOCKBACK_STRENGTH
+	var scale := PlayerHealth.knockback_multiplier(player.health.current)
+	player.velocity += push * MeleeHitArea.KNOCKBACK_STRENGTH * scale
 	player.movement.start_knockback()

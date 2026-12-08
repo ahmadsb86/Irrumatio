@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_no_hit_behind_you",
 	"test_hitting_a_player_knocks_back_and_keeps_builds",
 	"test_knockback_holds_fov_until_landing",
+	"test_mouse_look_turns_the_player",
 ]
 
 const STAND_Y := -0.6  # a player's origin height when standing on a y = -1 floor
@@ -127,4 +128,19 @@ func test_knockback_holds_fov_until_landing() -> bool:
 		if not t.player.movement.knocked_back:
 			break
 	t.check(not t.player.movement.knocked_back, "landing ends the knockback")
+	return true
+
+
+# PlayerInput (split out of player.gd): mouse motion turns the body and pitches
+# the camera while the mouse is captured.
+func test_mouse_look_turns_the_player() -> bool:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		t.check(true, "mouse can't be captured here: skipped")
+		return true
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(100, 50)
+	t.player.player_input.handle(motion)
+	t.check(t.player.rotation.y < -0.1, "moving the mouse right turns right")
+	t.check(t.player.camera.rotation.x < -0.05, "moving the mouse down looks down")
 	return true

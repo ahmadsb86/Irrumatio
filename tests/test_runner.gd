@@ -48,6 +48,9 @@ func _initialize() -> void:
 	var combat_tests := CombatTests.new(self)
 	for t: String in CombatTests.TESTS:
 		suites[t] = combat_tests
+	var health_tests := HealthTests.new(self)
+	for t: String in HealthTests.TESTS:
+		suites[t] = health_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]
