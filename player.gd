@@ -82,6 +82,16 @@ func _ready() -> void:
 		hud.add_child(hit_box_overlay)
 	else:
 		hud.hide()
+		_hide_hand_cam_rig()
+
+
+# The first-person arm rig lives in the HUD's SubViewport, which shares the main
+# World3D, and a CanvasLayer cuts it off from the player's transform. So every
+# player's rig sits at the same spot in the world, and the local HandCam drew
+# the other players' (unanimated) arms on top of its own. Only the owner needs it.
+func _hide_hand_cam_rig() -> void:
+	($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium as Node3D).visible = false
+	($HUD/SubViewportContainer/SubViewport as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _process(delta: float) -> void:
