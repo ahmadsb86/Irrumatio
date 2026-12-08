@@ -8,6 +8,8 @@ extends CharacterBody3D
 ##   DebugHud       (player/debug_hud.gd)        - FPS / speed / bhop labels
 ##   HeldItems      (player/held_items.gd)       - bat and build tool in hand
 ##   BuildController (building/build_controller.gd) - build targeting + preview
+##   PlayerInput     (player/player_input.gd)     - mouse look, items, build/attack buttons
+##   PlayerAnimation (player/player_animation.gd) - body animation, remote smoothing
 
 const SERVER_REACH := 4.5
 
@@ -17,10 +19,6 @@ var building_registry: Dictionary:
 	get:
 		return BuildWorld.of(get_tree()).registry
 
-var can_attack: bool = true
-
-# Settings
-var sens: float = 0.1
 var particle_scene: PackedScene = preload("res://HitParticles.tscn")
 
 # Local-only components (null on peers that don't own this player, except movement).
@@ -30,6 +28,8 @@ var held_items: HeldItems
 var build_controller: BuildController
 var hit_box_overlay: HitBoxOverlay
 var knockback_vignette: KnockbackVignette
+var player_input: PlayerInput
+var animation: PlayerAnimation
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -41,14 +41,11 @@ var knockback_vignette: KnockbackVignette
 @onready var synchronizer: MultiplayerSynchronizer = $MultiplayerSynchronizer
 @onready var build_ray: RayCast3D = $Camera3D/BuildRayCast
 @onready var hud: CanvasLayer = $HUD
-@onready var ground_cast: RayCast3D = $GroundCast
 
 # Animation control
 const STATE_MACHINE_PLAYBACK := "parameters/StateMachine/playback"
-@onready var anim_tree: AnimationTree = $Dummy/AnimationTree
 # Use the full path through the BlendTree to the StateMachine
 @onready var playback: AnimationNodeStateMachinePlayback = $Dummy/AnimationTree.get(STATE_MACHINE_PLAYBACK)
-@onready var hand_cam_anim_tree: AnimationTree = $Dummy/AnimationTree
 @onready var hand_cam_tree: AnimationTree = $HUD/SubViewportContainer/SubViewport/HandCam/AnimationTree
 @onready var hand_cam_playback: AnimationNodeStateMachinePlayback = hand_cam_tree.get(STATE_MACHINE_PLAYBACK)
 
@@ -64,9 +61,11 @@ func _ready() -> void:
 	synchronizer.set_multiplayer_authority(str(name).to_int())
 	camera.current = synchronizer.is_multiplayer_authority()
 	movement = PlayerMovement.new(self, camera, hud)
+	animation = PlayerAnimation.new(self)
 	if synchronizer.is_multiplayer_authority():
 		build_controller = BuildController.new(self, build_ray)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
+		player_input = PlayerInput.new(self)
 
 	# Every peer builds the seed arena locally (BuildWorld.of). A joining client
 	# then asks the server for the arena as it is now, builds and breaks included.
@@ -111,7 +110,7 @@ func _physics_process(delta: float) -> void:
 		sync_position = global_position
 		sync_velocity = velocity
 		sync_rotation = rotation.y
-		_update_animations()
+		animation.update_owned()
 		build_controller.tick(delta)
 		var build_tool_held := held_items.equipped == HeldItems.BUILD
 		build_controller.update_preview(build_tool_held)
@@ -120,100 +119,15 @@ func _physics_process(delta: float) -> void:
 			_build_now(drag_kind)  # button held and the target moved to a new cell
 		hit_box_overlay.visible = held_items.equipped == HeldItems.BAT
 	else:
-		_handle_remote_interpolation(delta)
-		_sync_remote_animations()
-
-
-func _update_animations() -> void:
-	# 1. Determine the movement state
-	var local_dir: Vector3 = velocity.rotated(Vector3.UP, -rotation.y)
-
-	if not is_on_floor():
-		if velocity.y > 0:
-			playback.travel("jump_start")
-		else:
-			playback.travel("jump_idle")
-	elif movement.is_sliding:
-		playback.travel("slice")
-	elif velocity.length() > 0.1:
-		# Directional movement logic based on local velocity
-		if abs(local_dir.x) > abs(local_dir.z):
-			playback.travel("right" if local_dir.x > 0 else "left")
-		else:
-			playback.travel("back" if local_dir.z > 0 else "forward")
-	else:
-		playback.travel("idle")
-
-	# 2. Update the sync variable for other clients
-	playback_path = playback.get_current_node()
-
-
-func _sync_remote_animations() -> void:
-	# Non-owners use the synced path to play animations locally
-	if playback.get_current_node() != playback_path:
-		playback.travel(playback_path)
-
-
-func _handle_remote_interpolation(delta: float) -> void:
-	# Dead Reckoning: Keep moving in last known velocity
-	global_position += sync_velocity * delta
-	# Interpolate to actual server position
-	global_position = global_position.lerp(sync_position, 15.0 * delta)
-	rotation.y = lerp_angle(rotation.y, sync_rotation, 15.0 * delta)
-
-
-func _input(event: InputEvent) -> void:
-	if not synchronizer.is_multiplayer_authority():
-		return
-
-	var key := event as InputEventKey
-	var mouse_button := event as InputEventMouseButton
-	var mouse_motion := event as InputEventMouseMotion
-
-	if key and key.is_pressed() and key.keycode == KEY_ESCAPE:
-		var was_visible := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if was_visible else Input.MOUSE_MODE_VISIBLE
-
-	if mouse_motion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-deg_to_rad(mouse_motion.relative.x) * sens)
-		var change: float = -deg_to_rad(mouse_motion.relative.y) * sens
-		camera.rotation.x = clampf(camera.rotation.x + change, deg_to_rad(-89.9), deg_to_rad(89.9))
-
-	if key and key.is_pressed() and key.keycode == KEY_P:
-		print_building_registry()
-	DebugKnockback.handle_input(event, self)  # DEBUG: K knocks you back; strip with player/debug_knockback.gd
-
-	# Item switching: 1 = bat, 2 = build tool, mouse wheel toggles.
-	if key and key.is_pressed() and not key.echo:
-		if key.keycode == KEY_1:
-			held_items.equip(HeldItems.BAT)
-		elif key.keycode == KEY_2:
-			held_items.equip(HeldItems.BUILD)
-	if (
-		mouse_button
-		and mouse_button.pressed
-		and (mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP or mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-	):
-		held_items.toggle()
-
-	# Floor / ramp buttons: switch to the build tool and build right away.
-	if event.is_action_pressed("floor"):
-		_build_now(BuildController.FLOOR)
-	elif event.is_action_pressed("ramp"):
-		_build_now(BuildController.RAMP)
-	elif event.is_action_pressed("attack"):
-		if held_items.equipped == HeldItems.BUILD:
-			_build_now(build_controller.last_build)  # primary click with the build tool builds the selected piece
-		elif can_attack:
-			hand_cam_playback.travel("slice")
-			can_attack = false  # "Lock" the attack
-			perform_attack_attempt()
-			# Wait for 0.5 seconds then "Unlock"
-			await get_tree().create_timer(0.5).timeout
-			can_attack = true
+		animation.update_remote(delta)
 
 
 # Local build press: pick the placement, then ask the server to build it.
+func _input(event: InputEvent) -> void:
+	if synchronizer.is_multiplayer_authority():
+		player_input.handle(event)
+
+
 func _build_now(kind: String) -> void:
 	held_items.equip(HeldItems.BUILD)
 	var p := build_controller.placement_to_build(kind)

@@ -173,10 +173,14 @@ player.tscn / player.gd        Player root: authority setup, synced state, ALL R
                                (hits, knockback, build requests, spawn, deletion),
                                input dispatch, animation sync
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
+player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
+player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
 player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
 player/hit_box_overlay.gd      HitBoxOverlay: corners of the hit box while the bat is held [owner only]
+player/knockback_vignette.gd   KnockbackVignette: red screen edges while knocked back [owner only]
+player/debug_knockback.gd      DebugKnockback: K pushes you back (debug builds, no RPC) [owner only]
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
 building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distance maths
