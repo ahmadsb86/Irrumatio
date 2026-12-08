@@ -7,7 +7,7 @@ extends Control
 ## Owning peer only; CombatFeed calls show_ko().
 
 ## Diamond centre, as a share of the screen height.
-const CENTRE_Y := 0.15
+const CENTRE_Y := 0.19
 ## Half the diamond's diagonal, in pixels.
 const RADIUS := 38.0
 const BORDER_WIDTH := 1.5

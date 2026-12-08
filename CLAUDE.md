@@ -193,7 +193,7 @@ player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from sy
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
 player/hud/combat_feed.gd      CombatFeed: top-right feed (knockouts, falls, joins)  [owner only]
 player/hud/ko_banner.gd        KoBanner: "KO" diamond + name when you knock someone out [owner only]
-player/hud/death_wipe.gd       DeathWipe: black wipe down, respawn, wipe away        [owner only]
+player/hud/death_wipe.gd       DeathWipe: black wipe down for the respawn countdown, wipe away [owner only]
 player/held_items.gd           HeldItems: bat (or fists) + build tool in the viewmodel hand [owner only]
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
@@ -251,12 +251,17 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   surface, the nearest one wins (build on the crosshair); otherwise the surface
   closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking
   ahead still builds the floor ahead). The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
-  the grid). Nothing valid on the ray = nothing built. `player._build_now`
+  the grid). Nothing valid on the ray = nothing built. On top of the rules, a
+  separate client check (`PlacementRules.ramp_behind`, in `BuildController.placement_for`)
+  refuses a ramp whose centre is behind the player's feet, so holding the ramp
+  button on a fresh ramp never drops one behind you. `player._build_now`
   sends `request_floor` / `request_ramp` (in `player_build_net.gd`) via `rpc_id(1)`.
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
   `PlacementRules.is_allowed` (cell free + original connection rules), then
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
-- Deletion: swinging the bat at a buildable sends `request_deletion(cell)`. The
+- Deletion: swinging the bat at a buildable (`MeleeHitArea.find_piece_cell`, a
+  crosshair ray `BREAK_RANGE` long, longer than the build ray; player hits keep
+  `RANGE`) sends `request_deletion(cell)`. The
   server checks sender and reach, then `delete_piece(cell)` broadcasts.
 - While the build tool is held, `BuildPreview` outlines the last piece type at
   exactly the spot a press would build. No building while airborne or until the player has stood on the ground for 0.15 s (`GROUND_TIME_TO_BUILD`)
