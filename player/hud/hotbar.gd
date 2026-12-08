@@ -9,6 +9,8 @@ extends Control
 const SLOT_SIZE := Vector2(104, 58)
 const ICON_SIZE := 128
 const ICON_RECT := Rect2(22, 3, 62, 46)
+## The build tool is drawn smaller than the bat, so it doesn't read as long.
+const BUILD_ICON_RECT := Rect2(29, 8, 48, 36)
 const GAP := 6
 const BOTTOM_MARGIN := 22.0
 const LIFT := 5.0
@@ -17,7 +19,6 @@ const IDLE_ALPHA := 0.6
 const TOAST_HOLD := 1.1
 const TOAST_FADE := 0.35
 const FISTS_TINT := Color(1.0, 1.0, 1.0, 0.25)
-const SELECTED_BG := Color(0.45, 0.88, 0.72, 0.16)
 const TOP_LINE := 2
 
 const BAT_MODEL := preload("res://Items/BatItem.tscn")
@@ -82,14 +83,16 @@ func _add_slot(index: int) -> void:
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.size = SLOT_SIZE
 	slot.add_theme_stylebox_override("panel", _slot_box(false))
+	slot.material = HudStyle.glass_material()
 	add_child(slot)
 	var icon := TextureRect.new()
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.material = HudStyle.icon_material()
-	icon.position = ICON_RECT.position
-	icon.size = ICON_RECT.size
+	var rect := ICON_RECT if index == 0 else BUILD_ICON_RECT
+	icon.position = rect.position
+	icon.size = rect.size
 	icon.texture = _bat_icon if index == 0 else _build_icon
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
@@ -122,6 +125,7 @@ func _slot_y(selected: bool) -> float:
 func _select(index: int, on: bool) -> void:
 	var slot := _slots[index]
 	slot.add_theme_stylebox_override("panel", _slot_box(on))
+	slot.material = HudStyle.glass_material(on)
 	_names[index].add_theme_color_override("font_color", HudStyle.ACCENT if on else HudStyle.TEXT_DIM)
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(slot, "position:y", _slot_y(on), ANIM_TIME)
@@ -131,7 +135,6 @@ func _select(index: int, on: bool) -> void:
 func _slot_box(on: bool) -> StyleBoxFlat:
 	var box := HudStyle.panel_box(HudStyle.ACCENT if on else HudStyle.PANEL_BORDER)
 	if on:
-		box.bg_color = SELECTED_BG
 		box.border_width_top = TOP_LINE
 	return box
 

@@ -45,6 +45,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	material = HudStyle.glass_material()
 	_number = HudStyle.label(NUMBER_SIZE, HudStyle.TEXT, HudStyle.SEMIBOLD)
 	_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_number.size = Vector2(70, 46)

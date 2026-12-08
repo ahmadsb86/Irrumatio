@@ -3,7 +3,7 @@ extends Control
 
 ## Shown when you knock someone out: "KO" in a diamond near the top of the
 ## screen (clear of the crosshair) with the knocked-out player's name under
-## it. The diamond pops in, a thin outline ripples out of it, then it fades.
+## it, on frosted glass. The diamond pops in, a thin outline ripples out of it, then it fades.
 ## Owning peer only; CombatFeed calls show_ko().
 
 ## Diamond centre, as a share of the screen height.
@@ -19,19 +19,26 @@ const POP_TIME := 0.3
 const RIPPLE_TIME := 0.6
 const HOLD_TIME := 1.6
 const FADE_TIME := 0.4
-const FILL := Color(0.05, 0.07, 0.08, 0.8)
 
 var _scale := 1.0
 var _alpha := 0.0
 var _ripple := 1.0
 var _target_name := ""
 var _tween: Tween
+## The diamond's glass fill: its own item, so the glass shader never touches the text.
+var _glass: Polygon2D
 
 
 func _init() -> void:
 	name = "KoBanner"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glass = Polygon2D.new()
+	_glass.material = HudStyle.glass_material()
+	_glass.color = HudStyle.PANEL_BG
+	_glass.show_behind_parent = true
+	_glass.visible = false
+	add_child(_glass)
 
 
 func show_ko(target_name: String) -> void:
@@ -68,11 +75,13 @@ func _set_ripple(value: float) -> void:
 
 
 func _draw() -> void:
+	_glass.visible = _alpha > 0.0
 	if _alpha <= 0.0:
 		return
 	var centre := Vector2(size.x * 0.5, size.y * CENTRE_Y)
 	var radius := RADIUS * _scale
-	draw_colored_polygon(_diamond(centre, radius), Color(FILL, FILL.a * _alpha))
+	_glass.polygon = _diamond(centre, radius)
+	_glass.color.a = _alpha
 	_outline(centre, radius, Color(HudStyle.ACCENT, _alpha), BORDER_WIDTH)
 	var ripple_share := (_ripple - 1.0) / (RIPPLE_SCALE - 1.0)
 	if ripple_share < 1.0:

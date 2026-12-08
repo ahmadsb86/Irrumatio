@@ -34,6 +34,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	material = HudStyle.glass_material()
 	_title = HudStyle.caps(10)
 	_title.text = "SPEED"
 	add_child(_title)

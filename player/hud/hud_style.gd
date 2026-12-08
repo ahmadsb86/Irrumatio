@@ -1,8 +1,8 @@
 class_name HudStyle
 extends RefCounted
 
-## Shared look of the HUD, in the spirit of tactical shooters: flat square
-## panels, 1 px lines, a mint accent, a light DIN-style font with spaced-out
+## Shared look of the HUD, in the spirit of tactical shooters: square frosted
+## glass panels, 1 px lines, a mint accent, a light DIN-style font with spaced-out
 ## capitals for labels, soft shadows instead of outlines. Owning peer only
 ## (it only builds Control nodes and draws text).
 
@@ -12,8 +12,16 @@ const TEXT_DIM := Color(0.93, 0.94, 0.92, 0.55)
 const DANGER := Color(1.0, 0.28, 0.34)
 const WARN := Color(0.96, 0.8, 0.45)
 const GOOD := ACCENT
-const PANEL_BG := Color(0.05, 0.07, 0.08, 0.78)
-const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.1)
+## Pure black in a glass-material item marks "glass here" (see GLASS_SHADER);
+## its alpha is how much glass covers (modulate still fades it).
+const PANEL_BG := Color(0.0, 0.0, 0.0, 1.0)
+const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.22)
+const GLASS_TINT := Color(0.86, 0.95, 0.92)
+const GLASS_TINT_SHARE := 0.1
+const ACCENT_TINT_SHARE := 0.22
+## Big numbers (respawn countdown): bold and narrow, Bahnschrift's condensed width.
+const DISPLAY_WEIGHT := 700
+const DISPLAY_WIDTH := 75
 const SHADOW := Color(0.0, 0.0, 0.0, 0.55)
 ## Bahnschrift is DIN-like and ships with Windows; elsewhere the engine font.
 const FONT_NAMES: PackedStringArray = ["Bahnschrift", "Segoe UI", "Arial"]
@@ -38,8 +46,28 @@ void fragment() {
 }
 """
 
+## Frosted glass: black pixels show the blurred, dimmed game behind them with
+## a light tint; any other colour draws as usual, so borders and bars drawn by
+## the same item stay crisp. Children don't inherit it, so text is untouched.
+const GLASS_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform vec3 tint = vec3(1.0);
+uniform float tint_share = 0.1;
+uniform float darken = 0.32;
+uniform float blur_lod = 3.0;
+void fragment() {
+	vec4 c = COLOR;
+	float solid = clamp(max(c.r, max(c.g, c.b)) * 16.0, 0.0, 1.0);
+	vec3 back = textureLod(screen_tex, SCREEN_UV, blur_lod).rgb;
+	vec3 glass = mix(back * (1.0 - darken), tint, tint_share);
+	COLOR = vec4(mix(glass, c.rgb, solid), c.a);
+}
+"""
+
 static var _fonts: Dictionary[String, Font] = {}
 static var _icon_material: ShaderMaterial
+static var _glass_materials: Dictionary[bool, ShaderMaterial] = {}
 
 
 ## The HUD font at this weight, with `spacing` extra pixels between letters.
@@ -90,8 +118,36 @@ static func panel_box(border: Color = PANEL_BORDER, bg: Color = PANEL_BG) -> Sty
 static func panel(border: Color = PANEL_BORDER) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.material = glass_material()
 	p.add_theme_stylebox_override("panel", panel_box(border))
 	return p
+
+
+## The frosted glass material; `accent` tints it mint (a selected slot).
+static func glass_material(accent: bool = false) -> ShaderMaterial:
+	if not _glass_materials.has(accent):
+		var shader := Shader.new()
+		shader.code = GLASS_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("tint", ACCENT if accent else GLASS_TINT)
+		mat.set_shader_parameter("tint_share", ACCENT_TINT_SHARE if accent else GLASS_TINT_SHARE)
+		_glass_materials[accent] = mat
+	return _glass_materials[accent]
+
+
+## Bold condensed font for big numbers.
+static func display_font() -> Font:
+	var key := "display"
+	if not _fonts.has(key):
+		var system := SystemFont.new()
+		system.font_names = FONT_NAMES
+		system.font_weight = DISPLAY_WEIGHT
+		var variation := FontVariation.new()
+		variation.base_font = system
+		variation.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("width"): DISPLAY_WIDTH}
+		_fonts[key] = variation
+	return _fonts[key]
 
 
 ## Material that turns a rendered model icon into a flat grey silhouette.

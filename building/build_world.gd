@@ -86,6 +86,8 @@ func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	var node: Node3D
 	if data[0] == PlacementRules.FLOOR:
 		node = _floor_scene.instantiate() as Node3D
+		if SeedLayout.is_spawn_cell(cell):
+			(node as Floor).mark_spawn()
 	elif data[0] == PlacementRules.RAMP and data.size() > 1:
 		node = _ramp_scene.instantiate() as Node3D
 		node.rotation.y = PlacementRules.ramp_yaw(PlacementRules.parse_dir(data[1]))
