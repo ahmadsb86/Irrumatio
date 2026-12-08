@@ -15,6 +15,8 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        client reports whether the knockback and damage reached it;
 #                        then the client throws its bat at the host, and both report
 #                        seeing the bat and the hit
+#   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
+#                        record the state every tick (replay/replay_driver.gd)
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -35,6 +37,7 @@ func _ready() -> void:
 	for arg: String in args:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
+	ReplayDriver.start_from_args.call_deferred(self, args)
 
 
 func _finish_smoke_run(seconds: float) -> void:

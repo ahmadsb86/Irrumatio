@@ -131,11 +131,11 @@ func _moved_since_last_piece() -> bool:
 
 # The piece whose build button is held down right now, or "".
 func _held_kind(build_tool_held: bool) -> String:
-	if Input.is_action_pressed("floor"):
+	if player.movement.keys.action("floor"):
 		return FLOOR
-	if Input.is_action_pressed("ramp"):
+	if player.movement.keys.action("ramp"):
 		return RAMP
-	if build_tool_held and Input.is_action_pressed("attack"):
+	if build_tool_held and player.movement.keys.action("attack"):
 		return last_build
 	return ""
 

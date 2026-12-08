@@ -38,6 +38,10 @@ const FOV_LERP_SPEED := 8.0
 ## Seconds left of the respawn countdown (owning peer); movement is frozen until 0.
 var respawn_left := 0.0
 var body: CharacterBody3D
+## Held keys: the real keyboard, or a replay's script (PlayerKeys).
+var keys := PlayerKeys.new()
+## Off in replays (ReplayDriver): the GPU simulator has no bunny-hop chain.
+var bhop_enabled := true
 var camera: Camera3D
 var hud: CanvasLayer
 
@@ -78,28 +82,28 @@ func physics_step(delta: float) -> void:
 
 	# 1. Input
 	var direction := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W):
+	if keys.key(KEY_W):
 		direction -= basis.z
-	elif Input.is_key_pressed(KEY_S):
+	elif keys.key(KEY_S):
 		direction += basis.z
-	if Input.is_key_pressed(KEY_A):
+	if keys.key(KEY_A):
 		direction -= basis.x
-	elif Input.is_key_pressed(KEY_D):
+	elif keys.key(KEY_D):
 		direction += basis.x
 	var move_dir := direction.normalized()
 
 	# 1b. Bunny-hop tracking. Any break in the chain resets it.
 	var holding_movt_key := (
-		Input.is_key_pressed(KEY_W)
-		or Input.is_key_pressed(KEY_S)
-		or Input.is_key_pressed(KEY_A)
-		or Input.is_key_pressed(KEY_D)
-		or (DRIFT_ENABLED and Input.is_key_pressed(KEY_SHIFT))
+		keys.key(KEY_W)
+		or keys.key(KEY_S)
+		or keys.key(KEY_A)
+		or keys.key(KEY_D)
+		or (DRIFT_ENABLED and keys.key(KEY_SHIFT))
 	)
 	var h_speed := Vector2(body.velocity.x, body.velocity.z).length()
 	if (
 		not holding_movt_key
-		or (body.is_on_floor() and not Input.is_key_pressed(KEY_SPACE))
+		or (body.is_on_floor() and not keys.key(KEY_SPACE))
 		or (bhop_count > 0 and h_speed < prev_h_speed - 0.001)
 	):
 		bhop_count = 0
@@ -111,7 +115,7 @@ func physics_step(delta: float) -> void:
 	# 1c. Drift (Shift held; stays active while Shift is held even with no keys).
 	var drifting_this_frame := (
 		DRIFT_ENABLED
-		and Input.is_key_pressed(KEY_SHIFT)
+		and keys.key(KEY_SHIFT)
 		and (move_dir != Vector3.ZERO or (is_drifting and drift_dir != Vector3.ZERO))
 	)
 	# Leaving a drift kills the bhop chain so drift speed doesn't carry over.
@@ -132,13 +136,7 @@ func physics_step(delta: float) -> void:
 		effective_move_dir = move_dir
 
 	# 2. Sliding
-	if (
-		SLIDE_ENABLED
-		and Input.is_key_pressed(KEY_CTRL)
-		and body.is_on_floor()
-		and not is_sliding
-		and move_dir != Vector3.ZERO
-	):
+	if SLIDE_ENABLED and keys.key(KEY_CTRL) and body.is_on_floor() and not is_sliding and move_dir != Vector3.ZERO:
 		is_sliding = true
 		slide_timer = SLIDE_MAX_TIME
 		slide_vector = move_dir
@@ -169,9 +167,9 @@ func physics_step(delta: float) -> void:
 	body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
 	body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
 
-	if Input.is_action_pressed("ui_accept") and body.is_on_floor():
+	if keys.action("ui_accept") and body.is_on_floor():
 		# A bhop only counts when jumping right after landing.
-		if holding_movt_key and time_on_ground <= BHOP_GROUND_WINDOW:
+		if bhop_enabled and holding_movt_key and time_on_ground <= BHOP_GROUND_WINDOW:
 			bhop_count = mini(bhop_count + 1, BHOP_MAX_HOPS)
 		else:
 			bhop_count = 0
