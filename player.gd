@@ -28,6 +28,7 @@ var movement: PlayerMovement
 var debug_hud: DebugHud
 var held_items: HeldItems
 var build_controller: BuildController
+var hit_box_overlay: HitBoxOverlay
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -77,6 +78,8 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		hud.show()
 		debug_hud = DebugHud.new(hud)
+		hit_box_overlay = HitBoxOverlay.new()
+		hud.add_child(hit_box_overlay)
 	else:
 		hud.hide()
 
@@ -96,6 +99,7 @@ func _physics_process(delta: float) -> void:
 		_update_animations()
 		build_controller.tick(delta)
 		build_controller.update_preview(held_items.equipped == HeldItems.BUILD)
+		hit_box_overlay.visible = held_items.equipped == HeldItems.BAT
 	else:
 		_handle_remote_interpolation(delta)
 		_sync_remote_animations()
@@ -210,18 +214,17 @@ func is_buildable_at_location(target_pos: Vector3) -> bool:
 # and broadcasts the result. Change these only with care: see CLAUDE.md.
 
 
+# A swing hits the nearest opponent in the centre-screen rectangle
+# (MeleeHitArea). Only when no player is hit can it break the piece aimed at.
 func perform_attack_attempt() -> void:
+	var target := MeleeHitArea.find_target(self)
+	if target:
+		handle_hit.rpc_id(1, target.get_path(), MeleeHitArea.knockback_for(self, target))
+		return
 	if build_ray.is_colliding():
-		var target := build_ray.get_collider() as Node3D
-		var cell: Variant = BuildWorld.piece_cell(target)
+		var cell: Variant = BuildWorld.piece_cell(build_ray.get_collider())
 		if cell != null:
 			request_deletion.rpc_id(1, cell)
-			return
-		if target is CharacterBody3D and target.has_method("receive_knockback_rpc"):
-			var knockback_strength: float = 20
-			var dir: Vector3 = (target.global_position - global_position).normalized()
-			var knockback_vector: Vector3 = (dir + Vector3(0, 0.5, 0)).normalized() * knockback_strength
-			handle_hit.rpc_id(1, target.get_path(), knockback_vector)
 
 
 # True when the RPC being handled was sent by the peer that owns this player,
@@ -232,17 +235,24 @@ func _sender_owns_me() -> bool:
 
 @rpc("any_peer", "call_local")
 func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	var target_node := get_node(target_path) as Player
-	if target_node and global_position.distance_to(target_node.global_position) <= SERVER_REACH:
-		target_node.receive_knockback_rpc.rpc_id(target_node.get_multiplayer_authority(), knockback_vector)
+	var target_node := get_node_or_null(target_path) as Player
+	if target_node == null or target_node == self:
+		return
+	if global_position.distance_to(target_node.global_position) <= SERVER_REACH:
+		# Knockback runs where the target's movement runs: its owning peer (the
+		# synchronizer's authority; the player node's own authority is always 1).
+		var owner_peer := target_node.synchronizer.get_multiplayer_authority()
+		var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
+		target_node.receive_knockback_rpc.rpc_id(owner_peer, push)
 		play_hit_effects.rpc(target_node.global_position)
 
 
 @rpc("authority", "call_local", "reliable")
 func receive_knockback_rpc(strength_vector: Vector3) -> void:
 	velocity += strength_vector
+	movement.start_knockback()  # local only: lets the push carry before input takes over again
 
 
 @rpc("authority", "call_local", "unreliable")

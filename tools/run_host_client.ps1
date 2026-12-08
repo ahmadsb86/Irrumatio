@@ -36,8 +36,8 @@ New-Item -ItemType Directory -Force $logDir | Out-Null
 $hostLog = Join-Path $logDir "host.log"
 $clientLog = Join-Path $logDir "client.log"
 
-$hostArgs = @("--headless", "--path", "`"$project`"", "--", "--host", "--port=$Port", "--smoke-build", "--smoke-seconds=$($Seconds + 3)")
-$clientArgs = @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--smoke-build", "--smoke-seconds=$Seconds")
+$hostArgs = @("--headless", "--path", "`"$project`"", "--", "--host", "--port=$Port", "--smoke-build", "--smoke-hit", "--smoke-seconds=$($Seconds + 3)")
+$clientArgs = @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--smoke-build", "--smoke-hit", "--smoke-seconds=$Seconds")
 $hostProc = Start-Process $godot -ArgumentList $hostArgs -RedirectStandardOutput $hostLog `
     -RedirectStandardError "$hostLog.err" -PassThru -NoNewWindow
 Start-Sleep -Seconds 2
@@ -73,6 +73,13 @@ if ($worlds["host"] -and $worlds["host"] -eq $worlds["client"]) {
     Write-Host "host and client have the same pieces ($($worlds["host"]))" -ForegroundColor Green
 } else {
     Write-Host "build worlds differ: host [$($worlds["host"])], client [$($worlds["client"])]" -ForegroundColor Red
+    $ok = $false
+}
+$clientText = (Get-Content $clientLog, "$clientLog.err" -ErrorAction SilentlyContinue) -join "`n"
+if ($clientText -match "client was knocked back") {
+    Write-Host "host's bat hit knocked the client back" -ForegroundColor Green
+} else {
+    Write-Host "host's bat hit did not knock the client back" -ForegroundColor Red
     $ok = $false
 }
 Write-Host "Logs: $logDir"

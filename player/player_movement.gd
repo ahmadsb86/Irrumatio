@@ -22,6 +22,10 @@ const BHOP_GROUND_WINDOW := 0.12  # max time on ground to still count as a quick
 
 # Drift
 const DRIFT_TURN_RATE := 4.0  # how fast drift_dir tracks the held direction
+## After a bat hit: for this long, movement input only nudges the velocity, so
+## the knockback actually carries the player instead of being cancelled at once.
+const KNOCKBACK_TIME := 0.35
+const KNOCKBACK_CONTROL := 0.05  # share of the normal input weight while knocked back
 const FOV_NORMAL := 90.0
 const FOV_MAX := 150.0
 const FOV_LERP_SPEED := 8.0
@@ -37,6 +41,7 @@ var slide_vector := Vector3.ZERO
 var bhop_count := 0
 var time_on_ground := 0.0
 var prev_h_speed := 0.0
+var knockback_timer := 0.0
 
 var is_drifting := false
 var drift_dir := Vector3.ZERO  # the direction actually used for movement while drifting
@@ -129,6 +134,10 @@ func physics_step(delta: float) -> void:
 	elif body.is_on_floor():
 		weight = 10.0 * delta if is_drifting else 100.0 * delta
 
+	if knockback_timer > 0.0:
+		knockback_timer -= delta
+		weight *= KNOCKBACK_CONTROL
+
 	# 3. Velocity, jump, gravity
 	body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
 	body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
@@ -155,6 +164,12 @@ func physics_step(delta: float) -> void:
 		is_sliding = false
 
 	_update_speed_feedback(delta, h_speed)
+
+
+## Called when a knockback lands on this player (see player.gd receive_knockback_rpc).
+func start_knockback() -> void:
+	knockback_timer = KNOCKBACK_TIME
+	is_sliding = false
 
 
 # FOV widens with horizontal speed; speed lines zoom while drifting.

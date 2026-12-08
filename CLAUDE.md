@@ -175,6 +175,8 @@ player.tscn / player.gd        Player root: authority setup, synced state, ALL R
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
 player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
+player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
+player/hit_box_overlay.gd      HitBoxOverlay: outline of the hit box while the bat is held [owner only]
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
 building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distance maths
@@ -187,6 +189,7 @@ Items/*.tscn                   Simple held-item models (render layer 16)
 tests/test_runner.gd           Headless tests (placement, server checks, seed layout)
 tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
+tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 HitParticles.tscn              One-shot hit VFX
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
@@ -221,9 +224,19 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 
 ### Combat
 - With the bat, `attack` plays `slice` and calls `perform_attack_attempt()`:
-  - a hit on a buildable requests deletion;
-  - a hit on a player sends `handle_hit` to the server, which reach-checks and
-    sends knockback to the target's owner.
+  - `MeleeHitArea.find_target` picks the nearest opponent with any part of
+    their body box inside the centre-screen rectangle (`BOX_SIZE`, a fraction
+    of screen height), within `RANGE`, and not fully hidden behind pieces.
+    `HitBoxOverlay` draws that rectangle while the bat is held.
+  - A player hit sends `handle_hit`; the server checks the sender and reach,
+    caps the knockback at `KNOCKBACK_STRENGTH`, and sends
+    `receive_knockback_rpc` to the target's OWNING peer (its synchronizer's
+    authority; the player node's own authority is always 1).
+  - Only when no player is hit does the swing break the piece aimed at.
+  - On the hit player, `PlayerMovement.KNOCKBACK_TIME` / `KNOCKBACK_CONTROL`
+    let the push carry before input takes over again.
+- Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RANGE`, `KNOCKBACK_STRENGTH`,
+  `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
 - No health or scoring yet.
 
 ### Collision layers
@@ -242,8 +255,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   change, so ask first):
   - "MultiplayerSynchronizer ... unable to process the pending spawn", because
     sync authority is set in `_ready` instead of `_enter_tree`.
-- Other known networking gaps: `handle_hit` doesn't check the sender, knockback
-  is applied on the hit player's own client, and the 0.15 s ground time before
-  building is only checked on the client.
+- Other known networking gaps: knockback is applied on the hit player's own
+  client (it owns its movement), the hit area is checked only by the attacker
+  (the server checks reach), and the 0.15 s ground time before building is
+  only checked on the client.
 - The smoke run (`--smoke-build`) builds and breaks a piece on host (before the
-  client joins) and client, then fails if their worlds differ.
+  client joins) and client, then fails if their worlds differ. `--smoke-hit`
+  has the host hit the client's player and fails if the client isn't knocked back.

@@ -11,6 +11,8 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #   --smoke-seconds=N    after N seconds print how many players this peer sees, then quit
 #   --smoke-build        host and client each build and break a piece through the
 #                        normal requests; the smoke run then compares both worlds
+#   --smoke-hit          the host swings the bat at the client's player, and the
+#                        client reports whether the knockback reached it
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -26,6 +28,8 @@ func _ready() -> void:
 		_on_join_pressed.call_deferred()
 	if "--smoke-build" in args:
 		_smoke_build.call_deferred("--host" in args)
+	if "--smoke-hit" in args:
+		_smoke_hit.call_deferred("--host" in args)
 	for arg: String in args:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
@@ -61,6 +65,25 @@ func _smoke_build(is_host: bool) -> void:
 	else:
 		me.request_floor.rpc_id(1, Vector3(0, -1, 2))
 		me.request_deletion.rpc_id(1, Vector3(1, -1, 0))
+
+
+# Both players spawn on the same spot, so the host's swing always has the
+# client's player in its hit area.
+func _smoke_hit(is_host: bool) -> void:
+	await get_tree().create_timer(4.0 if is_host else 2.0).timeout
+	var me := get_node_or_null(str(multiplayer.get_unique_id())) as Player
+	if me == null:
+		return
+	if is_host:
+		var target := MeleeHitArea.find_target(me)
+		print("[net] host swings at %s" % (target.name if target else "nobody"))
+		me.perform_attack_attempt()
+		return
+	for i in 600:
+		await get_tree().physics_frame
+		if me.movement.knockback_timer > 0.0:
+			print("[net] client was knocked back")
+			return
 
 
 func _on_join_pressed() -> void:

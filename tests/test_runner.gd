@@ -44,6 +44,9 @@ func _initialize() -> void:
 	var rules_tests := PlacementRulesTests.new(self)
 	for t: String in PlacementRulesTests.TESTS:
 		suites[t] = rules_tests
+	var combat_tests := CombatTests.new(self)
+	for t: String in CombatTests.TESTS:
+		suites[t] = combat_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

@@ -1,0 +1,98 @@
+class_name CombatTests
+extends RefCounted
+
+## Bat hits: the centre-screen hit area (MeleeHitArea), knockback reaching the
+## hit player, and a player hit never breaking a build. Run by tests/test_runner.gd.
+## The test player "1" stands on floor (0, -1, 0) facing -Z (see _reset_world).
+
+const TESTS: Array[String] = [
+	"test_hit_target_in_front",
+	"test_hit_area_is_wider_than_a_ray",
+	"test_no_hit_outside_the_box",
+	"test_no_hit_out_of_range",
+	"test_no_hit_through_a_piece",
+	"test_hitting_a_player_knocks_back_and_keeps_builds",
+]
+
+const STAND_Y := -0.6  # a player's origin height when standing on a y = -1 floor
+
+var t: TestRunner
+
+
+func _init(runner: TestRunner) -> void:
+	t = runner
+
+
+# A second player, not driven by any peer: it only stands where it is put.
+func _opponent(pos: Vector3) -> Player:
+	var other := t.PLAYER_SCENE.instantiate() as Player
+	other.name = "2"
+	t.root.add_child(other)
+	other.set_physics_process(false)
+	other.global_position = pos
+	return other
+
+
+func _aim(pitch: float) -> void:
+	t.player.rotation.y = 0.0
+	t.player.camera.rotation.x = pitch
+	for i in 2:
+		await t.physics_frame
+	t.player.build_ray.force_raycast_update()
+
+
+func test_hit_target_in_front() -> bool:
+	var other := _opponent(Vector3(0, STAND_Y, -2))
+	await _aim(0.0)
+	t.check(MeleeHitArea.find_target(t.player) == other, "opponent straight ahead is hit")
+	other.free()
+	return true
+
+
+func test_hit_area_is_wider_than_a_ray() -> bool:
+	# 0.4 m to the side: a crosshair ray would pass beside the body, the area still catches it.
+	var other := _opponent(Vector3(0.4, STAND_Y, -2))
+	await _aim(0.0)
+	t.check(MeleeHitArea.find_target(t.player) == other, "opponent a bit off-centre is hit")
+	other.free()
+	return true
+
+
+func test_no_hit_outside_the_box() -> bool:
+	var other := _opponent(Vector3(1.6, STAND_Y, -2))
+	await _aim(0.0)
+	t.check(MeleeHitArea.find_target(t.player) == null, "opponent far to the side is missed")
+	other.free()
+	return true
+
+
+func test_no_hit_out_of_range() -> bool:
+	var other := _opponent(Vector3(0, STAND_Y, -(MeleeHitArea.RANGE + 1.0)))
+	await _aim(0.0)
+	t.check(MeleeHitArea.find_target(t.player) == null, "opponent beyond range is missed")
+	other.free()
+	return true
+
+
+func test_no_hit_through_a_piece() -> bool:
+	# Under the seed floor ahead (0, -1, -1), looking down at that floor.
+	var other := _opponent(Vector3(0, -1.5, -1.0))
+	await _aim(-0.9)
+	t.check(MeleeHitArea.find_target(t.player) == null, "opponent hidden under a floor is missed")
+	other.free()
+	return true
+
+
+func test_hitting_a_player_knocks_back_and_keeps_builds() -> bool:
+	var other := _opponent(Vector3(0, STAND_Y, -1.2))
+	# Let this test's single peer (1) own the opponent, so the knockback RPC reaches it.
+	other.synchronizer.set_multiplayer_authority(1)
+	await _aim(-0.5)
+	t.check(t.player.build_ray.is_colliding(), "the bat is also aimed at a piece")
+	var piece_cell: Variant = BuildWorld.piece_cell(t.player.build_ray.get_collider())
+	t.player.perform_attack_attempt()
+	t.check(other.movement.knockback_timer > 0.0, "hit player is knocked back")
+	t.check(other.velocity.length() > 1.0, "knockback changes the hit player's velocity")
+	t.check(piece_cell != null and BuildWorld.of(t).has_piece(piece_cell), "the piece behind is not broken")
+	other.free()
+	return true
