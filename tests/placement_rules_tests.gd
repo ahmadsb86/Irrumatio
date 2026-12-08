@@ -13,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_rules_closest_spot_wins",
 	"test_rules_skip_own_cell",
 	"test_rules_build_on_crosshair",
+	"test_rules_no_floor_hidden_behind_ramp",
 ]
 
 const NORTH := Vector3(0, 0, -1)
@@ -104,4 +105,28 @@ func test_rules_build_on_crosshair() -> bool:
 	var diag := (Vector3(1, -1, -1) - EYE).normalized()
 	var diag_pos: Variant = PlacementRules.find_placement("floor", EYE, diag, REACH, NORTH, reg).get("pos")
 	t.check_eq(diag_pos, Vector3(1, -1, -1), "diagonal tile under the crosshair")
+	return true
+
+
+# Standing on a floor with a ramp just ahead, rising away (as in the seed arena).
+# The tile under the ramp, at its lower level, is hidden behind the slope you
+# are looking at, so it must not be offered.
+func test_rules_no_floor_hidden_behind_ramp() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor", Vector3(0, 0, -1): "ramp:0,0,-1"}
+	var ramp := AimGeometry.surface("ramp", Vector3(0, 0, -1), NORTH)
+	var hidden := Vector3(0, -1, -1)
+	var offered := 0
+	var looked_at_ramp := 0
+	for i in 12:
+		var dir := (Vector3(0, -0.95 + i * 0.08, -1.0) - EYE).normalized()
+		var ramp_t := AimGeometry.ray_hits_quad(ramp, EYE, dir, REACH)
+		if ramp_t == INF:
+			continue
+		looked_at_ramp += 1
+		# The build ray stops at the ramp, as the physics ray does in game.
+		if PlacementRules.find_placement("floor", EYE, dir, ramp_t, NORTH, reg).get("pos") == hidden:
+			offered += 1
+	t.check(looked_at_ramp > 3, "the sweep looks at the ramp")
+	t.check_eq(offered, 0, "floor hidden under the ramp is never offered")
+	t.check(PlacementRules.is_allowed("floor", hidden, Vector3.ZERO, reg), "the hidden tile is otherwise a legal spot")
 	return true

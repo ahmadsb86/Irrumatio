@@ -63,14 +63,26 @@ static func segment_quad_distance(quad: PackedVector3Array, a: Vector3, b: Vecto
 
 ## Distance from point p to the quad (its plane inside it, else its edges).
 static func point_quad_distance(quad: PackedVector3Array, p: Vector3) -> float:
+	return p.distance_to(closest_point_on_quad(quad, p))
+
+
+## The point of the quad nearest to p.
+static func closest_point_on_quad(quad: PackedVector3Array, p: Vector3) -> Vector3:
 	var n := (quad[1] - quad[0]).cross(quad[3] - quad[0]).normalized()
 	var on_plane := p - n * n.dot(p - quad[0])
 	if _inside_quad(quad, n, on_plane):
-		return p.distance_to(on_plane)
-	var best := INF
+		return on_plane
+	var best := quad[0]
 	for i in 4:
-		best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, quad[i], quad[(i + 1) % 4])))
+		var c := Geometry3D.get_closest_point_to_segment(p, quad[i], quad[(i + 1) % 4])
+		if p.distance_squared_to(c) < p.distance_squared_to(best):
+			best = c
 	return best
+
+
+## The quad's centre.
+static func center(quad: PackedVector3Array) -> Vector3:
+	return (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25
 
 
 ## Closest approach of segments p1..q1 and p2..q2: Vector2(distance, s on the first, 0..1).

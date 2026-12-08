@@ -36,6 +36,9 @@ const SNAP_DISTANCE := 0.6
 const NEAR_T := 0.5
 ## Near-miss distances closer than this count as a tie (then nearest wins).
 const TIE := 0.02
+## Line-of-sight checks aim this far in from a surface's edge, so a spot is not
+## hidden just because its edge touches the piece next to it.
+const SIGHT_INSET := 0.05
 
 
 ## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
@@ -63,21 +66,42 @@ static func find_placement(
 			continue
 		var quad := AimGeometry.surface(kind, pos, facing)
 		var t := AimGeometry.ray_hits_quad(quad, origin, dir, max_t)
-		if t < hit_t:
+		if t < hit_t and can_see(origin, origin + dir * t, quad, registry):
 			hit_t = t
 			hit_pos = pos
 		if hit_t == INF and max_t > NEAR_T:
 			var d := AimGeometry.segment_quad_distance(quad, near_start, end)
 			var along := NEAR_T + d.y * (max_t - NEAR_T)
-			if d.x <= SNAP_DISTANCE and (d.x < near.x - TIE or (d.x < near.x + TIE and along < near.y)):
-				near = Vector2(d.x, along)
-				near_pos = pos
+			var better := d.x < near.x - TIE or (d.x < near.x + TIE and along < near.y)
+			if d.x <= SNAP_DISTANCE and better:
+				# The point of the surface nearest the aim must be in plain view:
+				# no floor tucked behind a ramp or under another piece.
+				var seen := AimGeometry.closest_point_on_quad(quad, near_start + (end - near_start) * d.y)
+				if can_see(origin, seen, quad, registry):
+					near = Vector2(d.x, along)
+					near_pos = pos
 	if hit_t == INF and near.x == INF:
 		return {}
 	var best := {"pos": hit_pos if hit_t != INF else near_pos}
 	if kind == RAMP:
 		best["dir"] = facing
 	return best
+
+
+## True when no existing piece's surface lies between `eye` and `point` (a
+## point on `quad`). The point is moved a little toward the quad's centre first.
+static func can_see(eye: Vector3, point: Vector3, quad: PackedVector3Array, registry: Dictionary) -> bool:
+	var target := point.move_toward(AimGeometry.center(quad), SIGHT_INSET)
+	var reach := eye.distance_to(target) + 2.0
+	for key: Vector3 in registry:
+		if key.distance_to(eye) > reach:
+			continue
+		var data := String(registry[key]).split(":")
+		var e := parse_dir(data[1]) if data.size() > 1 else Vector3.ZERO
+		var blocker := AimGeometry.surface(data[0], key.round(), e)
+		if AimGeometry.ray_hits_quad(blocker, eye, target - eye, 1.0 - EPS) != INF:
+			return false
+	return true
 
 
 ## Every spot the original connection rules allow next to existing pieces
