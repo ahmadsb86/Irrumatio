@@ -68,7 +68,10 @@ func test_rules_closest_spot_wins() -> bool:
 	var reg := {Vector3(0, -1, 0): "floor", Vector3(0, -1, -1): "floor"}
 	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
 	t.check_eq(p.get("pos"), Vector3(0, -1, -2), "first free spot along the ray")
+	t.check(p.get("inferred"), "looking straight ahead, the floor below is inferred")
 	t.check_eq(PlacementRules.find_placement("floor", EYE, NORTH, 0.9, NORTH, reg), {}, "nothing within reach")
+	var down := (Vector3(0, -1, -2) - EYE).normalized()  # crosshair on that tile
+	t.check(not PlacementRules.find_placement("floor", EYE, down, 3.0, NORTH, reg).get("inferred"), "crosshair hit")
 	return true
 
 

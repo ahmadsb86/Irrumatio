@@ -250,7 +250,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   attack ray, cut short at the first piece it hits). If the ray crosses a
   surface, the nearest one wins (build on the crosshair); otherwise the surface
   closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking
-  ahead still builds the floor ahead). The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
+  ahead still builds the floor ahead; such a placement is `inferred`). While a
+  build button is held, only the hold's first piece may be inferred; later ones
+  must be on the crosshair. The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
   the grid). Nothing valid on the ray = nothing built. On top of the rules, a
   separate client check (`PlacementRules.ramp_behind`, in `BuildController.placement_for`)
   refuses a ramp whose centre is behind the player's feet, so holding the ramp

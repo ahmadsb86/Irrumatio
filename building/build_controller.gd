@@ -112,6 +112,11 @@ func drag_build_kind(build_tool_held: bool) -> String:
 	# Nothing built yet this hold (e.g. pressed mid-air): build as soon as possible.
 	if _sent_cell != null and not _moved_since_last_piece():
 		return ""
+	# Only the hold's first piece may be inferred (ahead of the crosshair). After
+	# that, a held button builds only where the crosshair actually is, so walking
+	# along never lays pieces you aren't looking at.
+	if _sent_cell != null and current.get("inferred", false):
+		return ""
 	return kind
 
 

@@ -42,7 +42,7 @@ const SIGHT_INSET := 0.05
 
 
 ## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
-## { pos: Vector3, dir: Vector3 (ramps only) }, or {}.
+## { pos: Vector3, inferred: bool, dir: Vector3 (ramps only) }, or {}.
 ## facing: the grid axis the player faces; ramps always rise that way.
 ## registry: building_registry (Vector3 -> "floor" / "ramp:x,y,z").
 static func find_placement(
@@ -82,7 +82,8 @@ static func find_placement(
 					near_pos = pos
 	if hit_t == INF and near.x == INF:
 		return {}
-	var best := {"pos": hit_pos if hit_t != INF else near_pos}
+	# inferred: picked by the near-miss rule (ahead of the crosshair), not hit by it.
+	var best := {"pos": hit_pos if hit_t != INF else near_pos, "inferred": hit_t == INF}
 	if kind == RAMP:
 		best["dir"] = facing
 	return best

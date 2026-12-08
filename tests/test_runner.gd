@@ -269,8 +269,9 @@ func test_no_building_right_after_landing() -> bool:
 	return true
 
 
-# A click builds one piece. Holding the button builds again only once the
-# player moves or turns and the preview is on a new cell.
+# A click builds one piece (it may be inferred, ahead of the crosshair).
+# Holding the button builds again only once the player moves or turns, the
+# preview is on a new cell and the crosshair is on that cell (not inferred).
 func test_holding_build_builds_each_new_cell_once() -> bool:
 	await _stand_at_edge()
 	await _look(-0.4, 0.0)
@@ -283,9 +284,14 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 	await _physics_frames(40)
 	check(player.is_buildable_at_location(Vector3(0, -1, -2)), "the click builds at the preview")
 	check_eq(_count_buildables() - before, 1, "holding still builds exactly one piece")
+	check(player.build_controller.current.get("inferred", false), "that first piece was inferred")
 	player.global_position.z -= 1.0  # step onto the next floor: the preview moves on
 	await _physics_frames(5)
-	check_eq(_count_buildables() - before, 2, "moving while held builds one more")
+	check_eq(_count_buildables() - before, 1, "no more inferred pieces during the hold")
+	await _look(-0.8, 0.0)  # crosshair on the next tile
+	await _physics_frames(5)
+	check_eq(_count_buildables() - before, 2, "aiming at a tile while held builds it")
+	check(player.is_buildable_at_location(Vector3(0, -1, -3)), "the tile under the crosshair, straight ahead")
 	await _physics_frames(40)
 	check_eq(_count_buildables() - before, 2, "then nothing more until the player moves again")
 	Input.action_release("floor")
