@@ -209,7 +209,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Placement (client): `PlacementRules.find_placement` lists every spot the
   original `attempt_floor` / `attempt_ramp` connections allow next to existing
   pieces, then aims at each spot's visible surface (`AimGeometry`: the floor's
-  top face, the ramp's slope), using the build ray (same 1.8 length as the
+  top face, the ramp's slope), using the build ray (same 0.9 length as the
   attack ray, cut short at the first piece it hits). If the ray crosses a
   surface, the nearest one wins (build on the crosshair); otherwise the surface
   closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking

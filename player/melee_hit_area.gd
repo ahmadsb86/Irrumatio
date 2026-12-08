@@ -19,7 +19,7 @@ const BOX_SIZE := Vector2(0.44, 0.28)
 ## still catches at least one ray at the full RANGE.
 const RAY_GRID := Vector2i(11, 7)
 ## How far each ray reaches from the camera (metres).
-const RANGE := 3.0
+const RANGE := 1.5  # was 3.0
 const KNOCKBACK_STRENGTH := 7.0  # was 20: far too strong
 ## Upward share of the knockback direction (0 = flat push).
 const KNOCKBACK_LIFT := 0.5

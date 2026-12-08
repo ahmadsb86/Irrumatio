@@ -44,7 +44,7 @@ func _aim(pitch: float) -> void:
 
 
 func test_hit_target_in_front() -> bool:
-	var other := _opponent(Vector3(0, STAND_Y, -2))
+	var other := _opponent(Vector3(0, STAND_Y, -1.2))
 	await _aim(0.0)
 	t.check(MeleeHitArea.find_target(t.player) == other, "opponent straight ahead is hit")
 	other.free()
@@ -53,7 +53,7 @@ func test_hit_target_in_front() -> bool:
 
 func test_hit_area_is_wider_than_a_ray() -> bool:
 	# 0.4 m to the side: a crosshair ray would pass beside the body, the area still catches it.
-	var other := _opponent(Vector3(0.4, STAND_Y, -2))
+	var other := _opponent(Vector3(0.4, STAND_Y, -1.2))
 	await _aim(0.0)
 	t.check(MeleeHitArea.find_target(t.player) == other, "opponent a bit off-centre is hit")
 	other.free()
@@ -61,7 +61,7 @@ func test_hit_area_is_wider_than_a_ray() -> bool:
 
 
 func test_no_hit_outside_the_box() -> bool:
-	var other := _opponent(Vector3(2.4, STAND_Y, -2))
+	var other := _opponent(Vector3(1.0, STAND_Y, -1.0))
 	await _aim(0.0)
 	t.check(MeleeHitArea.find_target(t.player) == null, "opponent far to the side is missed")
 	other.free()
@@ -96,10 +96,10 @@ func test_no_hit_behind_you() -> bool:
 
 
 func test_hitting_a_player_knocks_back_and_keeps_builds() -> bool:
-	var other := _opponent(Vector3(0, STAND_Y, -1.2))
+	var other := _opponent(Vector3(0, STAND_Y, -0.7))
 	# Let this test's single peer (1) own the opponent, so the knockback RPC reaches it.
 	other.synchronizer.set_multiplayer_authority(1)
-	await _aim(-0.5)
+	await _aim(-0.8)
 	t.check(t.player.build_ray.is_colliding(), "the bat is also aimed at a piece")
 	var piece_cell: Variant = BuildWorld.piece_cell(t.player.build_ray.get_collider())
 	t.player.perform_attack_attempt()

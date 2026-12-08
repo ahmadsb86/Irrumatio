@@ -190,11 +190,11 @@ cull_mask = 1048559
 fov = 100.0
 
 [node name="BuildRayCast" type="RayCast3D" parent="Camera3D" unique_id=1510785773]
-target_position = Vector3(0, 0, -1.8)
+target_position = Vector3(0, 0, -0.9)
 collision_mask = 8
 
 [node name="AttackRayCast" type="RayCast3D" parent="Camera3D" unique_id=419590209]
-target_position = Vector3(0, 0, -1.8)
+target_position = Vector3(0, 0, -0.9)
 collision_mask = 4
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." unique_id=319059320]

@@ -110,6 +110,13 @@ func _count_buildables() -> int:
 	return n
 
 
+# Build reach (0.9 m) only reaches the next tile from near a tile's edge: stand
+# at the front edge of the seed floor (0, -1, -1), so (0, -1, -2) is in reach.
+func _stand_at_edge() -> void:
+	player.global_position = Vector3(0, -0.6, -1.35)
+	await _physics_frames(30)
+
+
 func _look(pitch: float, yaw: float) -> void:
 	player.rotation.y = yaw
 	player.camera.rotation.x = pitch
@@ -187,8 +194,9 @@ func test_ramp_yaw_matches_spawn() -> bool:
 
 # In game: standing on seed floor (0, -1, 0), floor (0, -1, -1) ahead.
 func test_floor_placement_looking_ahead() -> bool:
+	await _stand_at_edge()
 	check(player.is_on_floor(), "player is on the floor")
-	await _look(0.0, 0.0)
+	await _look(-0.4, 0.0)
 	var p := player.build_controller.placement_to_build(BuildController.FLOOR)
 	check_eq(p.get("pos"), Vector3(0, -1, -2), "floor goes past the floor ahead")
 	return true
@@ -206,7 +214,8 @@ func test_ramp_placement_looking_down() -> bool:
 
 
 func test_preview_follows_build_tool() -> bool:
-	await _look(0.0, 0.0)
+	await _stand_at_edge()
+	await _look(-0.4, 0.0)
 	player.held_items.equip(HeldItems.BAT)
 	await _physics_frames(2)
 	check_eq(player.build_controller.preview.shown_kind, "", "no preview with the bat")
@@ -215,6 +224,8 @@ func test_preview_follows_build_tool() -> bool:
 	var preview := player.build_controller.preview
 	check_eq(preview.shown_kind, "floor", "preview shows the last piece")
 	check(preview.global_position.is_equal_approx(Vector3(0, -1, -2)), "preview sits where the floor would go")
+	player.global_position = Vector3(0, -0.6, 0)
+	await _physics_frames(30)
 	player.build_controller.last_build = BuildController.RAMP
 	await _look(-0.5, 0.0)
 	check_eq(preview.shown_kind, "ramp", "preview switches to the ramp")
@@ -233,7 +244,8 @@ func test_no_building_in_the_air() -> bool:
 
 
 func test_no_building_right_after_landing() -> bool:
-	await _look(0.0, 0.0)
+	await _stand_at_edge()
+	await _look(-0.4, 0.0)
 	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "can build after standing")
 	player.build_controller.grounded_time = 0.0  # as if this frame were a bhop landing
 	check(player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "no build on the landing frame")
@@ -245,7 +257,8 @@ func test_no_building_right_after_landing() -> bool:
 # A click builds one piece. Holding the button builds again only once the
 # player moves or turns and the preview is on a new cell.
 func test_holding_build_builds_each_new_cell_once() -> bool:
-	await _look(0.0, 0.0)
+	await _stand_at_edge()
+	await _look(-0.4, 0.0)
 	player.held_items.equip(HeldItems.BUILD)
 	await _physics_frames(2)
 	var before := _count_buildables()
