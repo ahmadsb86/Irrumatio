@@ -16,14 +16,18 @@ const POP_SCALE := 0.35
 
 const NUMBER_TIME := 0.9
 const NUMBER_RISE := 46.0
-const NUMBER_SIZE := 17
+const NUMBER_SIZE := 18
+## Same spaced-out HUD lettering as the panel labels.
+const NUMBER_SPACING := 1
 ## Metres above the hit player's feet (just over the Dummy's head).
 const NUMBER_HEAD_HEIGHT := 1.1
 ## Up close the head is off screen, so numbers stay this far inside the edges.
 const NUMBER_EDGE := 70.0
+## ...and below this share of the screen height, clear of the KO diamond (KoBanner).
+const NUMBER_TOP := 0.33
 ## Random sideways spread (pixels) so quick hits don't stack.
 const NUMBER_SPREAD := 24.0
-## Damage at or above this counts as a big hit (bigger, warmer number).
+## Damage at or above this counts as a big hit (bigger, brighter number).
 const BIG_HIT := PlayerHealth.HIT_DAMAGE
 
 const ARC_RADIUS := 110.0
@@ -55,11 +59,10 @@ func on_opponent_hurt(target: Player, amount: float, mine: bool) -> void:
 	_number(target.global_position, "-%d" % roundi(amount), amount >= BIG_HIT)
 
 
-func on_opponent_down(target: Player, _fell: bool, mine: bool) -> void:
+func on_opponent_down(_target: Player, _fell: bool, mine: bool) -> void:
 	if not mine:
 		return
-	_marker(true)
-	_number(target.global_position, "KO", true)
+	_marker(true)  # the KO diamond names them
 
 
 func on_self_hurt(_amount: float, from: Vector3) -> void:
@@ -87,7 +90,7 @@ func _marker(kill: bool) -> void:
 
 
 func _number(pos: Vector3, text: String, big: bool) -> void:
-	var color := HudStyle.DANGER if big else HudStyle.TEXT
+	var color := HudStyle.TEXT if big else HudStyle.TEXT_DIM.lerp(HudStyle.TEXT, 0.6)
 	var spread := randf_range(-NUMBER_SPREAD, NUMBER_SPREAD)
 	var head := pos + Vector3.UP * NUMBER_HEAD_HEIGHT
 	_numbers.append({"pos": head, "text": text, "color": color, "big": big, "age": 0.0, "spread": spread})
@@ -124,12 +127,12 @@ func _draw_number(n: Dictionary) -> void:
 		return
 	var t: float = n.age / NUMBER_TIME
 	var screen := camera.unproject_position(pos)
-	screen = screen.clamp(Vector2.ONE * NUMBER_EDGE, size - Vector2.ONE * NUMBER_EDGE)
+	screen = screen.clamp(Vector2(NUMBER_EDGE, size.y * NUMBER_TOP), size - Vector2.ONE * NUMBER_EDGE)
 	screen += Vector2(n.spread, -NUMBER_RISE * t)
 	var font_size := NUMBER_SIZE + (4 if n.big else 0)
 	var color: Color = n.color
 	color.a = minf(t * 10.0, 1.0) * (1.0 - pow(t, 3.0))
-	HudStyle.draw_text(self, n.text, screen.x, screen.y, font_size, color, HudStyle.SEMIBOLD)
+	HudStyle.draw_text(self, n.text, screen.x, screen.y, font_size, color, HudStyle.SEMIBOLD, NUMBER_SPACING)
 
 
 func _draw_arc(centre: Vector2, a: Dictionary) -> void:

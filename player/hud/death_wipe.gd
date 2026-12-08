@@ -1,0 +1,103 @@
+class_name DeathWipe
+extends Control
+
+## Death transition: a black screen slides down from the top, holds while the
+## player is back at spawn, then slides away top-first to show the new view.
+## Owning peer only; it only reads the local player's position and listens to
+## PlayerMovement.respawned. The server's respawn arrives at the same moment
+## as the knockout, so then the wipe runs over a still of the last frame
+## before the respawn. Falls start the wipe as soon as you drop below
+## PlayerMovement.RESPAWN_Y, before the server answers.
+
+const COVER_TIME := 0.35
+const HOLD_TIME := 0.25
+const REVEAL_TIME := 0.45
+## Uncover anyway if the respawn hasn't come this long after a fall wipe.
+const RESPAWN_TIMEOUT := 3.0
+
+enum State { IDLE, COVERING, COVERED, REVEALING }
+
+var _state := State.IDLE
+var _respawned := false
+var _covered_for := 0.0
+var _still: TextureRect
+var _black: ColorRect
+var _tween: Tween
+
+
+func _init() -> void:
+	name = "DeathWipe"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+
+
+func _ready() -> void:
+	_still = TextureRect.new()
+	_still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_still.stretch_mode = TextureRect.STRETCH_SCALE
+	_still.visible = false
+	add_child(_still)
+	_black = ColorRect.new()
+	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_black.color = Color.BLACK
+	_black.visible = false
+	add_child(_black)
+
+
+## Call once per frame with the local player's position.
+func update(delta: float, player_position: Vector3) -> void:
+	if _state == State.IDLE and player_position.y < PlayerMovement.RESPAWN_Y:
+		_cover(false)
+	if _state == State.COVERED:
+		_covered_for += delta
+		if _respawned or _covered_for > RESPAWN_TIMEOUT:
+			_reveal()
+
+
+## PlayerMovement.respawned: the server has put us back at spawn.
+func on_respawned() -> void:
+	_respawned = true
+	if _state == State.IDLE or _state == State.REVEALING:
+		_cover(true)
+
+
+func _cover(freeze: bool) -> void:
+	if _tween:
+		_tween.kill()
+	_respawned = _respawned and freeze
+	_covered_for = 0.0
+	_state = State.COVERING
+	# The viewport still holds the last frame drawn before the respawn moved the camera.
+	if freeze and DisplayServer.get_name() != "headless":  # headless has no frame to read
+		_still.texture = ImageTexture.create_from_image(get_viewport().get_texture().get_image())
+		_still.visible = true
+	_black.visible = true
+	_black.position = Vector2.ZERO
+	_black.size = Vector2(size.x, 0.0)
+	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_property(_black, "size:y", size.y, COVER_TIME)
+	_tween.tween_callback(_on_covered)
+
+
+func _on_covered() -> void:
+	_still.visible = false
+	_still.texture = null
+	_state = State.COVERED
+
+
+func _reveal() -> void:
+	_state = State.REVEALING
+	_respawned = false
+	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_interval(HOLD_TIME)
+	# Top edge moves down while the bottom stays put: it shrinks from the top.
+	_tween.tween_property(_black, "position:y", size.y, REVEAL_TIME)
+	_tween.parallel().tween_property(_black, "size:y", 0.0, REVEAL_TIME)
+	_tween.tween_callback(_on_revealed)
+
+
+func _on_revealed() -> void:
+	_black.visible = false
+	_state = State.IDLE

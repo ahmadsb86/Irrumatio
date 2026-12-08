@@ -106,9 +106,16 @@ static func icon_material() -> ShaderMaterial:
 
 ## Draws `text` centred on `centre_x` with a soft shadow (for _draw users).
 static func draw_text(
-	canvas: CanvasItem, text: String, centre_x: float, baseline: float, font_size: int, color: Color, weight: int
+	canvas: CanvasItem,
+	text: String,
+	centre_x: float,
+	baseline: float,
+	font_size: int,
+	color: Color,
+	weight: int,
+	spacing: int = 0
 ) -> void:
-	var f := font(weight)
+	var f := font(weight, spacing)
 	var width := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := Vector2(centre_x - width * 0.5, baseline)
 	canvas.draw_string(f, at + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(SHADOW, color.a))

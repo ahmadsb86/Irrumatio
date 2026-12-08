@@ -2,10 +2,9 @@ class_name Hotbar
 extends Control
 
 ## Item slots at the bottom of the screen: 1 = bat (or fists once it is
-## thrown), 2 = build tool, showing the piece it builds. Flat slots with grey
-## silhouette icons (the held bat and the real floor / ramp pieces, rendered
-## once by IconRenderer); the held slot lifts and turns mint, and a small
-## label above the bar names it on every change. Owning peer only.
+## thrown), 2 = build tool. Flat slots with grey silhouette icons of the held
+## models (rendered once by IconRenderer); the held slot lifts and turns mint,
+## and a small label above the bar names it on every change. Owning peer only.
 
 const SLOT_SIZE := Vector2(104, 58)
 const ICON_SIZE := 128
@@ -22,8 +21,7 @@ const SELECTED_BG := Color(0.45, 0.88, 0.72, 0.16)
 const TOP_LINE := 2
 
 const BAT_MODEL := preload("res://Items/BatItem.tscn")
-const FLOOR_MODEL := preload("res://floor.tscn")
-const RAMP_MODEL := preload("res://Ramp.tscn")
+const BUILD_TOOL_MODEL := preload("res://Items/BuildToolItem.tscn")
 
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
@@ -32,8 +30,7 @@ var _thrown_tag: Label
 var _toast: Label
 var _toast_tween: Tween
 var _bat_icon: Texture2D
-var _floor_icon: Texture2D
-var _ramp_icon: Texture2D
+var _build_icon: Texture2D
 var _selected := -1
 var _shown_key := ""
 
@@ -46,8 +43,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_bat_icon = IconRenderer.render(self, BAT_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
-	_floor_icon = IconRenderer.render(self, FLOOR_MODEL, ICON_SIZE, 35.0, -35.0)
-	_ramp_icon = IconRenderer.render(self, RAMP_MODEL, ICON_SIZE, 35.0, -25.0)
+	_build_icon = IconRenderer.render(self, BUILD_TOOL_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
 	for i in 2:
 		_add_slot(i)
 	_thrown_tag = HudStyle.caps(9, HudStyle.DANGER)
@@ -62,11 +58,10 @@ func _ready() -> void:
 	_layout()
 
 
-## Call once per frame with the held item, whether the bat is still in hand
-## and the piece the build tool builds.
-func update(equipped: String, has_bat: bool, build_kind: String) -> void:
+## Call once per frame with the held item and whether the bat is still in hand.
+func update(equipped: String, has_bat: bool) -> void:
 	var selected := 0 if equipped == HeldItems.BAT else 1
-	var key := "%s|%s|%s" % [equipped, has_bat, build_kind]
+	var key := "%s|%s" % [equipped, has_bat]
 	if key == _shown_key:
 		return
 	var first := _shown_key.is_empty()
@@ -74,15 +69,12 @@ func update(equipped: String, has_bat: bool, build_kind: String) -> void:
 	_icons[0].modulate = Color.WHITE if has_bat else FISTS_TINT
 	_thrown_tag.visible = not has_bat
 	_names[0].text = "BAT" if has_bat else "FISTS"
-	var is_ramp := build_kind == BuildController.RAMP
-	_icons[1].texture = _ramp_icon if is_ramp else _floor_icon
-	_names[1].text = "RAMP" if is_ramp else "FLOOR"
 	if selected != _selected:
 		_selected = selected
 		for i in _slots.size():
 			_select(i, i == selected)
 	if not first:
-		_show_toast(_toast_text(selected, has_bat, is_ramp))
+		_show_toast(_toast_text(selected, has_bat))
 
 
 func _add_slot(index: int) -> void:
@@ -98,13 +90,14 @@ func _add_slot(index: int) -> void:
 	icon.material = HudStyle.icon_material()
 	icon.position = ICON_RECT.position
 	icon.size = ICON_RECT.size
-	icon.texture = _bat_icon if index == 0 else _floor_icon
+	icon.texture = _bat_icon if index == 0 else _build_icon
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
 	number.text = str(index + 1)
 	number.position = Vector2(7, 3)
 	slot.add_child(number)
 	var item_name := HudStyle.caps(9)
+	item_name.text = "BAT" if index == 0 else "BUILD"
 	item_name.position = Vector2(7, SLOT_SIZE.y - 16)
 	slot.add_child(item_name)
 	_slots.append(slot)
@@ -143,10 +136,10 @@ func _slot_box(on: bool) -> StyleBoxFlat:
 	return box
 
 
-func _toast_text(selected: int, has_bat: bool, is_ramp: bool) -> String:
+func _toast_text(selected: int, has_bat: bool) -> String:
 	if selected == 0:
 		return "BAT" if has_bat else "FISTS  ·  BAT THROWN"
-	return "BUILD  ·  %s" % ("RAMP" if is_ramp else "FLOOR")
+	return "BUILD"
 
 
 func _show_toast(text: String) -> void:

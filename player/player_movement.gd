@@ -6,6 +6,9 @@ extends RefCounted
 ## Runs only on the owning peer (called from player.gd's authority branch).
 ## It never touches networking; player.gd copies the result into the sync vars.
 
+## Emitted after respawn() puts the player back at spawn (owning peer).
+signal respawned
+
 const GRAVITY := 15.0
 const SPEED := 2.8
 const SLIDE_SPEED := 10.0
@@ -195,6 +198,7 @@ func respawn() -> void:
 	is_sliding = false
 	knocked_back = false
 	knockback_timer = 0.0
+	respawned.emit()
 
 
 # A slam is touching a built piece anywhere but its walkable top: a wall-like

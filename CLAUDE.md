@@ -177,16 +177,18 @@ player/player_input.gd         PlayerInput: mouse look, item keys, build/attack 
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
-player/health_bar.gd           HealthBar: Dummy portrait, health, drain + knockback x [owner only]
+player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
-player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build piece) + toast   [owner only]
+player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build tool) + toast    [owner only]
 player/hud/speedometer.gd      Speedometer: speed bar + bhop streak                  [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
-player/hud/combat_feed.gd      CombatFeed: top-right event feed + centre banner      [owner only]
+player/hud/combat_feed.gd      CombatFeed: top-right feed (knockouts, falls, joins)  [owner only]
+player/hud/ko_banner.gd        KoBanner: "KO" diamond + name when you knock someone out [owner only]
+player/hud/death_wipe.gd       DeathWipe: black wipe down, respawn, wipe away        [owner only]
 player/held_items.gd           HeldItems: bat (or fists) + build tool in the viewmodel hand [owner only]
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)

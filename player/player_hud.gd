@@ -4,7 +4,7 @@ extends RefCounted
 ## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
 ## speedometer, hit markers / damage numbers / hit direction and the combat
-## feed. Owning peer only; it only reads state and never sends RPCs.
+## feed, and the black wipe on death. Owning peer only; it only reads state and never sends RPCs.
 
 var player: Player
 var debug_hud: DebugHud
@@ -16,6 +16,7 @@ var hotbar: Hotbar
 var speedometer: Speedometer
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
+var death_wipe: DeathWipe
 var combat_watcher := CombatWatcher.new()
 
 
@@ -40,7 +41,10 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
 	hud.add_child(combat_feed)
+	death_wipe = DeathWipe.new()
+	hud.add_child(death_wipe)  # last, so it covers the rest of the HUD
 	_connect_combat_events()
+	player.movement.respawned.connect(death_wipe.on_respawned)
 
 
 ## Call once per rendered frame.
@@ -50,15 +54,15 @@ func update(delta: float) -> void:
 	health_bar.update(player.health.current, delta)
 	charge_bar.update(player.player_input.charge())
 	hit_box_overlay.visible = player.held_items.equipped == HeldItems.BAT
-	hotbar.update(player.held_items.equipped, player.held_items.has_bat, player.build_controller.last_build)
+	hotbar.update(player.held_items.equipped, player.held_items.has_bat)
 	speedometer.update(delta, player.velocity, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
+	death_wipe.update(delta, player.global_position)
 
 
 func _connect_combat_events() -> void:
 	combat_watcher.opponent_hurt.connect(hit_feedback.on_opponent_hurt)
-	combat_watcher.opponent_hurt.connect(combat_feed.on_opponent_hurt)
 	combat_watcher.opponent_down.connect(hit_feedback.on_opponent_down)
 	combat_watcher.opponent_down.connect(combat_feed.on_opponent_down)
 	combat_watcher.self_hurt.connect(hit_feedback.on_self_hurt)
