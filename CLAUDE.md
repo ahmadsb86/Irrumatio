@@ -322,9 +322,11 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   server (`player.gd::_server_check_score`) gives a point when a player's synced
   position stands on the opponent's spawn floor (`PlayerScore`), shares it with
   `set_points`, and respawns the scorer. Every respawn (death, fall, score)
-  waits `PlayerHealth.RESPAWN_DELAY` (3 s): the server sends `respawn_countdown`
-  to the owner (frozen, `MatchHud` counts down), then `respawn_rpc`. The server
-  ignores hits on a player waiting to respawn.
+  waits `PlayerHealth.RESPAWN_DELAY` (3 s): the server broadcasts `respawn_countdown`
+  (the owner freezes, `DeathWipe` covers and `MatchHud` counts down; every other
+  peer hides the body and its collision until its synced position is back at its
+  spawn, `SPAWN_NEAR` / `SHOW_TIMEOUT`), then sends `respawn_rpc` to the owner.
+  The server ignores hits on a player waiting to respawn.
 - Build quota: at most `BuildWorld.BUILD_QUOTA` player-built pieces per player
   exist at once (`BuildWorld.owners`, set by the spawn RPCs); the starting line doesn't count. The server refuses
   builds past it; breaking any player-built piece, yours or an opponent's, gives the

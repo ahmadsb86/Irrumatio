@@ -11,6 +11,7 @@ const TESTS: Array[String] = [
 	"test_slam_scores_once_after_a_hit",
 	"test_slam_needs_a_recent_hit_and_a_near_piece",
 	"test_knocked_into_a_wall_reports_a_slam",
+	"test_dead_player_disappears_for_others",
 ]
 
 const STAND_Y := -0.6
@@ -87,6 +88,29 @@ func test_knocked_into_a_wall_reports_a_slam() -> bool:
 	for i in 60:
 		await t.physics_frame
 	t.check(t.player.health.current < PlayerHealth.MAX_HEALTH, "slamming into the ramp's side deals damage")
+	return true
+
+
+# On a peer that doesn't own a player, its respawn countdown hides the body and
+# its collision; it shows again once it is synced back at its spawn.
+func test_dead_player_disappears_for_others() -> bool:
+	var other := t.PLAYER_SCENE.instantiate() as Player
+	other.name = "2"  # owned by peer 2, not this test's peer
+	t.root.add_child(other)
+	other.set_physics_process(false)
+	var layer := other.collision_layer
+	other.respawn_countdown(PlayerHealth.RESPAWN_DELAY)
+	t.check(not other.body_mesh.visible, "the dead player's body is hidden")
+	t.check(other.collision_layer == 0, "and can't be bumped into or hit")
+	t.check(is_equal_approx(other.movement.respawn_left, 0.0), "only its owner freezes and counts down")
+	other.sync_position = Vector3(5, 3, 5)  # still where it died
+	other._tick_remote_respawn(PlayerHealth.RESPAWN_DELAY + 0.1)
+	t.check(not other.body_mesh.visible, "stays hidden until it is back at spawn")
+	other.sync_position = SeedLayout.spawn_position(2)
+	other._tick_remote_respawn(0.02)
+	t.check(other.body_mesh.visible, "shows again at its spawn")
+	t.check(other.collision_layer == layer, "with its collision back")
+	other.free()
 	return true
 
 

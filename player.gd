@@ -13,6 +13,10 @@ const FALL_SLACK := 2.0
 const FALL_REPORT_INTERVAL := 0.25
 ## Server: seconds after a respawn before the player counts as at its spawn again.
 const RESPAWN_SYNC_GRACE := 0.5
+## Other peers: a hidden player shows again once its synced position is this
+## close (metres) to its spawn, or SHOW_TIMEOUT seconds after the countdown.
+const SPAWN_NEAR := 1.0
+const SHOW_TIMEOUT := 1.0
 
 # Local-only components (null on peers that don't own this player, except movement).
 var movement: PlayerMovement
@@ -31,6 +35,11 @@ var _fall_report_timer := 0.0
 var points := 0
 ## Server: true from a death / score / fall until the respawn countdown ends.
 var respawn_pending := false
+## Peers that don't own this player: seconds left of its respawn countdown
+## while its body is hidden (INF when shown).
+var _hidden_left := INF
+## The body's own collision layer, put back when it shows again.
+var _layer := 0
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -56,6 +65,7 @@ const STATE_MACHINE_PLAYBACK := "parameters/StateMachine/playback"
 
 func _ready() -> void:
 	add_to_group("players")
+	_layer = collision_layer
 	var peer_id := str(name).to_int()
 	global_position = SeedLayout.spawn_position(peer_id)
 	rotation.y = SeedLayout.spawn_yaw(peer_id)
@@ -117,6 +127,7 @@ func _physics_process(delta: float) -> void:
 			_fall_report_timer = FALL_REPORT_INTERVAL
 	else:
 		animation.update_remote(delta)
+		_tick_remote_respawn(delta)
 
 
 func _input(event: InputEvent) -> void:
@@ -257,7 +268,8 @@ func _server_respawn() -> void:
 	health.reset()
 	has_bat = true
 	var owner_peer := synchronizer.get_multiplayer_authority()
-	respawn_countdown.rpc_id(owner_peer, PlayerHealth.RESPAWN_DELAY)
+	# To every peer: the owner freezes and counts down, the others hide the body.
+	respawn_countdown.rpc(PlayerHealth.RESPAWN_DELAY)
 	await get_tree().create_timer(PlayerHealth.RESPAWN_DELAY).timeout
 	respawn_rpc.rpc_id(owner_peer)
 	# The server's copy of the player still sits where it froze (e.g. on the
@@ -269,7 +281,29 @@ func _server_respawn() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func respawn_countdown(seconds: float) -> void:
-	movement.respawn_left = seconds
+	if synchronizer.is_multiplayer_authority():
+		movement.respawn_left = seconds
+	else:
+		_hidden_left = seconds
+		_set_present(false)
+
+
+## Peers that don't own this player: once the countdown is over, show the body
+## again when its synced position is back at its spawn (or after a timeout).
+func _tick_remote_respawn(delta: float) -> void:
+	if _hidden_left == INF:
+		return
+	_hidden_left -= delta
+	var at_spawn := sync_position.distance_to(SeedLayout.spawn_position(str(name).to_int())) < SPAWN_NEAR
+	if (_hidden_left <= 0.0 and at_spawn) or _hidden_left < -SHOW_TIMEOUT:
+		_hidden_left = INF
+		_set_present(true)
+
+
+## Shows or hides this player's body and collision (others can't bump or hit it).
+func _set_present(present: bool) -> void:
+	body_mesh.visible = present
+	collision_layer = _layer if present else 0
 
 
 # --- Network: scoring ----------------------------------------------------------
