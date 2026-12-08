@@ -148,10 +148,9 @@ func perform_attack_attempt() -> void:
 	if target:
 		handle_hit.rpc_id(1, target.get_path(), MeleeHitArea.knockback_for(self, target))
 		return
-	if build_ray.is_colliding():
-		var cell: Variant = BuildWorld.piece_cell(build_ray.get_collider())
-		if cell != null:
-			request_deletion.rpc_id(1, cell)
+	var cell: Variant = MeleeHitArea.find_piece_cell(self)
+	if cell != null:
+		request_deletion.rpc_id(1, cell)
 
 
 @rpc("any_peer", "call_local")

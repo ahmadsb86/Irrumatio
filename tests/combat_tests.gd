@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_no_hit_behind_you",
 	"test_server_rejects_hit_behind_the_attacker",
 	"test_hitting_a_player_knocks_back_and_keeps_builds",
+	"test_break_reaches_past_the_build_ray",
 	"test_knockback_holds_fov_until_landing",
 	"test_mouse_look_turns_the_player",
 ]
@@ -125,6 +126,24 @@ func test_hitting_a_player_knocks_back_and_keeps_builds() -> bool:
 	t.check(other.movement.knockback_timer > 0.0, "hit player is knocked back")
 	t.check(other.velocity.length() > 1.0, "knockback changes the hit player's velocity")
 	t.check(piece_cell != null and BuildWorld.of(t).has_piece(piece_cell), "the piece behind is not broken")
+	other.free()
+	return true
+
+
+# Breaking builds reaches further than the build ray, without changing the
+# reach of player hits (MeleeHitArea.RANGE).
+func test_break_reaches_past_the_build_ray() -> bool:
+	t.check(MeleeHitArea.BREAK_RANGE > absf(t.player.build_ray.target_position.z), "break range is the longer one")
+	var found := false
+	for i in 14:
+		await _aim(-0.15 - i * 0.05)
+		if not t.player.build_ray.is_colliding() and MeleeHitArea.find_piece_cell(t.player) != null:
+			found = true
+			break
+	t.check(found, "a swing breaks a piece the build ray can't reach")
+	var other := _opponent(Vector3(0, STAND_Y, -(MeleeHitArea.RANGE + 1.0)))
+	await _aim(0.0)
+	t.check(MeleeHitArea.find_target(t.player) == null, "player hits keep their old range")
 	other.free()
 	return true
 

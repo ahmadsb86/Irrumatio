@@ -31,6 +31,23 @@ const SERVER_MAX_HIT_ANGLE_DEG := 75.0
 const SERVER_POINT_BLANK := 0.5
 ## What a ray can touch: players (bit 4) and built pieces (bit 8).
 const RAY_MASK := 4 | 8
+## How far a swing reaches to break a built piece (metres from the camera,
+## straight at the crosshair). Longer than the 0.9 build ray, and separate from
+## RANGE, so breaking reaches further without changing player hits.
+const BREAK_RANGE := 1.3
+## Built pieces only (bit 8), like the build ray.
+const BREAK_MASK := 8
+
+
+## The grid cell of the built piece a swing breaks, or null. Only used when
+## the swing hits no player.
+static func find_piece_cell(attacker: Player) -> Variant:
+	var camera := attacker.camera
+	var from := camera.global_position
+	var to := from - camera.global_basis.z * BREAK_RANGE
+	var query := PhysicsRayQueryParameters3D.create(from, to, BREAK_MASK, [attacker.get_rid()])
+	var hit := attacker.get_world_3d().direct_space_state.intersect_ray(query)
+	return BuildWorld.piece_cell(hit.get("collider") as Node)
 
 
 ## The centre-screen hit rectangle, in pixels, for a viewport of this size.
