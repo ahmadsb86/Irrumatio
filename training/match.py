@@ -32,13 +32,24 @@ class MatchConfig:
 
 
 def find_godot() -> Path:
-    """$GODOT, else the Summer Engine install (same lookup as tools/verify.ps1)."""
+    """$GODOT, else the Summer Engine install, else its usual folders (same
+    lookup as tools/play_vs_ai.ps1). Summer installed from the Claude desktop
+    app lands in Packages\\Claude_<id>\\LocalCache\\Local\\SummerEngine, which
+    is the only place a normal terminal sees it."""
     env = os.environ.get("GODOT")
     if env:
         return Path(env)
     install = Path.home() / ".summer" / "engine-install.json"
     if install.exists():
-        return Path(json.loads(install.read_text(encoding="utf-8"))["binary"])
+        binary = Path(json.loads(install.read_text(encoding="utf-8"))["binary"])
+        if binary.exists():
+            return binary
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    candidates = [local / "SummerEngine" / "current" / "Summer.exe"]
+    candidates += sorted(local.glob("Packages/*/LocalCache/Local/SummerEngine/current/Summer.exe"))
+    for c in candidates:
+        if c.exists():
+            return c
     raise FileNotFoundError("Engine not found. Set GODOT to Summer.exe or godot.exe.")
 
 

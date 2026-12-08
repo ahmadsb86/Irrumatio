@@ -17,9 +17,14 @@ if (-not $godot) {
     if (Test-Path $install) { $godot = (Get-Content $install -Raw | ConvertFrom-Json).binary }
 }
 # Fallbacks: the Summer launcher's usual install folder (this user, then any
-# user on this PC), then Summer.exe on PATH.
+# user on this PC), then that folder inside a Store-packaged app's private
+# AppData, then Summer.exe on PATH. Summer installed from the Claude desktop
+# app lands in Packages\Claude_<id>\LocalCache\Local\SummerEngine: apps see it
+# at the usual path, but a normal terminal only sees the Packages one.
 $candidates = @(Join-Path $env:LOCALAPPDATA "SummerEngine\current\Summer.exe")
 $candidates += @(Get-ChildItem "C:\Users\*\AppData\Local\SummerEngine\current\Summer.exe" -ErrorAction SilentlyContinue |
+    ForEach-Object { $_.FullName })
+$candidates += @(Get-ChildItem "C:\Users\*\AppData\Local\Packages\*\LocalCache\Local\SummerEngine\current\Summer.exe" -ErrorAction SilentlyContinue |
     ForEach-Object { $_.FullName })
 $onPath = Get-Command Summer.exe -ErrorAction SilentlyContinue
 if ($onPath) { $candidates += $onPath.Source }
