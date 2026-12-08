@@ -48,7 +48,7 @@ champion, for example `-Genome training\runs\night1\champions\gen_0050.json`.
 | `--speed` | 10 | game speed while training |
 | `--parallel` | 12 | matches at once (each uses 2 game processes) |
 | `--baseline-matches` | 1 | matches per AI against a fixed walk-and-swing bot |
-| `--sigma` / `--rate` | 0.05 / 0.1 | mutation size / share of weights mutated |
+| `--sigma` / `--rate` | 0.08 / 0.15 | mutation size / share of weights mutated |
 
 If you change what the AI sees or does (`ai/ai_senses.gd`, `ai/ai_actions.gd`),
 update the sizes in `training/genome.py` and start a new run: old genomes

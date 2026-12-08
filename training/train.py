@@ -251,8 +251,8 @@ def main() -> None:
     p.add_argument("--elites", type=int, default=4)
     p.add_argument("--tournament", type=int, default=3)
     p.add_argument("--crossover", type=float, default=0.5)
-    p.add_argument("--sigma", type=float, default=0.05, help="mutation size")
-    p.add_argument("--rate", type=float, default=0.1, help="share of weights each mutation changes")
+    p.add_argument("--sigma", type=float, default=0.08, help="mutation size")
+    p.add_argument("--rate", type=float, default=0.15, help="share of weights each mutation changes")
     p.add_argument("--seed", type=int, default=None)
     args = p.parse_args()
     if args.population % 2:
