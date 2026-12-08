@@ -1,0 +1,107 @@
+class_name PlacementRulesTests
+extends RefCounted
+
+## PlacementRules / AimGeometry on hand-made registries (no scene needed).
+## Run by tests/test_runner.gd. The ray starts at eye height (y = -0.5) above
+## the floor at y = -1, like a standing player.
+
+const TESTS: Array[String] = [
+	"test_rules_floor_extends_floor",
+	"test_rules_nothing_without_support",
+	"test_rules_ramp_faces_player",
+	"test_rules_ramp_chain_needs_same_facing",
+	"test_rules_closest_spot_wins",
+	"test_rules_skip_own_cell",
+	"test_rules_build_on_crosshair",
+]
+
+const NORTH := Vector3(0, 0, -1)
+const EAST := Vector3(1, 0, 0)
+const EYE := Vector3(0, -0.5, 0)
+const REACH := 1.8
+
+var t: TestRunner
+
+
+func _init(runner: TestRunner) -> void:
+	t = runner
+
+
+func test_rules_floor_extends_floor() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
+	t.check_eq(p.get("pos"), Vector3(0, -1, -1), "floor continues the floor ahead")
+	return true
+
+
+func test_rules_nothing_without_support() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	# Looking up: the ray only passes cells nothing could attach to.
+	var up := Vector3(0, 0.8, -0.6).normalized()
+	t.check(PlacementRules.find_placement("floor", EYE, up, REACH, NORTH, reg).is_empty(), "no floor in the air")
+	t.check(PlacementRules.find_placement("ramp", EYE, up, REACH, NORTH, reg).is_empty(), "no ramp in the air")
+	t.check(PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, {}).is_empty(), "nothing to attach to")
+	return true
+
+
+func test_rules_ramp_faces_player() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	for facing: Vector3 in [NORTH, EAST]:
+		var p := PlacementRules.find_placement("ramp", EYE, facing, REACH, facing, reg)
+		t.check_eq(p.get("pos"), Vector3(0, 0, 0) + facing, "ramp starts at the floor edge (%s)" % facing)
+		t.check_eq(p.get("dir"), facing, "ramp rises the way the player faces (%s)" % facing)
+	return true
+
+
+func test_rules_ramp_chain_needs_same_facing() -> bool:
+	var reg := {Vector3(0, 0, -1): "ramp:0,0,-1"}
+	var eye := Vector3(0, 0.5, -1)  # standing on the ramp's high end
+	var p := PlacementRules.find_placement("ramp", eye, NORTH, REACH, NORTH, reg)
+	t.check_eq(p.get("pos"), Vector3(0, 1, -2), "ramp continues upward when facing the same way")
+	t.check(PlacementRules.find_placement("ramp", eye, EAST, REACH, EAST, reg).is_empty(), "no sideways ramp chain")
+	return true
+
+
+func test_rules_closest_spot_wins() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor", Vector3(0, -1, -1): "floor"}
+	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
+	t.check_eq(p.get("pos"), Vector3(0, -1, -2), "first free spot along the ray")
+	t.check_eq(PlacementRules.find_placement("floor", EYE, NORTH, 0.9, NORTH, reg), {}, "nothing within reach")
+	return true
+
+
+func test_rules_skip_own_cell() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor"}
+	var down := Vector3(0, -1, -0.05).normalized()
+	var p := PlacementRules.find_placement("ramp", EYE, down, REACH, NORTH, reg)
+	t.check(p.get("pos") != Vector3(0, 0, 0), "no ramp in the player's own cell")
+	return true
+
+
+# Wherever the crosshair lands on the floor plane inside a free, connected
+# tile, that tile is built: no invisible 1x1x1 wall in front of it.
+func test_rules_build_on_crosshair() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor", Vector3(1, -1, 0): "floor", Vector3(0, -1, -1): "floor"}
+	var misses := 0
+	for yaw_step in 24:
+		for pitch_step in range(3, 12):
+			var yaw := TAU * yaw_step / 24.0
+			var pitch := -deg_to_rad(pitch_step * 6.0)
+			var dir := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+			var hit := (-1.0 - EYE.y) / dir.y  # where the crosshair meets the floor plane
+			if hit > REACH:
+				continue
+			var cell := (EYE + dir * hit).round()
+			cell.y = -1
+			var valid := not reg.has(cell) and PlacementRules.is_allowed("floor", cell, Vector3.ZERO, reg)
+			if not valid:
+				continue
+			var p := PlacementRules.find_placement("floor", EYE, dir, REACH, NORTH, reg)
+			if p.get("pos") != cell:
+				misses += 1
+				push_error("crosshair on %s, chose %s (yaw %d, pitch %d)" % [cell, p.get("pos"), yaw_step, pitch_step])
+	t.check_eq(misses, 0, "floor goes where the crosshair lands")
+	var diag := (Vector3(1, -1, -1) - EYE).normalized()
+	var diag_pos: Variant = PlacementRules.find_placement("floor", EYE, diag, REACH, NORTH, reg).get("pos")
+	t.check_eq(diag_pos, Vector3(1, -1, -1), "diagonal tile under the crosshair")
+	return true

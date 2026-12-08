@@ -177,6 +177,7 @@ player/debug_hud.gd            DebugHud: FPS / speed / bhop labels              
 player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
+building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distance maths
 building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/seed_layout.gd        SeedLayout: the starting arena pieces
@@ -185,6 +186,7 @@ Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
 Items/*.tscn                   Simple held-item models (render layer 16)
 tests/test_runner.gd           Headless tests (placement, server checks, seed layout)
 tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
+tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 HitParticles.tscn              One-shot hit VFX
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
@@ -199,10 +201,12 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   calls `request_world_state` and replaces it with the server's snapshot.
 - Placement (client): `PlacementRules.find_placement` lists every spot the
   original `attempt_floor` / `attempt_ramp` connections allow next to existing
-  pieces, then picks the one the build ray (same 1.8 length as the attack ray,
-  cut short at the first piece it hits) enters first. Floor cells span
-  y..y+1 above the key, ramp cells y-1..y below it; the camera's own cell is
-  skipped. Ramps always rise the way the player's body faces (yaw snapped to
+  pieces, then aims at each spot's visible surface (`AimGeometry`: the floor's
+  top face, the ramp's slope), using the build ray (same 1.8 length as the
+  attack ray, cut short at the first piece it hits). If the ray crosses a
+  surface, the nearest one wins (build on the crosshair); otherwise the surface
+  closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking
+  ahead still builds the floor ahead). The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
   the grid). Nothing valid on the ray = nothing built. `player._build_now`
   sends `request_floor` / `request_ramp` via `rpc_id(1)`.
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),

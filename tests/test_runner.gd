@@ -20,12 +20,6 @@ const TESTS: Array[String] = [
 	"test_server_rejects_out_of_reach_floor",
 	"test_server_accepts_in_reach_floor",
 	"test_server_rejects_out_of_reach_deletion",
-	"test_rules_floor_extends_floor",
-	"test_rules_nothing_without_support",
-	"test_rules_ramp_faces_player",
-	"test_rules_ramp_chain_needs_same_facing",
-	"test_rules_closest_spot_wins",
-	"test_rules_skip_own_cell",
 	"test_ramp_yaw_matches_spawn",
 	"test_floor_placement_looking_ahead",
 	"test_ramp_placement_looking_down",
@@ -41,12 +35,18 @@ var player: Player
 
 func _initialize() -> void:
 	await process_frame  # root joins the tree on the first frame
+	var suites: Dictionary = {}  # test name -> object that runs it
+	for t: String in TESTS:
+		suites[t] = self
 	var sync_tests := BuildSyncTests.new(self)
-	var all: Array[String] = TESTS.duplicate()
-	all.append_array(BuildSyncTests.TESTS)
-	for t: String in all:
+	for t: String in BuildSyncTests.TESTS:
+		suites[t] = sync_tests
+	var rules_tests := PlacementRulesTests.new(self)
+	for t: String in PlacementRulesTests.TESTS:
+		suites[t] = rules_tests
+	for t: String in suites:
 		await _reset_world()
-		var target: Object = sync_tests if t in BuildSyncTests.TESTS else self
+		var target: Object = suites[t]
 		var ok: Variant = await target.call(t)
 		if ok != true:
 			failed += 1
@@ -170,64 +170,6 @@ func test_server_rejects_out_of_reach_deletion() -> bool:
 	return true
 
 
-# PlacementRules on hand-made registries. Ray at eye height (y = -0.5) above floor y = -1.
-const NORTH := Vector3(0, 0, -1)
-const EAST := Vector3(1, 0, 0)
-const EYE := Vector3(0, -0.5, 0)
-const REACH := 1.8
-
-
-func test_rules_floor_extends_floor() -> bool:
-	var reg := {Vector3(0, -1, 0): "floor"}
-	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
-	check_eq(p.get("pos"), Vector3(0, -1, -1), "floor continues the floor ahead")
-	return true
-
-
-func test_rules_nothing_without_support() -> bool:
-	var reg := {Vector3(0, -1, 0): "floor"}
-	# Looking up: the ray only passes cells nothing could attach to.
-	var up := Vector3(0, 0.8, -0.6).normalized()
-	check(PlacementRules.find_placement("floor", EYE, up, REACH, NORTH, reg).is_empty(), "no floor in the air")
-	check(PlacementRules.find_placement("ramp", EYE, up, REACH, NORTH, reg).is_empty(), "no ramp in the air")
-	check(PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, {}).is_empty(), "nothing to attach to")
-	return true
-
-
-func test_rules_ramp_faces_player() -> bool:
-	var reg := {Vector3(0, -1, 0): "floor"}
-	for facing: Vector3 in [NORTH, EAST]:
-		var p := PlacementRules.find_placement("ramp", EYE, facing, REACH, facing, reg)
-		check_eq(p.get("pos"), Vector3(0, 0, 0) + facing, "ramp starts at the floor edge (%s)" % facing)
-		check_eq(p.get("dir"), facing, "ramp rises the way the player faces (%s)" % facing)
-	return true
-
-
-func test_rules_ramp_chain_needs_same_facing() -> bool:
-	var reg := {Vector3(0, 0, -1): "ramp:0,0,-1"}
-	var eye := Vector3(0, 0.5, -1)  # standing on the ramp's high end
-	var p := PlacementRules.find_placement("ramp", eye, NORTH, REACH, NORTH, reg)
-	check_eq(p.get("pos"), Vector3(0, 1, -2), "ramp continues upward when facing the same way")
-	check(PlacementRules.find_placement("ramp", eye, EAST, REACH, EAST, reg).is_empty(), "no sideways ramp chain")
-	return true
-
-
-func test_rules_closest_spot_wins() -> bool:
-	var reg := {Vector3(0, -1, 0): "floor", Vector3(0, -1, -1): "floor"}
-	var p := PlacementRules.find_placement("floor", EYE, NORTH, REACH, NORTH, reg)
-	check_eq(p.get("pos"), Vector3(0, -1, -2), "first free spot along the ray")
-	check_eq(PlacementRules.find_placement("floor", EYE, NORTH, 0.9, NORTH, reg), {}, "nothing within reach")
-	return true
-
-
-func test_rules_skip_own_cell() -> bool:
-	var reg := {Vector3(0, -1, 0): "floor"}
-	var down := Vector3(0, -1, -0.05).normalized()
-	var p := PlacementRules.find_placement("ramp", EYE, down, REACH, NORTH, reg)
-	check(p.get("pos") != Vector3(0, 0, 0), "no ramp in the player's own cell")
-	return true
-
-
 func test_ramp_yaw_matches_spawn() -> bool:
 	for dir: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
 		var pos := Vector3(30, 5, 30) + dir * 2
@@ -252,7 +194,7 @@ func test_ramp_placement_looking_down() -> bool:
 	await _look(-0.5, 0.0)
 	var p := player.build_controller.placement_to_build(BuildController.RAMP)
 	check_eq(p.get("pos"), Vector3(0, 0, -1), "ramp sits on the aimed floor")
-	check_eq(p.get("dir"), NORTH, "ramp faces the player's direction")
+	check_eq(p.get("dir"), PlacementRulesTests.NORTH, "ramp faces the player's direction")
 	await _look(-0.5, PI / 2)  # turn to face west (-X)
 	p = player.build_controller.placement_to_build(BuildController.RAMP)
 	check_eq(p.get("dir"), Vector3(-1, 0, 0), "ramp turns with the player")

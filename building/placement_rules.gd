@@ -7,21 +7,39 @@ extends RefCounted
 ##
 ## A piece may only go where one of the ORIGINAL attempt_floor / attempt_ramp
 ## connections allows it (attached to an existing floor or ramp, never
-## floating). Of those spots, the one the aim ray enters first wins.
+## floating). Among those spots, aiming works on the piece's visible surface
+## (AimGeometry), not on an invisible 1x1x1 cell:
+##   1. Crosshair: if the aim ray crosses a spot's surface, the nearest such
+##      spot wins. A piece goes exactly where the crosshair is.
+##   2. Near miss: otherwise the spot whose surface passes closest to the ray
+##      (from NEAR_T on, within SNAP_DISTANCE) wins, nearest along the ray on
+##      a tie. This keeps "look ahead, build the floor ahead" working while
+##      standing, since the next floor is at your feet, below the crosshair.
+## The ray is the build ray, cut short at the first piece it hits.
 ##
-## Grid volumes: a floor keyed (x, y, z) owns the cell above its top surface,
-## y .. y + 1. A ramp keyed (x, y, z) spans y - 1 .. y (its key is its high end).
-## So a ramp built on a floor shares that floor's cell, as in the original game.
+## Grid volumes (for occupancy and the own-cell rule): a floor keyed (x, y, z)
+## owns the cell above its top surface, y .. y + 1. A ramp keyed (x, y, z)
+## spans y - 1 .. y (its key is its high end). So a ramp built on a floor
+## shares that floor's cell, as in the original game.
 
 const FLOOR := "floor"
 const RAMP := "ramp"
 const HALF := 0.5
 const AXES: Array[Vector3] = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
 const EPS := 0.001
+## How far a surface may be from the ray and still be picked on a near miss.
+## Just over the eye height above the floor (~0.49), less than a side step
+## diagonally down (~0.7), so the floor ahead is reachable but side tiles are not.
+const SNAP_DISTANCE := 0.6
+## Near misses ignore the first part of the ray, so the tiles beside and
+## behind your feet are never picked just for being close to your head.
+const NEAR_T := 0.5
+## Near-miss distances closer than this count as a tie (then nearest wins).
+const TIE := 0.02
 
 
-## The closest valid placement the ray segment origin + dir * t (t in 0..max_t)
-## passes through, as { pos: Vector3, dir: Vector3 (ramps only) }, or {}.
+## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
+## { pos: Vector3, dir: Vector3 (ramps only) }, or {}.
 ## facing: the grid axis the player faces; ramps always rise that way.
 ## registry: building_registry (Vector3 -> "floor" / "ramp:x,y,z").
 static func find_placement(
@@ -30,22 +48,35 @@ static func find_placement(
 	var occupied := {}
 	for key: Vector3 in registry:
 		occupied[key.round()] = true
-	var best := {}
-	var best_t := INF
+	var hit_pos := Vector3.ZERO
+	var hit_t := INF
+	var near_pos := Vector3.ZERO
+	var near := Vector2(INF, INF)  # (distance, t)
+	var near_start := origin + dir * minf(NEAR_T, max_t)
+	var end := origin + dir * max_t
 	for pos: Vector3 in candidates(kind, facing, registry, origin, max_t + 2.0):
 		if occupied.has(pos):
 			continue
-		var box := cell_box(kind, pos)
 		# The cell the camera is in is the player's own spot: building there
 		# would trap the player, and the original rules never built there either.
-		if box.grow(EPS).has_point(origin):
+		if cell_box(kind, pos).grow(EPS).has_point(origin):
 			continue
-		var t := ray_enter(box, origin, dir, max_t)
-		if t < best_t:
-			best_t = t
-			best = {"pos": pos}
-			if kind == RAMP:
-				best["dir"] = facing
+		var quad := AimGeometry.surface(kind, pos, facing)
+		var t := AimGeometry.ray_hits_quad(quad, origin, dir, max_t)
+		if t < hit_t:
+			hit_t = t
+			hit_pos = pos
+		if hit_t == INF and max_t > NEAR_T:
+			var d := AimGeometry.segment_quad_distance(quad, near_start, end)
+			var along := NEAR_T + d.y * (max_t - NEAR_T)
+			if d.x <= SNAP_DISTANCE and (d.x < near.x - TIE or (d.x < near.x + TIE and along < near.y)):
+				near = Vector2(d.x, along)
+				near_pos = pos
+	if hit_t == INF and near.x == INF:
+		return {}
+	var best := {"pos": hit_pos if hit_t != INF else near_pos}
+	if kind == RAMP:
+		best["dir"] = facing
 	return best
 
 
@@ -93,28 +124,6 @@ static func is_allowed(kind: String, pos: Vector3, dir: Vector3, registry: Dicti
 static func cell_box(kind: String, pos: Vector3) -> AABB:
 	var bottom := pos.y if kind == FLOOR else pos.y - 1.0
 	return AABB(Vector3(pos.x - HALF, bottom, pos.z - HALF), Vector3.ONE)
-
-
-## Distance t at which the ray enters `box` within 0..max_t, or INF if it misses.
-static func ray_enter(box: AABB, origin: Vector3, dir: Vector3, max_t: float) -> float:
-	var t_min := 0.0
-	var t_max := max_t
-	for i in 3:
-		var o := origin[i]
-		var d := dir[i]
-		var lo := box.position[i]
-		var hi := box.end[i]
-		if absf(d) < 1e-6:
-			if o < lo or o > hi:
-				return INF
-			continue
-		var t1 := (lo - o) / d
-		var t2 := (hi - o) / d
-		t_min = maxf(t_min, minf(t1, t2))
-		t_max = minf(t_max, maxf(t1, t2))
-		if t_min > t_max + EPS:
-			return INF
-	return t_min
 
 
 ## Snap a horizontal vector to the nearest grid axis (unit length).
