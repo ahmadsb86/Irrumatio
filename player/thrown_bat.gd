@@ -1,0 +1,114 @@
+class_name ThrownBat
+extends Node3D
+
+## A thrown bat flying on a parabola, spinning end over end. Every peer flies
+## its own copy from the same launch (player.gd spawn_thrown_bat), so nothing
+## is synced per frame. Every copy stops where it meets the world; only the
+## server's copy looks for players and reports what happened through its
+## signals, and player.gd ends the bat on every peer (end_thrown_bat).
+## Never sends RPCs.
+
+## Server: the bat reached this player (at `pos`, flying at `velocity`).
+signal hit_player(target: Player, velocity: Vector3, pos: Vector3)
+## Server: the bat stopped against the world, or fell out of the arena.
+signal landed(pos: Vector3)
+
+const BAT_SCENE := preload("res://Items/BatItem.tscn")
+## Built pieces (bit 8) and any other static world (bits 1, 2); not players.
+const WORLD_MASK := 1 | 2 | 8
+## Visible to the world camera, which leaves out the viewmodel's layer 16.
+const WORLD_RENDER_LAYER := 1
+const SPIN_SPEED := 18.0  # radians per second
+## The bat model's pivot is its handle; spin it about its middle instead.
+const MODEL_MIDDLE := 0.37
+const LINGER_TIME := 3.0  # how long a stopped bat stays on the ground
+const MAX_FLIGHT_TIME := 6.0
+## A player's body, from its origin: the axis of a vertical capsule (around
+## player.tscn's 0.6 m tall cylinder and the model's feet) and its radius, plus
+## the bat's own thickness.
+const BODY_BOTTOM := -0.4
+const BODY_TOP := 0.25
+const HIT_RADIUS := 0.3
+
+var flying := false
+var _thrower: Player
+var _checks_players := false
+var _velocity := Vector3.ZERO
+var _age := 0.0
+var _spinner: Node3D
+
+
+## Every peer: start flying from `origin`. `checks_players` only on the server.
+func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players: bool) -> void:
+	_thrower = thrower
+	_checks_players = checks_players
+	_velocity = velocity
+	top_level = true
+	global_position = origin
+	if velocity.length() > 0.01 and absf(velocity.normalized().dot(Vector3.UP)) < 0.99:
+		look_at(origin + velocity, Vector3.UP)
+	_spinner = Node3D.new()
+	add_child(_spinner)
+	var model := BAT_SCENE.instantiate() as Node3D
+	model.position = Vector3.DOWN * MODEL_MIDDLE
+	_spinner.add_child(model)
+	for mesh: Node in model.find_children("*", "MeshInstance3D"):
+		(mesh as MeshInstance3D).layers = WORLD_RENDER_LAYER
+		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	flying = true
+
+
+func _physics_process(delta: float) -> void:
+	if not flying:
+		return
+	_age += delta
+	var from := global_position
+	_velocity.y -= BatThrow.GRAVITY * delta
+	var to := from + _velocity * delta
+	var space := get_world_3d().direct_space_state
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK))
+	var end: Vector3 = wall.get("position", to)
+	if _checks_players:
+		var target := first_player_hit(from, end, _thrower, get_tree().get_nodes_in_group("players"))
+		if target:
+			flying = false
+			hit_player.emit(target, _velocity, from)
+			return
+	global_position = end
+	_spinner.rotate_object_local(Vector3.RIGHT, -SPIN_SPEED * delta)
+	if not wall.is_empty() or end.y < PlayerMovement.RESPAWN_Y or _age > MAX_FLIGHT_TIME:
+		flying = false
+		if _checks_players:
+			landed.emit(end)
+
+
+## Every peer: the server says the bat stops here. It lies there a moment,
+## unless it fell out of the arena.
+func rest_at(pos: Vector3) -> void:
+	flying = false
+	global_position = pos
+	if pos.y < PlayerMovement.RESPAWN_Y:
+		queue_free()
+		return
+	get_tree().create_timer(LINGER_TIME).timeout.connect(queue_free)
+
+
+## The player nearest `from` whose body the segment from -> to passes
+## through, never the thrower, or null.
+static func first_player_hit(from: Vector3, to: Vector3, thrower: Player, players: Array[Node]) -> Player:
+	var best: Player = null
+	var best_dist := INF
+	for node: Node in players:
+		var p := node as Player
+		if p == null or p == thrower:
+			continue
+		var bottom := p.global_position + Vector3.UP * BODY_BOTTOM
+		var top := p.global_position + Vector3.UP * BODY_TOP
+		var closest := Geometry3D.get_closest_points_between_segments(from, to, bottom, top)
+		if closest[0].distance_to(closest[1]) > HIT_RADIUS:
+			continue
+		var dist := from.distance_to(closest[0])
+		if dist < best_dist:
+			best = p
+			best_dist = dist
+	return best

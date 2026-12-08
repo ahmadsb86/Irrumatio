@@ -171,9 +171,6 @@ func physics_step(delta: float) -> void:
 	if knocked_back and knockback_timer <= 0.0 and body.is_on_floor():
 		knocked_back = false
 
-	if body.global_position.y < RESPAWN_Y:
-		respawn()
-
 	_update_speed_feedback(delta, h_speed)
 
 
@@ -183,6 +180,12 @@ func start_knockback() -> void:
 	knocked_back = true
 	_slam_seen = false
 	is_sliding = false
+
+
+## True below the arena. The player keeps falling until the server answers
+## its fall report with a respawn (player.gd report_fell).
+func has_fallen() -> bool:
+	return body.global_position.y < RESPAWN_Y
 
 
 ## Back to the spawn point, standing still (fell off, or killed).

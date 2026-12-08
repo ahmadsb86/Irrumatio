@@ -2,17 +2,15 @@ class_name Player
 extends CharacterBody3D
 
 ## The player. Owns the network-facing parts: authority setup, the synced
-## state, and every RPC (hits, knockback, building, deletion). Local-only
-## behaviour lives in components that never send or receive RPCs:
-##   PlayerMovement (player/player_movement.gd)  - movement for the owning peer
-##   PlayerHud      (player/player_hud.gd)       - debug labels, hit box, vignette, health bar
-##   PlayerHealth   (player/player_health.gd)    - health and slam rules (server decides)
-##   HeldItems      (player/held_items.gd)       - bat and build tool in hand
-##   BuildController (building/build_controller.gd) - build targeting + preview
-##   PlayerInput     (player/player_input.gd)     - mouse look, items, build/attack buttons
-##   PlayerAnimation (player/player_animation.gd) - body animation, remote smoothing
+## state, and every RPC (hits, throws, knockback, health, building, deletion).
+## Local-only behaviour lives in components (player/, building/) that never
+## send or receive RPCs; see CLAUDE.md's file list.
 
 const SERVER_REACH := 4.5
+## Server: a fall report counts while its copy of the player is this far
+## (metres) above the respawn line, since that copy lags behind.
+const FALL_SLACK := 2.0
+const FALL_REPORT_INTERVAL := 0.25
 
 # Building tracker: grid cell (Vector3) -> "floor" or "ramp:x,y,z". One shared
 # copy per machine (BuildWorld), updated only by spawn_* / delete_piece.
@@ -29,8 +27,12 @@ var build_controller: BuildController
 var player_hud: PlayerHud
 var player_input: PlayerInput
 var animation: PlayerAnimation
-## On every peer; only the server changes it (see take_hit_damage).
+## On every peer; only the server changes it (see _take_hit_damage).
 var health := PlayerHealth.new()
+## Server and owning peer: false from throwing the bat until respawning
+## (fists until then). Changed only by spawn_thrown_bat and respawns.
+var has_bat := true
+var _fall_report_timer := 0.0
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -85,6 +87,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if player_hud:
 		player_hud.update(delta)
+		player_input.tick(delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -104,6 +107,10 @@ func _physics_process(delta: float) -> void:
 		if movement.slam_cell != null:
 			report_slam.rpc_id(1, movement.slam_cell)  # the server scores it
 			movement.slam_cell = null
+		_fall_report_timer -= delta
+		if movement.has_fallen() and _fall_report_timer <= 0.0:
+			report_fell.rpc_id(1)  # the server respawns us at full health
+			_fall_report_timer = FALL_REPORT_INTERVAL
 	else:
 		animation.update_remote(delta)
 
@@ -163,15 +170,72 @@ func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
 	var in_reach := global_position.distance_to(target_node.global_position) <= SERVER_REACH
 	# sync_rotation is the attacker's latest reported yaw, so this checks the way it really faces.
 	if in_reach and MeleeHitArea.server_facing_ok(global_position, sync_rotation, target_node.global_position):
-		# Knockback runs where the target's movement runs: its owning peer (the
-		# synchronizer's authority; the player node's own authority is always 1).
-		var owner_peer := target_node.synchronizer.get_multiplayer_authority()
-		var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
-		push *= PlayerHealth.knockback_multiplier(target_node.health.current)  # hurt players fly further
-		target_node.health.start_knockback(target_node.global_position)
-		target_node.receive_knockback_rpc.rpc_id(owner_peer, push)
-		target_node.take_hit_damage(PlayerHealth.HIT_DAMAGE)
-		play_hit_effects.rpc(target_node.global_position)
+		_server_apply_hit(target_node, knockback_vector, PlayerHealth.hit_damage(has_bat))
+
+
+## Server only: the one path every hit (swing or thrown bat) takes.
+func _server_apply_hit(target: Player, knockback_vector: Vector3, damage: float) -> void:
+	# Knockback runs where the target's movement runs: its owning peer (the
+	# synchronizer's authority; the player node's own authority is always 1).
+	var owner_peer := target.synchronizer.get_multiplayer_authority()
+	var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
+	push *= PlayerHealth.knockback_multiplier(target.health.current)  # hurt players fly further
+	target.health.start_knockback(target.global_position)
+	target.receive_knockback_rpc.rpc_id(owner_peer, push)
+	target._take_hit_damage(damage)
+	play_hit_effects.rpc(target.global_position)
+
+
+# --- Network: throwing the bat --------------------------------------------------
+# The owner asks; the server checks it still has the bat and the direction,
+# picks the speed, and tells every peer to fly the same parabola. Only the
+# server's copy looks for players (ThrownBat) and ends the bat everywhere.
+
+
+## Owning peer: throw the bat with this much charge (0..1).
+func _throw_bat(charge: float) -> void:
+	var direction := -camera.global_basis.z
+	request_throw.rpc_id(1, camera.global_position + direction * BatThrow.FORWARD_OFFSET, direction, charge)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_throw(origin: Vector3, direction: Vector3, charge: float) -> void:
+	if not multiplayer.is_server() or not _sender_owns_me() or not has_bat:
+		return
+	if not is_finite(charge) or not BatThrow.server_direction_ok(direction, sync_rotation):
+		return
+	var start := BatThrow.server_origin(origin, camera.global_position)
+	spawn_thrown_bat.rpc(start, BatThrow.launch_velocity(direction, charge))
+
+
+@rpc("authority", "call_local", "reliable")
+func spawn_thrown_bat(origin: Vector3, velocity: Vector3) -> void:
+	has_bat = false
+	if held_items:
+		held_items.set_has_bat(false)
+	var old := get_node_or_null("ThrownBat")
+	if old:
+		old.free()  # a bat from before the last respawn, still lying around
+	var bat := ThrownBat.new()
+	bat.name = "ThrownBat"
+	add_child(bat)
+	bat.launch(self, origin, velocity, multiplayer.is_server())
+	if multiplayer.is_server():
+		bat.hit_player.connect(_on_thrown_bat_hit)
+		bat.landed.connect(func(pos: Vector3) -> void: end_thrown_bat.rpc(pos))
+
+
+## Server only: a thrown bat hits like a swing (same damage and knockback path).
+func _on_thrown_bat_hit(target: Player, bat_velocity: Vector3, pos: Vector3) -> void:
+	end_thrown_bat.rpc(pos)
+	_server_apply_hit(target, BatThrow.knockback_for(bat_velocity), PlayerHealth.HIT_DAMAGE)
+
+
+@rpc("authority", "call_local", "reliable")
+func end_thrown_bat(pos: Vector3) -> void:
+	var bat := get_node_or_null("ThrownBat") as ThrownBat
+	if bat:
+		bat.rest_at(pos)
 
 
 # --- Network: health ----------------------------------------------------------
@@ -181,13 +245,19 @@ func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
 
 ## Server only: take damage, then share the result; at 0 the player respawns
 ## at full health.
-func take_hit_damage(amount: float) -> void:
+func _take_hit_damage(amount: float) -> void:
 	if not multiplayer.is_server():
 		return
 	if health.take_damage(amount):
-		health.reset()
-		respawn_rpc.rpc_id(synchronizer.get_multiplayer_authority())
+		_server_respawn()
 	set_health.rpc(health.current)
+
+
+## Server only: full health and the bat back; the owning peer moves the player.
+func _server_respawn() -> void:
+	health.reset()
+	has_bat = true
+	respawn_rpc.rpc_id(synchronizer.get_multiplayer_authority())
 
 
 @rpc("authority", "call_local", "reliable")
@@ -198,6 +268,20 @@ func set_health(value: float) -> void:
 @rpc("authority", "call_local", "reliable")
 func respawn_rpc() -> void:
 	movement.respawn()
+	has_bat = true
+	if held_items:
+		held_items.set_has_bat(true)
+
+
+# The owning peer fell below the arena. The server checks its own (lagging)
+# copy is low too, then respawns the player at full health.
+@rpc("any_peer", "call_local", "reliable")
+func report_fell() -> void:
+	if not multiplayer.is_server() or not _sender_owns_me():
+		return
+	if sync_position.y < PlayerMovement.RESPAWN_Y + FALL_SLACK:
+		_server_respawn()
+		set_health.rpc(health.current)
 
 
 # The owning peer saw its knocked-back player slam into a build. The server
@@ -208,7 +292,7 @@ func report_slam(cell: Vector3) -> void:
 		return
 	var damage := health.slam_damage_for(cell, global_position, BuildWorld.of(get_tree()))
 	if damage > 0.0:
-		take_hit_damage(damage)
+		_take_hit_damage(damage)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -288,7 +372,3 @@ func request_world_state() -> void:
 @rpc("authority", "reliable")
 func receive_world_state(pieces: Dictionary) -> void:
 	BuildWorld.of(get_tree()).apply_snapshot(pieces)
-
-
-func print_building_registry() -> void:
-	BuildWorld.of(get_tree()).print_layout()

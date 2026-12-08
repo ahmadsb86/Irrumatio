@@ -12,6 +12,8 @@ extends RefCounted
 
 const MAX_HEALTH := 100.0
 const HIT_DAMAGE := 20.0
+## A punch, once the bat is thrown: weak, so fists lean on slam damage.
+const FIST_DAMAGE := 5.0
 ## Slam damage when the build was right next to the player as the knockback
 ## started; it falls off linearly to 0 at SLAM_FALLOFF_DISTANCE metres.
 const SLAM_MAX_DAMAGE := 26.0
@@ -36,6 +38,11 @@ var _knockback_at_ms := -1
 static func knockback_multiplier(health: float) -> float:
 	var lost := 1.0 - clampf(health / MAX_HEALTH, 0.0, 1.0)
 	return lerpf(1.0, KNOCKBACK_MAX_MULTIPLIER, lost)
+
+
+## Damage of a melee hit with the bat, or with fists once it is thrown.
+static func hit_damage(has_bat: bool) -> float:
+	return HIT_DAMAGE if has_bat else FIST_DAMAGE
 
 
 ## Slam damage for a build this far from where the knockback started.

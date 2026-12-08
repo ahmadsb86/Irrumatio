@@ -1,16 +1,21 @@
 class_name PlayerInput
 extends RefCounted
 
-## Mouse look, item switching and the build / attack buttons for the player
-## this peer controls (owning peer only). It never sends RPCs: building and
-## swinging go through player.gd (_build_now / perform_attack_attempt).
+## Mouse look, item switching and the build / attack / throw buttons for the
+## player this peer controls (owning peer only). It never sends RPCs: building,
+## swinging and throwing go through player.gd (_build_now,
+## perform_attack_attempt, _throw_bat). Holding THROW_BUTTON with the bat
+## charges a throw (the arm draws back); releasing it throws.
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9
 const ATTACK_COOLDOWN := 0.5
+const THROW_BUTTON := MOUSE_BUTTON_RIGHT
 
 var player: Player
 var _can_attack := true
+## Seconds the throw button has been held; negative while not charging.
+var _charge_time := -1.0
 
 
 func _init(p_player: Player) -> void:
@@ -34,7 +39,7 @@ func handle(event: InputEvent) -> void:
 		player.camera.rotation.x = clampf(player.camera.rotation.x + change, -limit, limit)
 
 	if key and key.is_pressed() and key.keycode == KEY_P:
-		player.print_building_registry()
+		BuildWorld.of(player.get_tree()).print_layout()
 	DebugKnockback.handle_input(event, player)  # DEBUG: K knocks you back; strip with player/debug_knockback.gd
 
 	# Item switching: 1 = bat, 2 = build tool, mouse wheel toggles.
@@ -50,6 +55,13 @@ func handle(event: InputEvent) -> void:
 		and (mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP or mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN)
 	):
 		held_items.toggle()
+	if not held_items.can_throw():
+		_cancel_charge()  # switched away from the bat
+	if mouse_button and mouse_button.button_index == THROW_BUTTON:
+		if mouse_button.pressed and held_items.can_throw():
+			_charge_time = 0.0
+		elif not mouse_button.pressed:
+			_release_throw()
 
 	# Floor / ramp buttons: switch to the build tool and build right away.
 	if event.is_action_pressed("floor"):
@@ -59,12 +71,37 @@ func handle(event: InputEvent) -> void:
 	elif event.is_action_pressed("attack"):
 		if held_items.equipped == HeldItems.BUILD:
 			player._build_now(player.build_controller.last_build)  # primary click builds the selected piece
-		elif _can_attack:
+		elif _can_attack and not is_charging():
 			_swing()
 
 
+## Call every frame (owning peer only): grows the charge and draws the arm back.
+func tick(delta: float) -> void:
+	if is_charging():
+		_charge_time += delta
+	var charge := BatThrow.charge_fraction(_charge_time) if is_charging() else 0.0
+	player.held_items.windup.amount = 1.0 - pow(1.0 - charge, 2.0)  # quick at first, settling at full
+
+
+func is_charging() -> bool:
+	return _charge_time >= 0.0
+
+
+func _cancel_charge() -> void:
+	_charge_time = -1.0
+
+
+func _release_throw() -> void:
+	if not is_charging():
+		return
+	var charge := BatThrow.charge_fraction(_charge_time)
+	_cancel_charge()
+	player.hand_cam_playback.travel("slice")  # the arm whips forward
+	player._throw_bat(charge)
+
+
 func _swing() -> void:
-	player.hand_cam_playback.travel("slice")
+	player.hand_cam_playback.travel("slice" if player.held_items.has_bat else "punch")
 	_can_attack = false
 	player.perform_attack_attempt()
 	await player.get_tree().create_timer(ATTACK_COOLDOWN).timeout

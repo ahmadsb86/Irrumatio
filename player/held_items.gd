@@ -3,6 +3,8 @@ extends RefCounted
 
 ## The bat and build tool shown in the first-person hand (the HUD arm rig).
 ## Local only, and not synced: other players don't see what you hold yet.
+## After the bat is thrown the BAT slot is bare fists until the player
+## respawns (has_bat), and ArmWindup draws the arm back while a throw charges.
 
 const BAT := "bat"
 const BUILD := "build"
@@ -11,11 +13,17 @@ const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
 
 var equipped: String = BAT
+## False from throwing the bat until respawning: the BAT slot is fists.
+var has_bat := true
+var windup: ArmWindup
 var _bat: Node3D
 var _build_tool: Node3D
 
 
 func _init(skeleton: Skeleton3D) -> void:
+	windup = ArmWindup.new()
+	windup.name = "ArmWindup"
+	skeleton.add_child(windup)
 	var slot := BoneAttachment3D.new()
 	slot.name = "HandSlot"
 	slot.bone_name = "handslot.r"
@@ -29,9 +37,19 @@ func _init(skeleton: Skeleton3D) -> void:
 
 func equip(item: String) -> void:
 	equipped = item
-	_bat.visible = item == BAT
+	_bat.visible = item == BAT and has_bat
 	_build_tool.visible = item == BUILD
 
 
 func toggle() -> void:
 	equip(BUILD if equipped == BAT else BAT)
+
+
+func set_has_bat(value: bool) -> void:
+	has_bat = value
+	equip(equipped)
+
+
+## True when a right-click can start charging a throw.
+func can_throw() -> bool:
+	return equipped == BAT and has_bat
