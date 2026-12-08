@@ -25,6 +25,8 @@ var registry: Dictionary = {}
 ## cell -> peer id of the player who built it (pieces from the starting line or
 ## a join snapshot have no owner, so they use nobody's quota).
 var owners: Dictionary = {}
+## peer id -> build slots left (see quota_left).
+var balances: Dictionary = {}
 ## True while apply_snapshot runs, so loading the arena doesn't animate.
 var _quiet := false
 
@@ -54,17 +56,17 @@ static func piece_cell(node: Node) -> Variant:
 	return node.get_meta(CELL_META) if node and node.has_meta(CELL_META) else null
 
 
-## Pieces this peer's player has standing (each player has their own quota).
-func quota_used(peer_id: int) -> int:
-	var n := 0
-	for cell: Vector3 in owners:
-		if owners[cell] == peer_id and not SeedLayout.is_line_cell(cell):
-			n += 1
-	return n
-
-
+## Build slots a player has left. Everyone starts with build_quota; building
+## costs one, and breaking any player-built piece (yours or an opponent's)
+## gives the breaker one, so breaking opponents' builds can take you above it.
 func quota_left(peer_id: int) -> int:
-	return maxi(build_quota - quota_used(peer_id), 0)
+	return balances.get(peer_id, build_quota)
+
+
+## A piece in `cell` is about to be broken by `breaker`: they get its slot.
+func credit_break(cell: Vector3, breaker: int) -> void:
+	if owners.has(cell_of(cell)):
+		balances[breaker] = quota_left(breaker) + 1
 
 
 func has_piece(cell: Vector3) -> bool:
@@ -98,6 +100,7 @@ func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	registry[cell] = type
 	if builder > 0:
 		owners[cell] = builder
+		balances[builder] = quota_left(builder) - 1
 	if not _quiet:
 		BuildFx.pop_in(node)
 	return true

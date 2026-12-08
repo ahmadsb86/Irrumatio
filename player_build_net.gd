@@ -94,6 +94,7 @@ func delete_piece(cell: Vector3) -> void:
 	var piece := world.piece_at(cell)
 	if piece:
 		play_hit_effects(piece.global_position)
+	world.credit_break(cell, str(name).to_int())
 	world.remove_piece(cell)
 
 

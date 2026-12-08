@@ -310,7 +310,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   ignores hits on a player waiting to respawn.
 - Build quota: at most `BuildWorld.BUILD_QUOTA` player-built pieces per player
   exist at once (`BuildWorld.owners`, set by the spawn RPCs); the starting line doesn't count. The server refuses
-  builds past it; breaking a piece frees its slot. Spawn floors can't be broken.
+  builds past it; breaking any player-built piece, yours or an opponent's, gives the
+  breaker a slot (so you can hold more than the quota). Spawn floors can't be broken.
   `MatchHud` shows the slots left.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
