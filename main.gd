@@ -9,6 +9,8 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #   --host / --join      press HOST / JOIN automatically
 #   --port=NNNN          port to use instead of the menu's default
 #   --smoke-seconds=N    after N seconds print how many players this peer sees, then quit
+#   --smoke-build        host and client each build and break a piece through the
+#                        normal requests; the smoke run then compares both worlds
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -22,6 +24,8 @@ func _ready() -> void:
 		multiplayer.connected_to_server.connect(func() -> void: print("[net] connected to server"))
 		multiplayer.connection_failed.connect(func() -> void: print("[net] connection failed"))
 		_on_join_pressed.call_deferred()
+	if "--smoke-build" in args:
+		_smoke_build.call_deferred("--host" in args)
 	for arg: String in args:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
@@ -31,7 +35,32 @@ func _finish_smoke_run(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 	var role := "host" if multiplayer.is_server() else "client"
 	print("[net] %s sees %d players" % [role, get_tree().get_nodes_in_group("players").size()])
+	var cells: Array[String] = []
+	for cell: Vector3 in BuildWorld.of(get_tree()).registry:
+		cells.append("%s=%s" % [cell, BuildWorld.of(get_tree()).registry[cell]])
+	cells.sort()
+	print("[net] %s world: %d pieces, hash %d" % [role, cells.size(), "|".join(cells).hash()])
+	var world := BuildWorld.of(get_tree())
+	var built := world.has_piece(Vector3(-1, -1, 1)) and world.has_piece(Vector3(0, -1, 2))
+	var broken := not world.has_piece(Vector3(0, -1, -1)) and not world.has_piece(Vector3(1, -1, 0))
+	print("[net] %s smoke pieces: built %s, broken %s" % [role, built, broken])
 	get_tree().quit()
+
+
+# The host builds and breaks before the client joins (so the client must get the
+# changes from the join snapshot); the client builds and breaks after joining.
+func _smoke_build(is_host: bool) -> void:
+	await get_tree().create_timer(1.0 if is_host else 2.0).timeout
+	var me := get_node_or_null(str(multiplayer.get_unique_id())) as Player
+	if me == null:
+		print("[net] smoke build: no local player")
+		return
+	if is_host:
+		me.request_floor.rpc_id(1, Vector3(-1, -1, 1))
+		me.request_deletion.rpc_id(1, Vector3(0, -1, -1))
+	else:
+		me.request_floor.rpc_id(1, Vector3(0, -1, 2))
+		me.request_deletion.rpc_id(1, Vector3(1, -1, 0))
 
 
 func _on_join_pressed() -> void:

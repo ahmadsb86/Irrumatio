@@ -78,6 +78,17 @@ static func candidates(
 	return out
 
 
+## Server-side check: does `pos` attach to an existing piece by the original
+## connection rules, with the cell free? `dir` is the ramp direction (ignored for floors).
+static func is_allowed(kind: String, pos: Vector3, dir: Vector3, registry: Dictionary) -> bool:
+	pos = pos.round()
+	if registry.has(pos):
+		return false
+	if kind == RAMP and not AXES.has(dir.round()):
+		return false
+	return candidates(kind, dir.round(), registry, pos, 3.0).has(pos)
+
+
 ## The grid cell a piece at `pos` occupies (see the header comment).
 static func cell_box(kind: String, pos: Vector3) -> AABB:
 	var bottom := pos.y if kind == FLOOR else pos.y - 1.0

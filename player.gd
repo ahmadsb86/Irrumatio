@@ -11,17 +11,17 @@ extends CharacterBody3D
 
 const SERVER_REACH := 4.5
 
-# Building tracker: registry key (Vector3) -> "floor" or "ramp:x,y,z".
-# Every peer keeps its own copy, updated by spawn_* / delete_node.
-var building_registry: Dictionary = {}
+# Building tracker: grid cell (Vector3) -> "floor" or "ramp:x,y,z". One shared
+# copy per machine (BuildWorld), updated only by spawn_* / delete_piece.
+var building_registry: Dictionary:
+	get:
+		return BuildWorld.of(get_tree()).registry
 
 var can_attack: bool = true
 
 # Settings
 var sens: float = 0.1
 var particle_scene: PackedScene = preload("res://HitParticles.tscn")
-var floor_scene: PackedScene = preload("res://floor.tscn")
-var ramp_scene: PackedScene = preload("res://Ramp.tscn")
 
 # Local-only components (null on peers that don't own this player, except movement).
 var movement: PlayerMovement
@@ -66,21 +66,11 @@ func _ready() -> void:
 		build_controller = BuildController.new(self, build_ray)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
 
-	for pos: Vector3 in SeedLayout.PIECES:
-		building_registry[pos] = SeedLayout.PIECES[pos]
-
-	if synchronizer.is_multiplayer_authority():
-		for pos: Vector3 in building_registry:
-			var data: PackedStringArray = (building_registry[pos] as String).split(":")
-			var type: String = data[0]
-
-			if type == "floor":
-				spawn_floor.rpc(pos)
-			elif type == "ramp":
-				# Convert the "1,0,0" string back into a Vector3
-				var dir_parts: PackedStringArray = data[1].split(",")
-				var dir_vec := Vector3(float(dir_parts[0]), float(dir_parts[1]), float(dir_parts[2]))
-				spawn_ramp.rpc(pos, dir_vec)
+	# Every peer builds the seed arena locally (BuildWorld.of). A joining client
+	# then asks the server for the arena as it is now, builds and breaks included.
+	BuildWorld.of(get_tree())
+	if synchronizer.is_multiplayer_authority() and not multiplayer.is_server():
+		_ask_for_world_state.call_deferred()
 
 	if synchronizer.is_multiplayer_authority():
 		body_mesh.visible = false
@@ -212,11 +202,7 @@ func _build_now(kind: String) -> void:
 
 
 func is_buildable_at_location(target_pos: Vector3) -> bool:
-	# Check registry for any building at the snapped coordinate
-	for existing_pos: Vector3 in building_registry.keys():
-		if existing_pos.distance_to(target_pos) < 0.1:
-			return true
-	return false
+	return BuildWorld.of(get_tree()).has_piece(target_pos)
 
 
 # --- Network: combat, building, deletion ------------------------------------
@@ -227,14 +213,21 @@ func is_buildable_at_location(target_pos: Vector3) -> bool:
 func perform_attack_attempt() -> void:
 	if build_ray.is_colliding():
 		var target := build_ray.get_collider() as Node3D
-		if target.is_in_group("buildable"):
-			request_deletion.rpc_id(1, target.get_path())
+		var cell: Variant = BuildWorld.piece_cell(target)
+		if cell != null:
+			request_deletion.rpc_id(1, cell)
 			return
 		if target is CharacterBody3D and target.has_method("receive_knockback_rpc"):
 			var knockback_strength: float = 20
 			var dir: Vector3 = (target.global_position - global_position).normalized()
 			var knockback_vector: Vector3 = (dir + Vector3(0, 0.5, 0)).normalized() * knockback_strength
 			handle_hit.rpc_id(1, target.get_path(), knockback_vector)
+
+
+# True when the RPC being handled was sent by the peer that owns this player,
+# so a client can't act through another player's node (and their position).
+func _sender_owns_me() -> bool:
+	return multiplayer.get_remote_sender_id() == str(name).to_int()
 
 
 @rpc("any_peer", "call_local")
@@ -261,72 +254,69 @@ func play_hit_effects(pos: Vector3) -> void:
 
 @rpc("any_peer", "call_local")
 func request_floor(pos: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	var dist: float = global_position.distance_to(pos)
-	if dist <= SERVER_REACH + 2.0:
+	pos = BuildWorld.cell_of(pos)
+	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + 2.0
+	if in_reach and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry):
 		spawn_floor.rpc(pos)
 
 
 @rpc("any_peer", "call_local")
 func request_ramp(pos: Vector3, dir: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	var dist: float = global_position.distance_to(pos)
-	if dist <= SERVER_REACH + 2.0:
-		spawn_ramp.rpc(pos, dir)
+	pos = BuildWorld.cell_of(pos)
+	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + 2.0
+	if in_reach and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
+		spawn_ramp.rpc(pos, dir.round())
 
 
 @rpc("authority", "call_local", "reliable")
 func spawn_floor(pos: Vector3) -> void:
-	var f := floor_scene.instantiate() as Node3D
-	get_tree().root.add_child(f)
-	f.global_position = pos
-	f.add_to_group("buildable")
-	building_registry[pos] = "floor"  # Registry Update
+	BuildWorld.of(get_tree()).add_piece(pos, PlacementRules.FLOOR)
 
 
 @rpc("authority", "call_local", "reliable")
 func spawn_ramp(pos: Vector3, dir: Vector3) -> void:
-	var f := ramp_scene.instantiate() as Node3D
-	get_tree().root.add_child(f)
-	f.global_position = pos
-	if dir.x > 0:
-		f.rotation.y = deg_to_rad(180)
-	if dir.x < 0:
-		f.rotation.y = deg_to_rad(0)
-	if dir.z > 0:
-		f.rotation.y = deg_to_rad(90)
-	if dir.z < 0:
-		f.rotation.y = deg_to_rad(270)
-
-	f.add_to_group("buildable")
-	building_registry[pos] = "ramp:%d,%d,%d" % [dir.x, dir.y, dir.z]
+	BuildWorld.of(get_tree()).add_piece(pos, BuildWorld.ramp_type(dir))
 
 
+# Pieces are addressed by grid cell, which is the same on every peer.
 @rpc("any_peer", "call_local")
-func request_deletion(target_path: NodePath) -> void:
-	if not multiplayer.is_server():
+func request_deletion(cell: Vector3) -> void:
+	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	var target_node := get_node_or_null(target_path) as Node3D
-	if target_node and global_position.distance_to(target_node.global_position) <= SERVER_REACH + 2.0:
-		delete_node.rpc(target_path)
+	var piece := BuildWorld.of(get_tree()).piece_at(cell)
+	if piece and global_position.distance_to(piece.global_position) <= SERVER_REACH + 2.0:
+		delete_piece.rpc(BuildWorld.cell_of(cell))
 
 
 @rpc("authority", "call_local", "reliable")
-func delete_node(target_path: NodePath) -> void:
-	var target_node := get_node_or_null(target_path) as Node3D
-	if target_node:
-		# Remove from registry before deletion
-		building_registry.erase(target_node.global_position)
-		play_hit_effects(target_node.global_position)
-		target_node.queue_free()
+func delete_piece(cell: Vector3) -> void:
+	var world := BuildWorld.of(get_tree())
+	var piece := world.piece_at(cell)
+	if piece:
+		play_hit_effects(piece.global_position)
+	world.remove_piece(cell)
+
+
+func _ask_for_world_state() -> void:
+	request_world_state.rpc_id(1)
+
+
+# A client that just joined asks for the arena as the server has it now.
+@rpc("any_peer", "reliable")
+func request_world_state() -> void:
+	if not multiplayer.is_server() or not _sender_owns_me():
+		return
+	receive_world_state.rpc_id(multiplayer.get_remote_sender_id(), building_registry)
+
+
+@rpc("authority", "reliable")
+func receive_world_state(pieces: Dictionary) -> void:
+	BuildWorld.of(get_tree()).apply_snapshot(pieces)
 
 
 func print_building_registry() -> void:
-	print("\n--- COPY START ---")
-	for pos: Vector3 in building_registry:
-		var type: String = building_registry[pos]
-		# Formats the Vector3 and String into copy-pasteable code
-		print('building_registry[Vector3(%d, %d, %d)] = "%s"' % [pos.x, pos.y, pos.z, type])
-	print("--- COPY END ---\n")
+	BuildWorld.of(get_tree()).print_layout()

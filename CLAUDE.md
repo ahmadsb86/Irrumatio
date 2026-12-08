@@ -178,20 +178,25 @@ player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
 building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
+building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/seed_layout.gd        SeedLayout: the starting arena pieces
 floor.tscn / floor.gd          Buildable floor (class_name Floor)
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
 Items/*.tscn                   Simple held-item models (render layer 16)
 tests/test_runner.gd           Headless tests (placement, server checks, seed layout)
+tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 HitParticles.tscn              One-shot hit VFX
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```
 
 ### Building
-- Grid: pieces snap to integer coordinates. `building_registry`
-  (`Vector3 -> String`, one copy per peer) tracks occupancy: `"floor"` or
-  `"ramp:x,y,z"` (the ramp's pointing direction, its high end).
+- Grid: pieces snap to integer coordinates. `BuildWorld` (`/root/BuildWorld`,
+  one per machine, no RPCs) holds the registry (`Vector3 -> String`: `"floor"` or
+  `"ramp:x,y,z"`, the ramp's high end) and the piece nodes, each named after its
+  cell (`piece_x_y_z`) so paths match on every peer. `player.building_registry`
+  is a getter for it. Every peer builds the seed arena locally; a joining client
+  calls `request_world_state` and replaces it with the server's snapshot.
 - Placement (client): `PlacementRules.find_placement` lists every spot the
   original `attempt_floor` / `attempt_ramp` connections allow next to existing
   pieces, then picks the one the build ray (same 1.8 length as the attack ray,
@@ -200,12 +205,13 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   skipped. Ramps always rise the way the player's body faces (yaw snapped to
   the grid). Nothing valid on the ray = nothing built. `player._build_now`
   sends `request_floor` / `request_ramp` via `rpc_id(1)`.
-- Server: reach check (`SERVER_REACH + 2.0`), then `spawn_floor` / `spawn_ramp`
-  broadcast to everyone.
-- Deletion: swinging the bat at a buildable calls `request_deletion`. The server
-  checks reach, then `delete_node` broadcasts.
+- Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
+  `PlacementRules.is_allowed` (cell free + original connection rules), then
+  `spawn_floor` / `spawn_ramp` broadcast to everyone.
+- Deletion: swinging the bat at a buildable sends `request_deletion(cell)`. The
+  server checks sender and reach, then `delete_piece(cell)` broadcasts.
 - While the build tool is held, `BuildPreview` outlines the last piece type at
-  exactly the spot a press would build. No building while airborne
+  exactly the spot a press would build. No building while airborne or until the player has stood on the ground for 0.15 s (`GROUND_TIME_TO_BUILD`)
   (`placement_for` requires `is_on_floor()`). Floor/ramp keys build instantly; primary click with the build tool builds the
   last piece type. Press **P** to print the current registry (to update `SeedLayout`).
 
@@ -230,10 +236,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Below y = -10 the player respawns at (0, 1, 0).
 - Known errors in a host + client run (pre-existing; fixing them is a networking
   change, so ask first):
-  - every joining client's player re-sends the seed arena as `spawn_floor` /
-    `spawn_ramp` RPCs, which the host rejects ("RPC ... is not allowed");
   - "MultiplayerSynchronizer ... unable to process the pending spawn", because
     sync authority is set in `_ready` instead of `_enter_tree`.
-- Other known networking gaps: the server doesn't check that a request comes
-  from the player node it targets, and knockback is applied on the hit
-  player's own client.
+- Other known networking gaps: `handle_hit` doesn't check the sender, knockback
+  is applied on the hit player's own client, and the 0.15 s ground time before
+  building is only checked on the client.
+- The smoke run (`--smoke-build`) builds and breaks a piece on host (before the
+  client joins) and client, then fails if their worlds differ.

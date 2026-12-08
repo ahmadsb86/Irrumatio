@@ -1,3 +1,4 @@
+class_name TestRunner
 extends SceneTree
 
 ## Headless test runner. Exit code 0 = all passed, 1 = something failed.
@@ -11,6 +12,7 @@ extends SceneTree
 ## Each test returns true on its last line so a test that dies on a runtime
 ## error is still counted as failed.
 
+const PLAYER_SCENE := preload("res://player.tscn")
 const TESTS: Array[String] = [
 	"test_snap_axis",
 	"test_seed_layout_spawns_every_piece",
@@ -39,9 +41,13 @@ var player: Player
 
 func _initialize() -> void:
 	await process_frame  # root joins the tree on the first frame
-	for t: String in TESTS:
+	var sync_tests := BuildSyncTests.new(self)
+	var all: Array[String] = TESTS.duplicate()
+	all.append_array(BuildSyncTests.TESTS)
+	for t: String in all:
 		await _reset_world()
-		var ok: Variant = await call(t)
+		var target: Object = sync_tests if t in BuildSyncTests.TESTS else self
+		var ok: Variant = await target.call(t)
 		if ok != true:
 			failed += 1
 			push_error("FAIL %s: did not finish (runtime error?)" % t)
@@ -79,7 +85,7 @@ func _clear_world() -> void:
 func _reset_world() -> void:
 	_clear_world()
 	await process_frame
-	player = (load("res://player.tscn") as PackedScene).instantiate() as Player
+	player = PLAYER_SCENE.instantiate() as Player
 	player.name = "1"
 	root.add_child(player)
 	player.global_position = Vector3(0, -0.6, 0)
@@ -138,14 +144,14 @@ func test_ramp_rotation_round_trip() -> bool:
 
 func test_server_rejects_out_of_reach_floor() -> bool:
 	var before := player.building_registry.size()
-	player.request_floor(player.global_position + Vector3(20, 0, 0))
+	player.request_floor.rpc_id(1, player.global_position + Vector3(20, 0, 0))
 	check_eq(player.building_registry.size(), before, "far floor request ignored")
 	return true
 
 
 func test_server_accepts_in_reach_floor() -> bool:
-	var target := Vector3(0, -1, 3)
-	player.request_floor(target)
+	var target := Vector3(0, -1, 2)  # next to the seed floor (0, -1, 1)
+	player.request_floor.rpc_id(1, target)
 	check(player.is_buildable_at_location(target), "near floor request builds")
 	return true
 
@@ -158,7 +164,7 @@ func test_server_rejects_out_of_reach_deletion() -> bool:
 			break
 	check(far_piece != null, "found a far piece")
 	if far_piece:
-		player.request_deletion(far_piece.get_path())
+		player.request_deletion.rpc_id(1, BuildWorld.piece_cell(far_piece))
 		await process_frame
 		check(is_instance_valid(far_piece) and not far_piece.is_queued_for_deletion(), "far deletion ignored")
 	return true

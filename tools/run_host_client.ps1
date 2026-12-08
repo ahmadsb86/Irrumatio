@@ -36,8 +36,8 @@ New-Item -ItemType Directory -Force $logDir | Out-Null
 $hostLog = Join-Path $logDir "host.log"
 $clientLog = Join-Path $logDir "client.log"
 
-$hostArgs = @("--headless", "--path", "`"$project`"", "--", "--host", "--port=$Port", "--smoke-seconds=$($Seconds + 3)")
-$clientArgs = @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--smoke-seconds=$Seconds")
+$hostArgs = @("--headless", "--path", "`"$project`"", "--", "--host", "--port=$Port", "--smoke-build", "--smoke-seconds=$($Seconds + 3)")
+$clientArgs = @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--smoke-build", "--smoke-seconds=$Seconds")
 $hostProc = Start-Process $godot -ArgumentList $hostArgs -RedirectStandardOutput $hostLog `
     -RedirectStandardError "$hostLog.err" -PassThru -NoNewWindow
 Start-Sleep -Seconds 2
@@ -48,6 +48,7 @@ $null = $hostProc.WaitForExit(20000)
 foreach ($p in @($hostProc, $clientProc)) { if (-not $p.HasExited) { $p.Kill() } }
 
 $ok = $true
+$worlds = @{}
 foreach ($role in @("host", "client")) {
     $log = Join-Path $logDir "$role.log"
     $text = (Get-Content $log, "$log.err" -ErrorAction SilentlyContinue) -join "`n"
@@ -58,6 +59,8 @@ foreach ($role in @("host", "client")) {
         Write-Host "$role did not see 2 players" -ForegroundColor Red
         $ok = $false
     }
+    $world = [regex]::Match($text, "\[net\] $role world: (.+)")
+    if ($world.Success) { $worlds[$role] = $world.Groups[1].Value.Trim() }
     $errors = $text -split "`n" | Where-Object { $_ -match "SCRIPT ERROR|^ERROR:" } | Group-Object | ForEach-Object {
         "  $($_.Count)x $($_.Name)"
     }
@@ -65,6 +68,12 @@ foreach ($role in @("host", "client")) {
         Write-Host "$role errors:" -ForegroundColor Yellow
         $errors | ForEach-Object { Write-Host $_ }
     }
+}
+if ($worlds["host"] -and $worlds["host"] -eq $worlds["client"]) {
+    Write-Host "host and client have the same pieces ($($worlds["host"]))" -ForegroundColor Green
+} else {
+    Write-Host "build worlds differ: host [$($worlds["host"])], client [$($worlds["client"])]" -ForegroundColor Red
+    $ok = $false
 }
 Write-Host "Logs: $logDir"
 if ($ok) { exit 0 } else { exit 1 }
