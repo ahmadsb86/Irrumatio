@@ -220,6 +220,16 @@ tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, slams, death + respawn
 tests/throw_tests.gd           Bat throw, thrown-bat hits, fists, fall respawn
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
+tools/play_vs_ai.ps1           You host in a window; the trained AI joins headless
+ai/ai_pilot.gd                 AiPilot: --ai=genome.json flags; lets the AI play this peer's player [owner only]
+ai/ai_senses.gd                AiSenses: the AI's inputs (all builds; opponent only in line of sight) [owner only]
+ai/ai_brain.gd                 AiBrain: the genome's neural network (pure maths)
+ai/ai_actions.gd               AiActions: network outputs -> the normal input events   [owner only]
+ai/ai_match_stats.gd           AiMatchStats: one match's result for the trainer        [owner only]
+tests/ai_tests.gd              AI brain maths, side view, line of sight, real key presses
+training/train.py              Genetic algorithm + self-play trainer (Python, numpy)
+training/match.py              Runs one headless host + client match between two genomes
+training/genome.py             Genome layout (must match AiSenses / AiActions) and GA operators
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```
@@ -320,6 +330,27 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   health is a knockout, coming back up from below `RESPAWN_Y` a fall. With
   more than two players it can credit the wrong attacker; an exact kill feed
   needs a server event (a networking change: ask first).
+
+### AI opponent (training)
+- The AI plays through the normal game: `main.gd` adds an `AiPilot` when launched
+  with `--ai=<genome.json>` (after `--`). It presses the same keys, actions and
+  mouse buttons a person does (`AiActions`, via `Input.parse_input_event`) and
+  sets look rotation directly (headless has no captured mouse). It sends no RPCs
+  and changes no networking: a training match is a real `--host` + `--join` pair.
+- Inputs (`AiSenses`, `INPUT_SIZE` 233): own state, every build (a grid around
+  the AI plus a per-column count over the whole line), and the opponent only
+  while an eye-to-eye ray (`SIGHT_MASK` = buildables) is clear; when hidden, its
+  last seen spot and how long ago. Everything is in "side" coordinates (the
+  non-host's view is turned 180 degrees) so one genome plays either end.
+- Outputs (`AiActions.Out`, 10): forward, strafe, jump, turn, pitch, attack,
+  throw, item, floor, ramp. The brain decides 15 times per game second.
+- `training/train.py` runs the genetic algorithm: population matches, hall of
+  fame matches, fitness = 100 x points - 100 x conceded + 0.5 x damage
+  + 10 x progress - 5 x falls, elitism + tournament selection, per-neuron
+  crossover, Gaussian mutation. `--ai-speed=K` multiplies `time_scale` and the
+  physics tick rate together, so each step is the same size and the game plays
+  the same, just faster. Changing `AiSenses` / `AiActions` sizes breaks old
+  genomes: update `training/genome.py` to match and retrain.
 
 ### Collision layers
 - Players: layer bit 4. Buildables: layer bit 8.

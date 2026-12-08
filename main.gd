@@ -15,6 +15,7 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        client reports whether the knockback and damage reached it;
 #                        then the client throws its bat at the host, and both report
 #                        seeing the bat and the hit
+#   --ai=PATH ...        a trained AI plays this peer's player (ai/ai_pilot.gd lists its flags)
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -35,6 +36,7 @@ func _ready() -> void:
 	for arg: String in args:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
+	AiPilot.attach_from_args(self)
 
 
 func _finish_smoke_run(seconds: float) -> void:
