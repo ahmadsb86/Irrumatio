@@ -149,7 +149,7 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main _on_host_pressed`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3, attack = 1). Keys use `type: key`.
+     ramp = 3, attack = 1; throw = 2, pressed then released). Keys use `type: key`.
 
 ## Architecture
 
@@ -179,7 +179,10 @@ player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below   
 player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
 player/health_bar.gd           HealthBar: health along the bottom of the screen       [owner only]
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
-player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
+player/held_items.gd           HeldItems: bat (or fists) + build tool in the viewmodel hand [owner only]
+player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
+player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
+player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
 player/hit_box_overlay.gd      HitBoxOverlay: corners of the hit box while the bat is held [owner only]
 player/knockback_vignette.gd   KnockbackVignette: red screen edges while knocked back [owner only]
@@ -198,6 +201,7 @@ tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, slams, death + respawn
+tests/throw_tests.gd           Bat throw, thrown-bat hits, fists, fall respawn
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 HitParticles.tscn              One-shot hit VFX
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
@@ -255,6 +259,24 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   linearly to 0 at `SLAM_FALLOFF_DISTANCE` from where the knockback started.
   The server broadcasts `set_health`; at 0 it resets health and sends
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
+- Throwing (right mouse, `PlayerInput.THROW_BUTTON`, bat held): holding charges
+  for up to `BatThrow.MAX_CHARGE_TIME` while `ArmWindup` (a `SkeletonModifier3D`
+  on the hand skeleton) draws the arm back; releasing plays `slice` and calls
+  `player._throw_bat(charge)` → `request_throw`. The server checks the sender,
+  that it still has the bat (`has_bat`), the direction against its yaw (same
+  75° as a swing) and the launch point (`ORIGIN_SLACK`), picks the speed itself
+  (`MIN_SPEED`..`MAX_SPEED`), then broadcasts `spawn_thrown_bat`. Every peer
+  flies the same parabola (`ThrownBat`, child `ThrownBat` of the thrower);
+  only the server's copy checks players and ends it with `end_thrown_bat`. A
+  player hit goes through `_server_apply_hit` like a swing (`HIT_DAMAGE`,
+  knockback the way the bat flew). The bat lies `LINGER_TIME` s, then goes.
+- Fists: after a throw `has_bat` is false (server + owning peer) until the
+  next respawn. Swings play `punch` and deal `PlayerHealth.FIST_DAMAGE`, with
+  normal knockback, so slams matter more.
+- Respawn (`_server_respawn`): full health and the bat back, on death or when
+  the owning client reports falling below `RESPAWN_Y` (`report_fell`; the
+  server checks its own `sync_position`, with `FALL_SLACK`). The client keeps
+  falling until the server's `respawn_rpc` arrives.
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
 - No scoring yet. Death only respawns.
@@ -270,19 +292,25 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `ramp` and `ui_accept`.
 - Animation state syncs by node name only, so new states must exist in the
   `StateMachine` on all peers.
-- Below y = -10 the player respawns at (0, 1, 0).
+- Below y = -10 the player respawns at (0, 1, 0), at full health with the bat
+  (after the server answers its fall report).
 - Known errors in a host + client run (pre-existing; fixing them is a networking
   change, so ask first):
   - "MultiplayerSynchronizer ... unable to process the pending spawn", because
     sync authority is set in `_ready` instead of `_enter_tree`.
 - Health gaps: a hit player's client can skip reporting its own slam (it only
   loses damage it would have taken); a client joining late sees other players
-  at full health until their next change; falling off the map respawns without
-  touching health.
+  at full health until their next change. A client could fake a fall to heal,
+  since it owns its own position (like any movement cheat).
+- Throw gaps: a client joining late doesn't see bats already in flight. A
+  client's copy of a bat can pass through a player for a moment before the
+  server's `end_thrown_bat` puts it back where it hit.
 - Other known networking gaps: knockback is applied on the hit player's own
   client (it owns its movement), the exact hit area is checked only by the
   attacker (the server checks reach and facing), and the 0.15 s ground time before building is
   only checked on the client.
 - The smoke run (`--smoke-build`) builds and breaks a piece on host (before the
   client joins) and client, then fails if their worlds differ. `--smoke-hit`
-  has the host hit the client's player and fails if the client isn't knocked back.
+  has the host hit the client's player and fails if the client isn't knocked back;
+  then the client throws its bat at the host, and the run fails unless the host
+  sees the bat and takes the hit and the client ends up with fists.

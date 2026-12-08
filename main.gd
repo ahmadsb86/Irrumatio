@@ -12,7 +12,9 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #   --smoke-build        host and client each build and break a piece through the
 #                        normal requests; the smoke run then compares both worlds
 #   --smoke-hit          the host swings the bat at the client's player, and the
-#                        client reports whether the knockback and damage reached it
+#                        client reports whether the knockback and damage reached it;
+#                        then the client throws its bat at the host, and both report
+#                        seeing the bat and the hit
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -78,6 +80,7 @@ func _smoke_hit(is_host: bool) -> void:
 		var target := MeleeHitArea.find_target(me)
 		print("[net] host swings at %s" % (target.name if target else "nobody"))
 		me.perform_attack_attempt()
+		_smoke_watch_throw(me)
 		return
 	for i in 600:
 		await get_tree().physics_frame
@@ -85,6 +88,37 @@ func _smoke_hit(is_host: bool) -> void:
 			print("[net] client was knocked back")
 			await get_tree().create_timer(0.5).timeout  # the server's set_health follows the knockback
 			print("[net] client health after the hit: %d" % me.health.current)
+			break
+	_smoke_throw_at_host(me)
+
+
+# The client stands 1.5 m behind the host, faces it, and throws its bat.
+func _smoke_throw_at_host(me: Player) -> void:
+	await get_tree().create_timer(0.5).timeout
+	var host_player := get_node_or_null("1") as Player
+	if host_player == null:
+		return
+	me.global_position = host_player.global_position + Vector3(0, 0.2, 1.5)
+	me.velocity = Vector3.ZERO
+	me.rotation.y = 0.0
+	me.camera.rotation.x = 0.0
+	await get_tree().create_timer(0.3).timeout  # let the server see where we stand
+	me._throw_bat(1.0)
+	await get_tree().create_timer(0.5).timeout
+	print("[net] client sees its thrown bat: %s, fists: %s" % [me.has_node("ThrownBat"), not me.held_items.has_bat])
+
+
+# The host reports seeing the client's bat and being hit by it.
+func _smoke_watch_throw(me: Player) -> void:
+	var start_health := me.health.current
+	var saw_bat := false
+	for i in 1200:
+		await get_tree().physics_frame
+		for player: Node in get_tree().get_nodes_in_group("players"):
+			saw_bat = saw_bat or (player != me and player.has_node("ThrownBat"))
+		if me.health.current < start_health:
+			print("[net] host saw the client's thrown bat: %s" % saw_bat)
+			print("[net] host was hit by the thrown bat, health %d" % me.health.current)
 			return
 
 

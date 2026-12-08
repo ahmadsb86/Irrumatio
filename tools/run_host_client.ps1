@@ -88,5 +88,18 @@ if ($clientText -match "client health after the hit: (\d+)" -and [int]$Matches[1
     Write-Host "the client's health did not drop after the hit" -ForegroundColor Red
     $ok = $false
 }
+$hostText = (Get-Content $hostLog, "$hostLog.err" -ErrorAction SilentlyContinue) -join "`n"
+if ($clientText -match "client sees its thrown bat: true, fists: true") {
+    Write-Host "the client threw its bat and now has fists" -ForegroundColor Green
+} else {
+    Write-Host "the client's bat throw did not happen" -ForegroundColor Red
+    $ok = $false
+}
+if ($hostText -match "host saw the client's thrown bat: true" -and $hostText -match "host was hit by the thrown bat, health (\d+)") {
+    Write-Host "the host saw the client's bat fly and was hit (health $($Matches[1]))" -ForegroundColor Green
+} else {
+    Write-Host "the host did not see or feel the client's thrown bat" -ForegroundColor Red
+    $ok = $false
+}
 Write-Host "Logs: $logDir"
 if ($ok) { exit 0 } else { exit 1 }
