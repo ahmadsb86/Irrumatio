@@ -72,6 +72,9 @@ func test_rules_closest_spot_wins() -> bool:
 	t.check_eq(PlacementRules.find_placement("floor", EYE, NORTH, 0.9, NORTH, reg), {}, "nothing within reach")
 	var down := (Vector3(0, -1, -2) - EYE).normalized()  # crosshair on that tile
 	t.check(not PlacementRules.find_placement("floor", EYE, down, 3.0, NORTH, reg).get("inferred"), "crosshair hit")
+	# The tile's nearest edge is ~1.58 m from the eye: out of a 1.5 m reach for
+	# inferred builds too, though it is within SNAP_DISTANCE of the ray's end.
+	t.check_eq(PlacementRules.find_placement("floor", EYE, NORTH, 1.5, NORTH, reg), {}, "inferred has the same reach")
 	return true
 
 

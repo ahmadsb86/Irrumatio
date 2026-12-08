@@ -38,8 +38,8 @@ func _opponent(pos: Vector3) -> Player:
 	return other
 
 
-func _aim(pitch: float) -> void:
-	t.player.rotation.y = 0.0
+func _aim(pitch: float, yaw: float = 0.0) -> void:
+	t.player.rotation.y = yaw
 	t.player.camera.rotation.x = pitch
 	for i in 2:
 		await t.physics_frame
@@ -135,8 +135,9 @@ func test_hitting_a_player_knocks_back_and_keeps_builds() -> bool:
 func test_break_reaches_past_the_build_ray() -> bool:
 	t.check(MeleeHitArea.BREAK_RANGE > absf(t.player.build_ray.target_position.z), "break range is the longer one")
 	var found := false
-	for i in 14:
-		await _aim(-0.15 - i * 0.05)
+	# Facing +X, the arena's ramp rises away from the floor ahead.
+	for i in 40:
+		await _aim(0.2 - i * 0.02, -PI / 2.0)
 		if not t.player.build_ray.is_colliding() and MeleeHitArea.find_piece_cell(t.player) != null:
 			found = true
 			break

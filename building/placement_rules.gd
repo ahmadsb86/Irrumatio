@@ -39,6 +39,9 @@ const TIE := 0.02
 ## Line-of-sight checks aim this far in from a surface's edge, so a spot is not
 ## hidden just because its edge touches the piece next to it.
 const SIGHT_INSET := 0.05
+## How far (metres from the eye) a piece can be built, on the crosshair or
+## inferred alike. BuildController sets the build ray to this length.
+const BUILD_REACH := 1.5
 
 
 ## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
@@ -77,7 +80,9 @@ static func find_placement(
 				# The point of the surface nearest the aim must be in plain view:
 				# no floor tucked behind a ramp or under another piece.
 				var seen := AimGeometry.closest_point_on_quad(quad, near_start + (end - near_start) * d.y)
-				if can_see(origin, seen, quad, registry):
+				# Same reach as a crosshair hit: the surface must come within max_t of the eye.
+				var in_reach := origin.distance_to(AimGeometry.closest_point_on_quad(quad, origin)) <= max_t
+				if in_reach and can_see(origin, seen, quad, registry):
 					near = Vector2(d.x, along)
 					near_pos = pos
 	if hit_t == INF and near.x == INF:

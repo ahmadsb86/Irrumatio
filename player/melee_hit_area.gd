@@ -32,9 +32,10 @@ const SERVER_POINT_BLANK := 0.5
 ## What a ray can touch: players (bit 4) and built pieces (bit 8).
 const RAY_MASK := 4 | 8
 ## How far a swing reaches to break a built piece (metres from the camera,
-## straight at the crosshair). Longer than the 0.9 build ray, and separate from
-## RANGE, so breaking reaches further without changing player hits.
-const BREAK_RANGE := 1.3
+## straight at the crosshair). A bit longer than the build reach
+## (PlacementRules.BUILD_REACH), and separate from RANGE, so breaking reaches
+## further without changing player hits.
+const BREAK_RANGE := 1.8
 ## Built pieces only (bit 8), like the build ray.
 const BREAK_MASK := 8
 

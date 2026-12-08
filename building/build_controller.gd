@@ -41,6 +41,7 @@ var _sent_eye := Transform3D()
 func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
 	player = p_player
 	build_ray = p_build_ray
+	build_ray.target_position = Vector3(0, 0, -PlacementRules.BUILD_REACH)
 	preview = BuildPreview.new()
 	player.add_child(preview)
 

@@ -274,7 +274,7 @@ func test_no_building_right_after_landing() -> bool:
 # preview is on a new cell and the crosshair is on that cell (not inferred).
 func test_holding_build_builds_each_new_cell_once() -> bool:
 	await _stand_at_edge()
-	await _look(-0.4, 0.0)
+	await _look(-0.15, 0.0)  # nearly level: the crosshair passes over the next tile
 	player.held_items.equip(HeldItems.BUILD)
 	await _physics_frames(2)
 	var before := _count_buildables()
