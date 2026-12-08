@@ -242,8 +242,8 @@ func test_no_building_right_after_landing() -> bool:
 	return true
 
 
-# Holding the floor button builds where the preview is, then again only when
-# the preview moves on to a new cell, never twice for the same cell.
+# A click builds one piece. Holding the button builds again only once the
+# player moves or turns and the preview is on a new cell.
 func test_holding_build_builds_each_new_cell_once() -> bool:
 	await _look(0.0, 0.0)
 	player.held_items.equip(HeldItems.BUILD)
@@ -251,13 +251,15 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 	var before := _count_buildables()
 	check_eq(player.build_controller.drag_build_kind(true), "", "nothing builds while no button is held")
 	Input.action_press("floor")
-	await _physics_frames(10)
-	check(player.is_buildable_at_location(Vector3(0, -1, -2)), "holding builds at the preview")
-	var built := _count_buildables() - before
-	check(built >= 1, "at least one piece built while held")
-	await _physics_frames(30)
-	check_eq(_count_buildables() - before, built, "standing still builds nothing more")
-	check_eq(player.build_controller.drag_build_kind(true), "", "no resend for the cell already built")
+	player._build_now(BuildController.FLOOR)  # what the press does in _input
+	await _physics_frames(40)
+	check(player.is_buildable_at_location(Vector3(0, -1, -2)), "the click builds at the preview")
+	check_eq(_count_buildables() - before, 1, "holding still builds exactly one piece")
+	player.global_position.z -= 1.0  # step onto the next floor: the preview moves on
+	await _physics_frames(5)
+	check_eq(_count_buildables() - before, 2, "moving while held builds one more")
+	await _physics_frames(40)
+	check_eq(_count_buildables() - before, 2, "then nothing more until the player moves again")
 	Input.action_release("floor")
 	await _physics_frames(2)
 	return true

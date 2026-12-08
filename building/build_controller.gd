@@ -16,6 +16,12 @@ const RAMP := PlacementRules.RAMP
 ## Seconds on the ground before building works. A bhop touches the ground for a
 ## single physics frame, so this blocks building mid-bhop but not after a landing.
 const GROUND_TIME_TO_BUILD := 0.15
+## While a build button is held, the next piece needs the player to have moved
+## this far (metres) or turned this much (degrees) since the last piece. Without
+## it, each new piece moves the preview on to the next free cell and one click
+## chains into a whole field of pieces.
+const DRAG_MOVE := 0.4
+const DRAG_TURN_DEG := 10.0
 
 var player: Player
 var build_ray: RayCast3D
@@ -28,6 +34,8 @@ var current: Dictionary = {}
 ## Cell last sent to the server while the build button is held. A held button
 ## only sends again once the target moves to another cell.
 var _sent_cell: Variant = null
+## Build ray (camera) transform when the last piece was requested.
+var _sent_eye := Transform3D()
 
 
 func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
@@ -42,6 +50,7 @@ func placement_to_build(kind: String) -> Dictionary:
 	last_build = kind
 	var p := placement_for(kind)
 	_sent_cell = p.get("pos")
+	_sent_eye = build_ray.global_transform
 	return p
 
 
@@ -84,8 +93,9 @@ func update_preview(build_tool_held: bool) -> void:
 
 
 ## Call every physics frame, after update_preview: the piece to build now
-## because a build button is still held and the preview moved to a new cell,
-## or "" for nothing. Costs a few comparisons; the search already ran.
+## because a build button is still held, the player moved or turned since the
+## last piece, and the preview is on a new cell; or "" for nothing. A click
+## therefore builds one piece. Costs a few comparisons; the search already ran.
 func drag_build_kind(build_tool_held: bool) -> String:
 	var kind := _held_kind(build_tool_held)
 	if kind.is_empty() or kind != last_build:
@@ -93,7 +103,18 @@ func drag_build_kind(build_tool_held: bool) -> String:
 		return ""
 	if current.is_empty() or current.pos == _sent_cell:
 		return ""
+	# Nothing built yet this hold (e.g. pressed mid-air): build as soon as possible.
+	if _sent_cell != null and not _moved_since_last_piece():
+		return ""
 	return kind
+
+
+func _moved_since_last_piece() -> bool:
+	var eye := build_ray.global_transform
+	if eye.origin.distance_to(_sent_eye.origin) >= DRAG_MOVE:
+		return true
+	var turned := (-eye.basis.z).angle_to(-_sent_eye.basis.z)
+	return turned >= deg_to_rad(DRAG_TURN_DEG)
 
 
 # The piece whose build button is held down right now, or "".
