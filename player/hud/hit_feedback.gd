@@ -6,17 +6,17 @@ extends Control
 ## you hit, and a red arc pointing where a hit on you came from. Owning peer
 ## only; fed by CombatWatcher's signals.
 
-const MARKER_GAP := 7.0
-const MARKER_LENGTH := 9.0
-const MARKER_WIDTH := 2.5
+const MARKER_GAP := 6.0
+const MARKER_LENGTH := 7.0
+const MARKER_WIDTH := 1.5
 const MARKER_TIME := 0.35
 const KILL_MARKER_TIME := 0.7
-const KILL_MARKER_SCALE := 1.6
-const POP_SCALE := 0.6
+const KILL_MARKER_SCALE := 1.4
+const POP_SCALE := 0.35
 
 const NUMBER_TIME := 0.9
 const NUMBER_RISE := 46.0
-const NUMBER_SIZE := 22
+const NUMBER_SIZE := 17
 ## Metres above the hit player's feet (just over the Dummy's head).
 const NUMBER_HEAD_HEIGHT := 1.1
 ## Up close the head is off screen, so numbers stay this far inside the edges.
@@ -28,7 +28,7 @@ const BIG_HIT := PlayerHealth.HIT_DAMAGE
 
 const ARC_RADIUS := 110.0
 const ARC_HALF_ANGLE := deg_to_rad(22.0)
-const ARC_WIDTH := 6.0
+const ARC_WIDTH := 3.0
 const ARC_TIME := 1.2
 
 var camera: Camera3D
@@ -87,7 +87,7 @@ func _marker(kill: bool) -> void:
 
 
 func _number(pos: Vector3, text: String, big: bool) -> void:
-	var color := HudStyle.DANGER if big else HudStyle.ACCENT
+	var color := HudStyle.DANGER if big else HudStyle.TEXT
 	var spread := randf_range(-NUMBER_SPREAD, NUMBER_SPREAD)
 	var head := pos + Vector3.UP * NUMBER_HEAD_HEIGHT
 	_numbers.append({"pos": head, "text": text, "color": color, "big": big, "age": 0.0, "spread": spread})
@@ -114,7 +114,7 @@ func _draw_marker(centre: Vector2) -> void:
 		var dir := corner.normalized()
 		var from := centre + dir * MARKER_GAP * scale_now
 		var to := centre + dir * (MARKER_GAP + MARKER_LENGTH) * scale_now
-		draw_line(from + Vector2(1, 1), to + Vector2(1, 1), Color(0, 0, 0, color.a * 0.6), MARKER_WIDTH + 1.0, true)
+		draw_line(from + Vector2(0, 1), to + Vector2(0, 1), Color(HudStyle.SHADOW, color.a * 0.5), MARKER_WIDTH, true)
 		draw_line(from, to, color, MARKER_WIDTH, true)
 
 
@@ -126,17 +126,10 @@ func _draw_number(n: Dictionary) -> void:
 	var screen := camera.unproject_position(pos)
 	screen = screen.clamp(Vector2.ONE * NUMBER_EDGE, size - Vector2.ONE * NUMBER_EDGE)
 	screen += Vector2(n.spread, -NUMBER_RISE * t)
-	var font_size := NUMBER_SIZE + (8 if n.big else 0)
-	var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - t * 6.0)
-	font_size = roundi(font_size * pop)
+	var font_size := NUMBER_SIZE + (4 if n.big else 0)
 	var color: Color = n.color
-	color.a = 1.0 - pow(t, 3.0)
-	var font := HudStyle.font()
-	var text: String = n.text
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var at := screen - Vector2(width * 0.5, 0)
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, color.a * 0.85))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	color.a = minf(t * 10.0, 1.0) * (1.0 - pow(t, 3.0))
+	HudStyle.draw_text(self, n.text, screen.x, screen.y, font_size, color, HudStyle.SEMIBOLD)
 
 
 func _draw_arc(centre: Vector2, a: Dictionary) -> void:
@@ -150,13 +143,3 @@ func _draw_arc(centre: Vector2, a: Dictionary) -> void:
 	var color := Color(HudStyle.DANGER, 0.85 * (1.0 - t))
 	var radius := ARC_RADIUS + 12.0 * t
 	draw_arc(centre, radius, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, 24, color, ARC_WIDTH, true)
-	draw_arc(
-		centre,
-		radius + ARC_WIDTH,
-		angle - ARC_HALF_ANGLE * 0.6,
-		angle + ARC_HALF_ANGLE * 0.6,
-		16,
-		Color(color, color.a * 0.4),
-		2.0,
-		true
-	)

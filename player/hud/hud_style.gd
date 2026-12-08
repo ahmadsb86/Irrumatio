@@ -1,58 +1,89 @@
 class_name HudStyle
 extends RefCounted
 
-## Shared look of the HUD: font, colours, panels and outlined labels, so every
-## piece reads as one set. Owning peer only (it only builds Control nodes).
+## Shared look of the HUD, in the spirit of tactical shooters: flat square
+## panels, 1 px lines, a mint accent, a light DIN-style font with spaced-out
+## capitals for labels, soft shadows instead of outlines. Owning peer only
+## (it only builds Control nodes and draws text).
 
-const ACCENT := Color(1.0, 0.78, 0.25)
-const TEXT := Color(0.96, 0.96, 0.98)
-const TEXT_DIM := Color(0.75, 0.77, 0.82)
-const DANGER := Color(1.0, 0.3, 0.25)
-const GOOD := Color(0.35, 0.9, 0.45)
-const PANEL_BG := Color(0.06, 0.07, 0.1, 0.62)
-const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.12)
-const PANEL_RADIUS := 8
-const OUTLINE_SIZE := 5
-## Condensed system fonts first; the engine's own font when none is installed.
+const ACCENT := Color(0.45, 0.88, 0.72)
+const TEXT := Color(0.93, 0.94, 0.92)
+const TEXT_DIM := Color(0.93, 0.94, 0.92, 0.55)
+const DANGER := Color(1.0, 0.28, 0.34)
+const WARN := Color(0.96, 0.8, 0.45)
+const GOOD := ACCENT
+const PANEL_BG := Color(0.05, 0.07, 0.08, 0.78)
+const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.1)
+const SHADOW := Color(0.0, 0.0, 0.0, 0.55)
+## Bahnschrift is DIN-like and ships with Windows; elsewhere the engine font.
 const FONT_NAMES: PackedStringArray = ["Bahnschrift", "Segoe UI", "Arial"]
-const FONT_WEIGHT := 600
+const REGULAR := 400
+const SEMIBOLD := 600
+const LIGHT := 300
+## Extra pixels between letters of small capital labels.
+const CAPS_SPACING := 2
 const HOST_PEER := 1
 
-static var _font: SystemFont
+const ICON_SHADER := """
+shader_type canvas_item;
+varying vec4 tint;
+void vertex() {
+	tint = COLOR;
+}
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+	float shade = mix(0.62, 1.0, clamp(lum * 1.8, 0.0, 1.0));
+	COLOR = vec4(vec3(shade), c.a) * tint;
+}
+"""
+
+static var _fonts: Dictionary[String, Font] = {}
+static var _icon_material: ShaderMaterial
 
 
-static func font() -> Font:
-	if _font == null:
-		_font = SystemFont.new()
-		_font.font_names = FONT_NAMES
-		_font.font_weight = FONT_WEIGHT
-	return _font
+## The HUD font at this weight, with `spacing` extra pixels between letters.
+static func font(weight: int = REGULAR, spacing: int = 0) -> Font:
+	var key := "%d|%d" % [weight, spacing]
+	if not _fonts.has(key):
+		var system := SystemFont.new()
+		system.font_names = FONT_NAMES
+		system.font_weight = weight
+		var variation := FontVariation.new()
+		variation.base_font = system
+		variation.spacing_glyph = spacing
+		_fonts[key] = variation
+	return _fonts[key]
 
 
-## A label in the HUD font with a dark outline so it reads on any background.
-static func label(font_size: int, color: Color = TEXT) -> Label:
+## A label in the HUD font with a soft drop shadow.
+static func label(font_size: int, color: Color = TEXT, weight: int = REGULAR, spacing: int = 0) -> Label:
 	var l := Label.new()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_font_override("font", font())
+	l.add_theme_font_override("font", font(weight, spacing))
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
-	l.add_theme_constant_override("outline_size", OUTLINE_SIZE)
+	l.add_theme_color_override("font_shadow_color", SHADOW)
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
 
 
-## Rounded, translucent dark box used behind every HUD group.
+## A small, spaced-out capital label ("HEALTH", "SPEED").
+static func caps(font_size: int, color: Color = TEXT_DIM) -> Label:
+	return label(font_size, color, SEMIBOLD, CAPS_SPACING)
+
+
+## Flat, square, translucent box used behind HUD groups.
 static func panel_box(border: Color = PANEL_BORDER, bg: Color = PANEL_BG) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
 	box.border_color = border
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(PANEL_RADIUS)
 	box.content_margin_left = 10.0
-	box.content_margin_right = 10.0
-	box.content_margin_top = 6.0
-	box.content_margin_bottom = 6.0
-	box.anti_aliasing = true
+	box.content_margin_right = 12.0
+	box.content_margin_top = 5.0
+	box.content_margin_bottom = 5.0
 	return box
 
 
@@ -61,6 +92,27 @@ static func panel(border: Color = PANEL_BORDER) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", panel_box(border))
 	return p
+
+
+## Material that turns a rendered model icon into a flat grey silhouette.
+static func icon_material() -> ShaderMaterial:
+	if _icon_material == null:
+		var shader := Shader.new()
+		shader.code = ICON_SHADER
+		_icon_material = ShaderMaterial.new()
+		_icon_material.shader = shader
+	return _icon_material
+
+
+## Draws `text` centred on `centre_x` with a soft shadow (for _draw users).
+static func draw_text(
+	canvas: CanvasItem, text: String, centre_x: float, baseline: float, font_size: int, color: Color, weight: int
+) -> void:
+	var f := font(weight)
+	var width := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var at := Vector2(centre_x - width * 0.5, baseline)
+	canvas.draw_string(f, at + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(SHADOW, color.a))
+	canvas.draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 ## Short display name for a player node (named after its peer id).

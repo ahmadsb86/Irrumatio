@@ -1,21 +1,22 @@
 class_name DebugHud
 extends RefCounted
 
-## Top-left stats panel: FPS with the 1% low, ping to the host (or HOST when
-## this peer is the server) and how many players are in. Local only: created
+## Top-left stats in small spaced capitals, no panel: FPS with the 1% low,
+## ping to the host (or HOST when this peer is the server) and how many
+## players are in; a value turns amber or red only when it is poor. Local only: created
 ## for the player this peer controls; it only reads, never sends anything.
 
 const FRAME_BUFFER_SIZE := 1000
 const REFRESH_EVERY_FRAMES := 30
 const MARGIN := Vector2(16, 14)
-const FONT_SIZE := 14
+const FONT_SIZE := 10
 const GOOD_FPS := 100
 const OK_FPS := 50
 const GOOD_PING_MS := 60
 const OK_PING_MS := 120
 const HOST_PEER := 1
 
-var panel: PanelContainer
+var rows: VBoxContainer
 var fps_label: Label
 var net_label: Label
 var _frame_counter := 0
@@ -23,16 +24,14 @@ var _frame_times: Array[float] = []
 
 
 func _init(hud: CanvasLayer) -> void:
-	panel = HudStyle.panel()
-	panel.position = MARGIN
-	hud.add_child(panel)
-	var rows := VBoxContainer.new()
+	rows = VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 0)
-	panel.add_child(rows)
-	fps_label = HudStyle.label(FONT_SIZE)
+	rows.position = MARGIN
+	rows.add_theme_constant_override("separation", 2)
+	hud.add_child(rows)
+	fps_label = HudStyle.caps(FONT_SIZE)
 	rows.add_child(fps_label)
-	net_label = HudStyle.label(FONT_SIZE)
+	net_label = HudStyle.caps(FONT_SIZE)
 	rows.add_child(net_label)
 
 
@@ -55,14 +54,14 @@ func update(delta: float, tree: SceneTree) -> void:
 		sum_1pct += sorted[i]
 	var fps := roundi(1.0 / delta)
 	var low := roundi(count_1pct / sum_1pct)
-	fps_label.text = "%d FPS   1%% low %d" % [fps, low]
+	fps_label.text = "%d FPS   1%% LOW %d" % [fps, low]
 	fps_label.add_theme_color_override("font_color", _grade(fps, GOOD_FPS, OK_FPS, true))
 
 	var players := tree.get_nodes_in_group("players").size()
 	var ping := _ping_ms(tree)
-	var ping_text := "HOST" if ping < 0 else "PING %d ms" % ping
-	net_label.text = "%s   %d player%s" % [ping_text, players, "" if players == 1 else "s"]
-	var ping_color := HudStyle.ACCENT if ping < 0 else _grade(ping, GOOD_PING_MS, OK_PING_MS, false)
+	var ping_text := "HOST" if ping < 0 else "PING %d MS" % ping
+	net_label.text = "%s   %d PLAYER%s" % [ping_text, players, "" if players == 1 else "S"]
+	var ping_color := HudStyle.TEXT_DIM if ping < 0 else _grade(ping, GOOD_PING_MS, OK_PING_MS, false)
 	net_label.add_theme_color_override("font_color", ping_color)
 
 
@@ -80,11 +79,11 @@ static func _ping_ms(tree: SceneTree) -> int:
 	return roundi(host.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 
 
-## Green when good, amber when OK, red otherwise.
+## Quiet when good, amber when OK, red otherwise.
 static func _grade(value: int, good: int, ok: int, higher_is_better: bool) -> Color:
 	var score := value if higher_is_better else -value
 	if score >= (good if higher_is_better else -good):
-		return HudStyle.GOOD
+		return HudStyle.TEXT_DIM
 	if score >= (ok if higher_is_better else -ok):
-		return HudStyle.ACCENT
+		return HudStyle.WARN
 	return HudStyle.DANGER

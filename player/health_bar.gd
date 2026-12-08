@@ -1,31 +1,30 @@
 class_name HealthBar
 extends Control
 
-## The local player's health, bottom left: the KayKit Dummy's head, the health
-## number, a bar whose lost part drains away behind it, and how much further
-## hits now knock you (PlayerHealth.knockback_multiplier). The panel shakes and
-## flashes on damage and pulses at low health. Owning peer only; it only shows
-## PlayerHealth.current, which the server sets.
+## The local player's health, bottom left: a flat panel with a large number,
+## a HEALTH label, the current knockback multiplier
+## (PlayerHealth.knockback_multiplier) and a bar split into one-hit segments
+## whose lost part fades out behind it. A quick red flash and small shake on
+## damage; the bar turns red and pulses at low health. Owning peer only; it
+## only shows PlayerHealth.current, which the server sets.
 
-const PORTRAIT_MODEL := preload("res://Assets/Characters/Dummy.glb")
 ## Panel corner, from the bottom-left of the screen.
-const PANEL_POS := Vector2(22, -94)
-const PANEL_SIZE := Vector2(330, 72)
-const PORTRAIT_SIZE := 56.0
-const BAR_RECT := Rect2(76, 42, 240, 14)
-const BACK_COLOR := Color(0.0, 0.0, 0.0, 0.55)
-const FULL_COLOR := Color(0.3, 0.9, 0.4)
-const EMPTY_COLOR := Color(0.95, 0.2, 0.15)
-const GHOST_COLOR := Color(1.0, 0.92, 0.75, 0.85)
+const PANEL_POS := Vector2(22, -80)
+const PANEL_SIZE := Vector2(290, 58)
+const NUMBER_SIZE := 38
+const BAR_RECT := Rect2(92, 36, 182, 6)
+const SEGMENT_GAP := 3.0
+const TRACK_COLOR := Color(1.0, 1.0, 1.0, 0.12)
+const GHOST_COLOR := Color(1.0, 1.0, 1.0, 0.45)
 ## The lost part waits this long, then drains at GHOST_SPEED health per second.
 const GHOST_DELAY := 0.35
 const GHOST_SPEED := 90.0
-const SHAKE_TIME := 0.25
-const SHAKE_PIXELS := 6.0
-const FLASH_TIME := 0.3
+const SHAKE_TIME := 0.2
+const SHAKE_PIXELS := 3.0
+const FLASH_TIME := 0.35
 const LOW_HEALTH := 30.0
 const PULSE_SPEED := 6.0
-## Ticks split the bar into one bat hit's worth each.
+## One bat hit's worth of health per segment.
 const SEGMENTS := int(PlayerHealth.MAX_HEALTH / PlayerHealth.HIT_DAMAGE)
 
 var _shown := -1.0
@@ -34,9 +33,9 @@ var _ghost_wait := 0.0
 var _shake := 0.0
 var _flash := 0.0
 var _time := 0.0
-var _portrait: Texture2D
 var _number: Label
-var _detail: Label
+var _title: Label
+var _knockback: Label
 
 
 func _init() -> void:
@@ -46,11 +45,17 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_portrait = IconRenderer.render(self, PORTRAIT_MODEL, 128, 20.0, -5.0, 0.42)
-	_number = HudStyle.label(26, HudStyle.TEXT)
+	_number = HudStyle.label(NUMBER_SIZE, HudStyle.TEXT, HudStyle.SEMIBOLD)
+	_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_number.size = Vector2(70, 46)
 	add_child(_number)
-	_detail = HudStyle.label(12, HudStyle.TEXT_DIM)
-	add_child(_detail)
+	_title = HudStyle.caps(10)
+	_title.text = "HEALTH"
+	add_child(_title)
+	_knockback = HudStyle.caps(10)
+	_knockback.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_knockback.size = Vector2(120, 14)
+	add_child(_knockback)
 
 
 ## Call once per frame.
@@ -65,17 +70,21 @@ func update(health: float, delta: float) -> void:
 			_ghost = health  # healed or respawned: nothing to drain
 		_shown = health
 		_number.text = str(ceili(health))
-		var multiplier := PlayerHealth.knockback_multiplier(health)
-		_detail.text = "/ %d      knockback x%.1f" % [PlayerHealth.MAX_HEALTH, multiplier]
+		_knockback.text = "KNOCKBACK ×%.1f" % PlayerHealth.knockback_multiplier(health)
 	if _ghost_wait > 0.0:
 		_ghost_wait -= delta
 	else:
 		_ghost = move_toward(_ghost, _shown, GHOST_SPEED * delta)
 	_shake = maxf(_shake - delta, 0.0)
 	_flash = maxf(_flash - delta, 0.0)
+	var low := _shown <= LOW_HEALTH
+	_number.add_theme_color_override("font_color", HudStyle.DANGER if low else HudStyle.TEXT)
+	var multiplier_color := HudStyle.WARN if PlayerHealth.knockback_multiplier(_shown) > 1.5 else HudStyle.TEXT_DIM
+	_knockback.add_theme_color_override("font_color", multiplier_color)
 	var origin := _origin()
-	_number.position = origin + Vector2(BAR_RECT.position.x, 2)
-	_detail.position = origin + Vector2(BAR_RECT.position.x + 46, 14)
+	_number.position = origin + Vector2(8, 5)
+	_title.position = origin + Vector2(BAR_RECT.position.x, 14)
+	_knockback.position = origin + Vector2(BAR_RECT.end.x - _knockback.size.x, 14)
 	queue_redraw()
 
 
@@ -89,32 +98,26 @@ func _origin() -> Vector2:
 
 func _draw() -> void:
 	var origin := _origin()
-	var share := clampf(_shown / PlayerHealth.MAX_HEALTH, 0.0, 1.0)
-	var low := _shown <= LOW_HEALTH
-	var pulse := 0.5 + 0.5 * sin(_time * PULSE_SPEED) if low else 0.0
-	var border := HudStyle.PANEL_BORDER
-	if low:
-		border = Color(HudStyle.DANGER, lerpf(0.25, 0.9, pulse))
-	HudStyle.panel_box(border).draw(get_canvas_item(), Rect2(origin, PANEL_SIZE))
-
-	var portrait_pos := origin + Vector2(10, (PANEL_SIZE.y - PORTRAIT_SIZE) * 0.5)
-	var portrait_rect := Rect2(portrait_pos, Vector2.ONE * PORTRAIT_SIZE)
-	draw_rect(portrait_rect, Color(1, 1, 1, 0.06))
-	var tint := Color.WHITE.lerp(HudStyle.DANGER, _flash / FLASH_TIME)
-	draw_texture_rect(_portrait, portrait_rect, false, tint)
-
-	var bar := Rect2(origin + BAR_RECT.position, BAR_RECT.size)
-	draw_rect(bar, BACK_COLOR)
-	var ghost_share := clampf(_ghost / PlayerHealth.MAX_HEALTH, 0.0, 1.0)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * ghost_share, bar.size.y)), GHOST_COLOR)
-	var fill := EMPTY_COLOR.lerp(FULL_COLOR, share)
-	if low:
-		fill = fill.lerp(Color.WHITE, pulse * 0.25)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y)), fill)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y * 0.4)), Color(1, 1, 1, 0.18))
-	for i in range(1, SEGMENTS):
-		var x := bar.position.x + bar.size.x * float(i) / SEGMENTS
-		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0, 0, 0, 0.45), 2.0)
+	var box := HudStyle.panel_box()
 	if _flash > 0.0:
-		draw_rect(bar, Color(1, 1, 1, 0.5 * _flash / FLASH_TIME))
-	draw_rect(bar, Color(1, 1, 1, 0.25), false, 1.0)
+		box.bg_color = box.bg_color.lerp(Color(HudStyle.DANGER, 0.5), _flash / FLASH_TIME)
+	box.draw(get_canvas_item(), Rect2(origin, PANEL_SIZE))
+	var low := _shown <= LOW_HEALTH
+	var accent := HudStyle.DANGER if low else HudStyle.ACCENT
+	if low:
+		accent.a = lerpf(0.4, 1.0, 0.5 + 0.5 * sin(_time * PULSE_SPEED))
+	draw_rect(Rect2(origin, Vector2(2, PANEL_SIZE.y)), accent)  # left edge marker
+
+	var fill := HudStyle.DANGER if low else HudStyle.TEXT
+	var bar := Rect2(origin + BAR_RECT.position, BAR_RECT.size)
+	var segment_width := (bar.size.x - SEGMENT_GAP * (SEGMENTS - 1)) / SEGMENTS
+	var per_segment := PlayerHealth.MAX_HEALTH / SEGMENTS
+	for i in SEGMENTS:
+		var seg := Rect2(
+			bar.position + Vector2(i * (segment_width + SEGMENT_GAP), 0), Vector2(segment_width, bar.size.y)
+		)
+		draw_rect(seg, TRACK_COLOR)
+		var ghost_share := clampf((_ghost - i * per_segment) / per_segment, 0.0, 1.0)
+		draw_rect(Rect2(seg.position, Vector2(seg.size.x * ghost_share, seg.size.y)), GHOST_COLOR)
+		var share := clampf((_shown - i * per_segment) / per_segment, 0.0, 1.0)
+		draw_rect(Rect2(seg.position, Vector2(seg.size.x * share, seg.size.y)), fill)
