@@ -1,33 +1,43 @@
 class_name DebugHud
 extends RefCounted
 
-## FPS / 1% low readout, speed readout and bunny-hop counter.
-## Local only: created for the player this peer controls.
+## Top-left stats panel: FPS with the 1% low, ping to the host (or HOST when
+## this peer is the server) and how many players are in. Local only: created
+## for the player this peer controls; it only reads, never sends anything.
 
 const FRAME_BUFFER_SIZE := 1000
 const REFRESH_EVERY_FRAMES := 30
+const MARGIN := Vector2(16, 14)
+const FONT_SIZE := 14
+const GOOD_FPS := 100
+const OK_FPS := 50
+const GOOD_PING_MS := 60
+const OK_PING_MS := 120
+const HOST_PEER := 1
 
+var panel: PanelContainer
 var fps_label: Label
-var speed_label: Label
-var bhop_label: Label
+var net_label: Label
 var _frame_counter := 0
 var _frame_times: Array[float] = []
 
 
 func _init(hud: CanvasLayer) -> void:
-	fps_label = _make_label(16, Color.WHITE)
-	fps_label.position = Vector2(10, 10)
-	hud.add_child(fps_label)
-
-	speed_label = _make_centered_label(16, Color.GREEN, 22)
-	hud.add_child(speed_label)
-
-	bhop_label = _make_centered_label(14, Color.CYAN, 46)
-	hud.add_child(bhop_label)
+	panel = HudStyle.panel()
+	panel.position = MARGIN
+	hud.add_child(panel)
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 0)
+	panel.add_child(rows)
+	fps_label = HudStyle.label(FONT_SIZE)
+	rows.add_child(fps_label)
+	net_label = HudStyle.label(FONT_SIZE)
+	rows.add_child(net_label)
 
 
 ## Call once per rendered frame.
-func update(delta: float, velocity: Vector3, bhop_count: int) -> void:
+func update(delta: float, tree: SceneTree) -> void:
 	_frame_times.append(delta)
 	_frame_counter += 1
 	if _frame_counter < REFRESH_EVERY_FRAMES:
@@ -43,46 +53,38 @@ func update(delta: float, velocity: Vector3, bhop_count: int) -> void:
 	var sum_1pct := 0.0
 	for i in range(count_1pct):
 		sum_1pct += sorted[i]
-	var count_001pct := maxi(1, int(sorted.size() * 0.0001))
-	var sum_001pct := 0.0
-	for i in range(count_001pct):
-		sum_001pct += sorted[i]
-	fps_label.text = (
-		"FPS: %d\n1%% Low: %d\n0.01%% Low: %d"
-		% [roundi(1.0 / delta), roundi(count_1pct / sum_1pct), roundi(count_001pct / sum_001pct)]
-	)
+	var fps := roundi(1.0 / delta)
+	var low := roundi(count_1pct / sum_1pct)
+	fps_label.text = "%d FPS   1%% low %d" % [fps, low]
+	fps_label.add_theme_color_override("font_color", _grade(fps, GOOD_FPS, OK_FPS, true))
 
-	var h_speed := Vector2(velocity.x, velocity.z).length()
-	var speed_color := Color.GREEN
-	if h_speed >= 7.0:
-		speed_color = Color.RED
-	elif h_speed >= 3.5:
-		speed_color = Color.YELLOW
-	speed_label.add_theme_color_override("font_color", speed_color)
-	speed_label.text = "%.1f m/s" % h_speed
-	bhop_label.text = "bhop x%d" % bhop_count if bhop_count > 0 else ""
+	var players := tree.get_nodes_in_group("players").size()
+	var ping := _ping_ms(tree)
+	var ping_text := "HOST" if ping < 0 else "PING %d ms" % ping
+	net_label.text = "%s   %d player%s" % [ping_text, players, "" if players == 1 else "s"]
+	var ping_color := HudStyle.ACCENT if ping < 0 else _grade(ping, GOOD_PING_MS, OK_PING_MS, false)
+	net_label.add_theme_color_override("font_color", ping_color)
 
 
-func _make_label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	label.add_theme_constant_override("shadow_offset_x", 1)
-	label.add_theme_constant_override("shadow_offset_y", 1)
-	return label
+## Round trip to the host in ms, or -1 on the host itself (or offline).
+static func _ping_ms(tree: SceneTree) -> int:
+	var api := tree.get_multiplayer()
+	if api.is_server():
+		return -1
+	var enet := api.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return -1
+	var host := enet.get_peer(HOST_PEER)
+	if host == null:
+		return -1
+	return roundi(host.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 
 
-# A label centred horizontally, just below the crosshair.
-func _make_centered_label(font_size: int, color: Color, offset_top: float) -> Label:
-	var label := _make_label(font_size, color)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.anchor_left = 0.5
-	label.anchor_right = 0.5
-	label.anchor_top = 0.5
-	label.anchor_bottom = 0.5
-	label.offset_left = -100
-	label.offset_right = 100
-	label.offset_top = offset_top
-	label.offset_bottom = offset_top + 30
-	return label
+## Green when good, amber when OK, red otherwise.
+static func _grade(value: int, good: int, ok: int, higher_is_better: bool) -> Color:
+	var score := value if higher_is_better else -value
+	if score >= (good if higher_is_better else -good):
+		return HudStyle.GOOD
+	if score >= (ok if higher_is_better else -ok):
+		return HudStyle.ACCENT
+	return HudStyle.DANGER

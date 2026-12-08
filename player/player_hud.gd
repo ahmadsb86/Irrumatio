@@ -1,8 +1,9 @@
 class_name PlayerHud
 extends RefCounted
 
-## The local player's HUD pieces: debug readout, bat hit-box corners, knockback
-## vignette, health bar and throw charge bar. Owning peer only; never sends RPCs.
+## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
+## corners, knockback vignette, health panel, throw charge bar, item hotbar,
+## speedometer. Owning peer only; it only reads state and never sends RPCs.
 
 var player: Player
 var debug_hud: DebugHud
@@ -10,6 +11,8 @@ var hit_box_overlay: HitBoxOverlay
 var knockback_vignette: KnockbackVignette
 var health_bar: HealthBar
 var charge_bar: ChargeBar
+var hotbar: Hotbar
+var speedometer: Speedometer
 
 
 func _init(p_player: Player) -> void:
@@ -25,15 +28,21 @@ func _init(p_player: Player) -> void:
 	hud.add_child(health_bar)
 	charge_bar = ChargeBar.new()
 	hud.add_child(charge_bar)
+	hotbar = Hotbar.new()
+	hud.add_child(hotbar)
+	speedometer = Speedometer.new()
+	hud.add_child(speedometer)
 
 
 ## Call once per rendered frame.
 func update(delta: float) -> void:
-	debug_hud.update(delta, player.velocity, player.movement.bhop_count)
+	debug_hud.update(delta, player.get_tree())
 	knockback_vignette.update(delta, player.movement.knocked_back)
-	health_bar.update(player.health.current)
+	health_bar.update(player.health.current, delta)
 	charge_bar.update(player.player_input.charge())
 	hit_box_overlay.visible = player.held_items.equipped == HeldItems.BAT
+	hotbar.update(player.held_items.equipped, player.held_items.has_bat, player.build_controller.last_build)
+	speedometer.update(delta, player.velocity, player.movement.bhop_count)
 
 
 ## For players this peer doesn't own: hide their HUD and first-person arm.
