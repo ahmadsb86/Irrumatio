@@ -177,9 +177,16 @@ player/player_input.gd         PlayerInput: mouse look, item keys, build/attack 
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
-player/health_bar.gd           HealthBar: health along the bottom of the screen       [owner only]
+player/health_bar.gd           HealthBar: Dummy portrait, health, drain + knockback x [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
-player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
+player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
+player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
+player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
+player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build piece) + toast   [owner only]
+player/hud/speedometer.gd      Speedometer: speed bar + bhop streak                  [owner only]
+player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
+player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
+player/hud/combat_feed.gd      CombatFeed: top-right event feed + centre banner      [owner only]
 player/held_items.gd           HeldItems: bat (or fists) + build tool in the viewmodel hand [owner only]
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
@@ -284,6 +291,13 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
 - No scoring yet. Death only respawns.
+- HUD combat feedback is read-only and client-side: `CombatWatcher` compares
+  every player's health (set by the server's `set_health`) and position each
+  frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
+  throw (`PlayerInput.last_attack_ms`) counts as your hit; a jump back to full
+  health is a knockout, coming back up from below `RESPAWN_Y` a fall. With
+  more than two players it can credit the wrong attacker; an exact kill feed
+  needs a server event (a networking change: ask first).
 
 ### Collision layers
 - Players: layer bit 4. Buildables: layer bit 8.

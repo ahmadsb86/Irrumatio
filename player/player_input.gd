@@ -13,6 +13,9 @@ const ATTACK_COOLDOWN := 0.5
 const THROW_BUTTON := MOUSE_BUTTON_RIGHT
 
 var player: Player
+## Time.get_ticks_msec() of the last swing or throw, for the HUD's hit
+## markers (CombatWatcher); -1 before the first.
+var last_attack_ms := -1
 var _can_attack := true
 ## Seconds the throw button has been held; negative while not charging.
 var _charge_time := -1.0
@@ -101,6 +104,7 @@ func _release_throw() -> void:
 		return
 	var power := BatThrow.charge_fraction(_charge_time)
 	_cancel_charge()
+	last_attack_ms = Time.get_ticks_msec()
 	player.hand_cam_playback.travel("slice")  # the arm whips forward
 	player._throw_bat(power)
 
@@ -109,6 +113,7 @@ func _swing() -> void:
 	# Fists reuse the bat swing; HeldItems already hides the bat once it is thrown.
 	player.hand_cam_playback.travel("slice")
 	_can_attack = false
+	last_attack_ms = Time.get_ticks_msec()
 	player.perform_attack_attempt()
 	await player.get_tree().create_timer(ATTACK_COOLDOWN).timeout
 	_can_attack = true

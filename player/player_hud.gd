@@ -3,7 +3,8 @@ extends RefCounted
 
 ## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
-## speedometer. Owning peer only; it only reads state and never sends RPCs.
+## speedometer, hit markers / damage numbers / hit direction and the combat
+## feed. Owning peer only; it only reads state and never sends RPCs.
 
 var player: Player
 var debug_hud: DebugHud
@@ -13,6 +14,9 @@ var health_bar: HealthBar
 var charge_bar: ChargeBar
 var hotbar: Hotbar
 var speedometer: Speedometer
+var hit_feedback: HitFeedback
+var combat_feed: CombatFeed
+var combat_watcher := CombatWatcher.new()
 
 
 func _init(p_player: Player) -> void:
@@ -32,6 +36,11 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hotbar)
 	speedometer = Speedometer.new()
 	hud.add_child(speedometer)
+	hit_feedback = HitFeedback.new(player.camera)
+	hud.add_child(hit_feedback)
+	combat_feed = CombatFeed.new(player)
+	hud.add_child(combat_feed)
+	_connect_combat_events()
 
 
 ## Call once per rendered frame.
@@ -43,6 +52,19 @@ func update(delta: float) -> void:
 	hit_box_overlay.visible = player.held_items.equipped == HeldItems.BAT
 	hotbar.update(player.held_items.equipped, player.held_items.has_bat, player.build_controller.last_build)
 	speedometer.update(delta, player.velocity, player.movement.bhop_count)
+	combat_watcher.update(player, player.player_input.last_attack_ms)
+	hit_feedback.update(delta)
+
+
+func _connect_combat_events() -> void:
+	combat_watcher.opponent_hurt.connect(hit_feedback.on_opponent_hurt)
+	combat_watcher.opponent_hurt.connect(combat_feed.on_opponent_hurt)
+	combat_watcher.opponent_down.connect(hit_feedback.on_opponent_down)
+	combat_watcher.opponent_down.connect(combat_feed.on_opponent_down)
+	combat_watcher.self_hurt.connect(hit_feedback.on_self_hurt)
+	combat_watcher.self_down.connect(combat_feed.on_self_down)
+	combat_watcher.player_joined.connect(combat_feed.on_player_joined)
+	combat_watcher.player_left.connect(combat_feed.on_player_left)
 
 
 ## For players this peer doesn't own: hide their HUD and first-person arm.
