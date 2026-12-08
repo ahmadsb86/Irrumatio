@@ -11,6 +11,8 @@ extends PlayerBuildNet
 ## (metres) above the respawn line, since that copy lags behind.
 const FALL_SLACK := 2.0
 const FALL_REPORT_INTERVAL := 0.25
+## Server: seconds after a respawn before the player counts as at its spawn again.
+const RESPAWN_SYNC_GRACE := 0.5
 
 # Local-only components (null on peers that don't own this player, except movement).
 var movement: PlayerMovement
@@ -258,8 +260,12 @@ func _server_respawn() -> void:
 	var owner_peer := synchronizer.get_multiplayer_authority()
 	respawn_countdown.rpc_id(owner_peer, PlayerHealth.RESPAWN_DELAY)
 	await get_tree().create_timer(PlayerHealth.RESPAWN_DELAY).timeout
-	respawn_pending = false
 	respawn_rpc.rpc_id(owner_peer)
+	# The server's copy of the player still sits where it froze (e.g. on the
+	# opponent's spawn floor) until the owner's new position syncs: don't score
+	# or take hits from that stale position.
+	await get_tree().create_timer(RESPAWN_SYNC_GRACE).timeout
+	respawn_pending = false
 
 
 @rpc("authority", "call_local", "reliable")
