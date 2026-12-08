@@ -174,7 +174,7 @@ Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawnin
 player.tscn / player.gd        Player root: authority setup, synced state, combat RPCs [NETWORK]
                                (hits, throws, knockback, health, slams, respawn)
 player_build_net.gd            PlayerBuildNet, Player's base class: building RPCs   [NETWORK]
-                               (build requests, spawn, deletion, world snapshot)
+                               (build requests, spawn, deletion, world snapshot, training shuffle)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
@@ -227,6 +227,7 @@ ai/ai_brain.gd                 AiBrain: the genome's neural network (pure maths)
 ai/ai_actions.gd               AiActions: network outputs -> the normal input events   [owner only]
 ai/ai_match_stats.gd           AiMatchStats: one match's result for the trainer        [owner only]
 ai/ai_shaping.gd               AiShaping: near-cliff and looking-at-opponent checks (rewards)
+building/world_shuffle.gd      WorldShuffle: training's random piece removal + connected add (pure)
 tests/ai_tests.gd              AI brain maths, side view, line of sight, real key presses
 training/train.py              Genetic algorithm + self-play trainer (Python, numpy)
 training/match.py              Runs one headless host + client match between two genomes
@@ -338,6 +339,12 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   mouse buttons a person does (`AiActions`, via `Input.parse_input_event`) and
   sets look rotation directly (headless has no captured mouse). It sends no RPCs
   and changes no networking: a training match is a real `--host` + `--join` pair.
+- Arena shuffle (training only, host's `--ai-shuffle=1`): every 8-15 game
+  seconds `AiPilot` asks `PlayerBuildNet.server_shuffle_world` (server only) to
+  remove one random piece (never a spawn floor or a piece a player stands on)
+  and add one connected floor or ramp (`WorldShuffle`), broadcast with the
+  `world_shuffle` RPC. Shuffled-in pieces have no owner (no quota, not counted
+  as anyone's build). Normal play never calls it.
 - Inputs (`AiSenses`, `INPUT_SIZE` 233): own state, every build (a grid around
   the AI plus a per-column count over the whole line), and the opponent only
   while an eye-to-eye ray (`SIGHT_MASK` = buildables) is clear; when hidden, its

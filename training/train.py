@@ -84,7 +84,7 @@ class Trainer:
         self.champions_dir = self.run_dir / "champions"
         for d in (self.tmp, self.champions_dir):
             d.mkdir(parents=True, exist_ok=True)
-        self.cfg = MatchConfig(find_godot(), PROJECT, args.seconds, args.speed)
+        self.cfg = MatchConfig(find_godot(), PROJECT, args.seconds, args.speed, not args.no_shuffle)
         self.rng = np.random.default_rng(args.seed)
         self.ports: queue.Queue[int] = queue.Queue()
         for i in range(args.parallel):
@@ -248,6 +248,7 @@ def main() -> None:
     p.add_argument("--speed", type=float, default=10.0, help="how many times faster than real time")
     p.add_argument("--parallel", type=int, default=12, help="matches at once (each uses 2 game processes)")
     p.add_argument("--baseline-matches", type=int, default=1, help="matches per genome against the walk-and-swing bot")
+    p.add_argument("--no-shuffle", action="store_true", help="keep the arena fixed (no random piece swaps)")
     p.add_argument("--elites", type=int, default=4)
     p.add_argument("--tournament", type=int, default=3)
     p.add_argument("--crossover", type=float, default=0.5)

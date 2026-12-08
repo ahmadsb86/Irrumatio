@@ -13,9 +13,13 @@ extends Node
 ##   --ai-seconds=N     game seconds the match lasts (0 or missing = endless)
 ##   --ai-speed=K       run the game K times faster (training; both peers must match)
 ##   --ai-wait=N        real seconds to wait for an opponent before giving up (0 = forever)
+##   --ai-shuffle=1     host only, training: every SHUFFLE_MIN..SHUFFLE_MAX game seconds
+##                      the server removes one random piece and adds one (WorldShuffle)
 
 const DECISIONS_PER_SECOND := 15.0
 const DEFAULT_WAIT := 60.0
+const SHUFFLE_MIN := 8.0
+const SHUFFLE_MAX := 15.0
 
 var _brain: AiBrain
 var _senses: AiSenses
@@ -27,6 +31,9 @@ var _wait_seconds := DEFAULT_WAIT
 var _decision_timer := 0.0
 var _announced := false
 var _finished := false
+var _shuffle := false
+var _shuffle_timer := 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 ## Adds a pilot under `main` when the command line asks for one.
@@ -53,6 +60,7 @@ static func attach_from_args(main: Node) -> void:
 	pilot._out_path = flags.get("ai-out", "")
 	pilot._match_seconds = float(flags.get("ai-seconds", "0"))
 	pilot._wait_seconds = float(flags.get("ai-wait", str(DEFAULT_WAIT)))
+	pilot._shuffle = flags.get("ai-shuffle", "0") == "1"
 	_set_speed(float(flags.get("ai-speed", "1")))
 	main.add_child(pilot)
 
@@ -102,6 +110,7 @@ func _physics_process(delta: float) -> void:
 		_stats = AiMatchStats.new()
 		print("[ai] match started")
 	_stats.tick(me, opponent, _senses, _actions, delta)
+	_tick_shuffle(me, delta)
 	if _match_seconds > 0.0 and _stats.seconds >= _match_seconds:
 		_finish()
 		return
@@ -114,6 +123,18 @@ func _physics_process(delta: float) -> void:
 	var step := 1.0 / DECISIONS_PER_SECOND
 	_decision_timer += step
 	_actions.apply(_brain.think(_senses.observe(me, opponent, step)))
+
+
+# Only the server changes the arena; the pilot just says when (see --ai-shuffle).
+func _tick_shuffle(me: Player, delta: float) -> void:
+	if not _shuffle or not multiplayer.is_server():
+		return
+	_shuffle_timer -= delta
+	if _shuffle_timer > 0.0:
+		return
+	_shuffle_timer = _rng.randf_range(SHUFFLE_MIN, SHUFFLE_MAX)
+	if _stats.seconds > 1.0:  # not at the very start
+		me.server_shuffle_world(_rng)
 
 
 func _my_player() -> Player:
@@ -143,4 +164,15 @@ func _finish() -> void:
 	if _stats and not _out_path.is_empty():
 		_stats.save(_out_path)
 	print("[ai] done: %s" % (JSON.stringify(_stats.to_dict()) if _stats else "no match"))
+	print("[ai] world: %s" % _world_summary())
 	get_tree().quit()  # match over, or the other side left (e.g. closed its window)
+
+
+# Piece count and hash, so a run can check both peers ended with the same arena.
+func _world_summary() -> String:
+	var cells: Array[String] = []
+	var registry := BuildWorld.of(get_tree()).registry
+	for cell: Vector3 in registry:
+		cells.append("%s=%s" % [cell, registry[cell]])
+	cells.sort()
+	return "%d pieces, hash %d" % [cells.size(), "|".join(cells).hash()]

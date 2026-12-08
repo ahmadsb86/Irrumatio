@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_ai_actions_press_real_keys",
 	"test_ai_edge_check",
 	"test_ai_look_check",
+	"test_world_shuffle_keeps_spawns_and_footing",
 ]
 
 const STAND_Y := -0.6
@@ -140,4 +141,33 @@ func test_ai_look_check() -> bool:
 	t.player.rotation.y += PI / 2
 	await t.physics_frame
 	t.check(not AiShaping.looking_at(t.player, other), "facing sideways does not")
+	return true
+
+
+# Training's random arena change: never a spawn floor or the floor under a
+# player, and the added piece always attaches by the normal rules.
+func test_world_shuffle_keeps_spawns_and_footing() -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var standing := Vector3(5, STAND_Y, 0)
+	var players: Array[Vector3] = [standing]
+	var ok_remove := true
+	var ok_add := true
+	var added := 0
+	for i in 200:
+		var registry := SeedLayout.pieces()
+		var change := WorldShuffle.pick(registry, players, rng)
+		var gone: Variant = change["remove"]
+		if gone != null and (SeedLayout.is_spawn_cell(gone) or gone == Vector3(5, -1, 0)):
+			ok_remove = false
+		var spot: Variant = change["add"]
+		if spot != null:
+			added += 1
+			if gone != null:
+				registry.erase(gone)
+			var data := String(change["type"]).split(":")
+			var dir := PlacementRules.parse_dir(data[1]) if data.size() > 1 else Vector3.ZERO
+			ok_add = ok_add and PlacementRules.is_allowed(data[0], spot, dir, registry)
+	t.check(ok_remove, "never removes a spawn floor or the floor a player stands on")
+	t.check(ok_add and added > 150, "adds a connected piece nearly every time (%d of 200)" % added)
 	return true

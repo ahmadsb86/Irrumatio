@@ -98,6 +98,34 @@ func delete_piece(cell: Vector3) -> void:
 	world.remove_piece(cell)
 
 
+## Server only, training only (AiPilot's --ai-shuffle flag): remove one random
+## piece and add one connected piece (WorldShuffle), for every peer. Added
+## pieces belong to nobody, so they use no one's quota.
+func server_shuffle_world(rng: RandomNumberGenerator) -> void:
+	if not multiplayer.is_server():
+		return
+	var players: Array[Vector3] = []
+	for p: Node in get_tree().get_nodes_in_group("players"):
+		players.append((p as Node3D).global_position)
+	var change := WorldShuffle.pick(building_registry, players, rng)
+	var remove: Variant = change["remove"]
+	var add: Variant = change["add"]
+	if remove == null and add == null:
+		return
+	var remove_cell: Vector3 = remove if remove != null else Vector3.ZERO
+	var add_cell: Vector3 = add if add != null else Vector3.ZERO
+	world_shuffle.rpc(remove != null, remove_cell, add != null, add_cell, change["type"])
+
+
+@rpc("authority", "call_local", "reliable")
+func world_shuffle(has_remove: bool, remove_cell: Vector3, has_add: bool, add_cell: Vector3, add_type: String) -> void:
+	var world := BuildWorld.of(get_tree())
+	if has_remove:
+		world.remove_piece(remove_cell)
+	if has_add:
+		world.add_piece(add_cell, add_type)
+
+
 func _ask_for_world_state() -> void:
 	request_world_state.rpc_id(1)
 

@@ -27,6 +27,8 @@ class MatchConfig:
     project: Path
     seconds: float
     speed: float
+    # The host's server removes and adds a random piece every few seconds (--ai-shuffle).
+    shuffle: bool = True
 
 
 def find_godot() -> Path:
@@ -46,6 +48,8 @@ def _launch(cfg: MatchConfig, role: str, port: int, genome: Path, out: Path, log
         f"--{role}", f"--port={port}", f"--ai={genome}", f"--ai-out={out}",
         f"--ai-seconds={cfg.seconds}", f"--ai-speed={cfg.speed}", "--ai-wait=30",
     ]
+    if role == "host" and cfg.shuffle:
+        args.append("--ai-shuffle=1")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     with open(log, "w", encoding="utf-8") as f:
         return subprocess.Popen(args, stdout=f, stderr=subprocess.STDOUT, creationflags=flags)
