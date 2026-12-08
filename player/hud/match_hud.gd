@@ -47,7 +47,7 @@ func update(me: Player) -> void:
 		if other != me:
 			best_opponent = maxi(best_opponent, other.points)
 	_score.text = "%d : %d" % [me.points, best_opponent]
-	var left := BuildWorld.of(get_tree()).quota_left()
+	var left := BuildWorld.of(get_tree()).quota_left(str(me.name).to_int())
 	_builds.text = "BUILDS LEFT  %d / %d" % [left, BuildWorld.build_quota]
 	_builds.add_theme_color_override("font_color", HudStyle.DANGER if left == 0 else HudStyle.TEXT_DIM)
 	var waiting := me.movement.respawn_left > 0.0

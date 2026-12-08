@@ -15,13 +15,16 @@ extends Node3D
 
 const NODE_NAME := "BuildWorld"
 const CELL_META := "cell"
-## Most pieces players may have standing at once; breaking one gives its slot back.
-## Shared by everyone (the server enforces it in the build requests).
+## Most pieces each player may have standing at once; breaking one gives its slot back.
+## The server enforces it in the build requests.
 const BUILD_QUOTA := 30
 ## The quota in force (tests raise it to build on a crowded fixture arena).
 static var build_quota := BUILD_QUOTA
 
 var registry: Dictionary = {}
+## cell -> peer id of the player who built it (pieces from the starting line or
+## a join snapshot have no owner, so they use nobody's quota).
+var owners: Dictionary = {}
 ## True while apply_snapshot runs, so loading the arena doesn't animate.
 var _quiet := false
 
@@ -51,17 +54,17 @@ static func piece_cell(node: Node) -> Variant:
 	return node.get_meta(CELL_META) if node and node.has_meta(CELL_META) else null
 
 
-## Pieces built by players (the starting line doesn't count).
-func quota_used() -> int:
+## Pieces this peer's player has standing (each player has their own quota).
+func quota_used(peer_id: int) -> int:
 	var n := 0
-	for cell: Vector3 in registry:
-		if not SeedLayout.is_line_cell(cell):
+	for cell: Vector3 in owners:
+		if owners[cell] == peer_id and not SeedLayout.is_line_cell(cell):
 			n += 1
 	return n
 
 
-func quota_left() -> int:
-	return maxi(build_quota - quota_used(), 0)
+func quota_left(peer_id: int) -> int:
+	return maxi(build_quota - quota_used(peer_id), 0)
 
 
 func has_piece(cell: Vector3) -> bool:
@@ -73,7 +76,7 @@ func piece_at(cell: Vector3) -> Node3D:
 
 
 ## Adds the piece unless its cell is taken. Returns true when it was added.
-func add_piece(cell: Vector3, type: String) -> bool:
+func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	cell = cell_of(cell)
 	if registry.has(cell):
 		return false
@@ -93,6 +96,8 @@ func add_piece(cell: Vector3, type: String) -> bool:
 	node.add_to_group("buildable")
 	add_child(node)
 	registry[cell] = type
+	if builder > 0:
+		owners[cell] = builder
 	if not _quiet:
 		BuildFx.pop_in(node)
 	return true
@@ -104,6 +109,7 @@ func remove_piece(cell: Vector3) -> bool:
 	if not registry.has(cell):
 		return false
 	registry.erase(cell)
+	owners.erase(cell)
 	var node := piece_at(cell)
 	if node:
 		if not _quiet:

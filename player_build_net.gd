@@ -38,9 +38,9 @@ func play_hit_effects(pos: Vector3) -> void:
 	p.global_position = pos
 
 
-# Server: the shared build quota has room (rebuilding a line cell is free).
+# Server: this player's build quota has room (rebuilding a line cell is free).
 func _quota_ok(cell: Vector3) -> bool:
-	return SeedLayout.is_line_cell(cell) or BuildWorld.of(get_tree()).quota_left() > 0
+	return SeedLayout.is_line_cell(cell) or BuildWorld.of(get_tree()).quota_left(str(name).to_int()) > 0
 
 
 @rpc("any_peer", "call_local")
@@ -68,12 +68,12 @@ func request_ramp(pos: Vector3, dir: Vector3) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func spawn_floor(pos: Vector3) -> void:
-	BuildWorld.of(get_tree()).add_piece(pos, PlacementRules.FLOOR)
+	BuildWorld.of(get_tree()).add_piece(pos, PlacementRules.FLOOR, str(name).to_int())
 
 
 @rpc("authority", "call_local", "reliable")
 func spawn_ramp(pos: Vector3, dir: Vector3) -> void:
-	BuildWorld.of(get_tree()).add_piece(pos, BuildWorld.ramp_type(dir))
+	BuildWorld.of(get_tree()).add_piece(pos, BuildWorld.ramp_type(dir), str(name).to_int())
 
 
 # Pieces are addressed by grid cell, which is the same on every peer.

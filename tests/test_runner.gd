@@ -328,11 +328,11 @@ func test_build_quota_and_refund() -> bool:
 		player.request_floor.rpc_id(1, cell)
 		if world.has_piece(cell):
 			filled.append(cell)
-	check_eq(world.quota_used(), BuildWorld.build_quota, "the server stops at the quota")
-	check_eq(world.quota_left(), 0, "no builds left")
+	check_eq(world.quota_used(1), BuildWorld.build_quota, "the server stops at the quota")
+	check_eq(world.quota_left(1), 0, "no builds left")
 	player.global_position = filled[0] + Vector3(0, 0.4, 0)
 	player.request_deletion.rpc_id(1, filled[0])
-	check_eq(world.quota_left(), 1, "breaking a build gives its slot back")
+	check_eq(world.quota_left(1), 1, "breaking a build gives its slot back")
 	player.request_deletion.rpc_id(1, SeedLayout.spawn_cell(1))
 	check(world.has_piece(SeedLayout.spawn_cell(1)), "spawn floors can't be broken")
 	return true

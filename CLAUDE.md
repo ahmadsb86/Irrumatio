@@ -308,8 +308,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   waits `PlayerHealth.RESPAWN_DELAY` (3 s): the server sends `respawn_countdown`
   to the owner (frozen, `MatchHud` counts down), then `respawn_rpc`. The server
   ignores hits on a player waiting to respawn.
-- Build quota: at most `BuildWorld.BUILD_QUOTA` player-built pieces exist at
-  once, shared by everyone; the starting line doesn't count. The server refuses
+- Build quota: at most `BuildWorld.BUILD_QUOTA` player-built pieces per player
+  exist at once (`BuildWorld.owners`, set by the spawn RPCs); the starting line doesn't count. The server refuses
   builds past it; breaking a piece frees its slot. Spawn floors can't be broken.
   `MatchHud` shows the slots left.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
@@ -341,7 +341,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   loses damage it would have taken); a client joining late sees other players
   at full health until their next change. A client could fake a fall to heal,
   since it owns its own position (like any movement cheat).
-- Match gaps: a client joining late sees scores at 0 until the next point; a
+- Match gaps: a client joining late sees scores at 0 until the next point, and the
+  join snapshot carries no piece owners (those pieces use nobody's quota); a
   third player would share the client's spawn end.
 - Throw gaps: a client joining late doesn't see bats already in flight. A
   client's copy of a bat can pass through a player for a moment before the
