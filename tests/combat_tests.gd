@@ -11,6 +11,7 @@ const TESTS: Array[String] = [
 	"test_no_hit_outside_the_box",
 	"test_no_hit_out_of_range",
 	"test_no_hit_through_a_piece",
+	"test_no_hit_behind_you",
 	"test_hitting_a_player_knocks_back_and_keeps_builds",
 	"test_knockback_holds_fov_until_landing",
 ]
@@ -81,6 +82,16 @@ func test_no_hit_through_a_piece() -> bool:
 	await _aim(-0.9)
 	t.check(MeleeHitArea.find_target(t.player) == null, "opponent hidden under a floor is missed")
 	other.free()
+	return true
+
+
+# Facing away from an opponent never hits them, however close they stand.
+func test_no_hit_behind_you() -> bool:
+	for z: float in [0.3, 0.6, 1.5]:
+		var other := _opponent(Vector3(0, STAND_Y, z))
+		await _aim(0.0)
+		t.check(MeleeHitArea.find_target(t.player) == null, "opponent %.1f m behind is missed" % z)
+		other.free()
 	return true
 
 

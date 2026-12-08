@@ -224,9 +224,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 
 ### Combat
 - With the bat, `attack` plays `slice` and calls `perform_attack_attempt()`:
-  - `MeleeHitArea.find_target` picks the nearest opponent with any part of
-    their body box inside the centre-screen rectangle (`BOX_SIZE`, a fraction
-    of screen height), within `RANGE`, and not fully hidden behind pieces.
+  - `MeleeHitArea.find_target` casts a grid of rays (`RAY_GRID`) from the
+    camera through the centre-screen rectangle (`BOX_SIZE`, a fraction of
+    screen height), each `RANGE` long. A ray stops at the first player or
+    built piece; the nearest opponent any ray reaches is hit.
     `HitBoxOverlay` draws that rectangle's corners while the bat is held.
   - A player hit sends `handle_hit`; the server checks the sender and reach,
     caps the knockback at `KNOCKBACK_STRENGTH`, and sends
@@ -235,7 +236,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   - Only when no player is hit does the swing break the piece aimed at.
   - On the hit player, `PlayerMovement.KNOCKBACK_TIME` / `KNOCKBACK_CONTROL`
     let the push carry before input takes over again.
-- Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RANGE`, `KNOCKBACK_STRENGTH`,
+- Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
 - No health or scoring yet.
 
