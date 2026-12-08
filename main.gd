@@ -102,18 +102,6 @@ func _on_host_pressed() -> void:
 	multiplayer_peer.peer_connected.connect(func(id: int) -> void: add_player_character(id))
 	menu.visible = false
 	add_player_character()
-	#  Start the debug loop
-	#start_debug_knockback_timer()
-
-
-func start_debug_knockback_timer() -> void:
-	while true:
-		await get_tree().create_timer(2.0).timeout
-		# Loop through all nodes in the 'players' group
-		for player: Player in get_tree().get_nodes_in_group("players"):
-			# Target the specific peer that owns this player
-			var knockback := Vector3(0, 3, 20)  # 10 strength in Z
-			player.receive_knockback_rpc.rpc_id(player.get_multiplayer_authority(), knockback)
 
 
 func add_player_character(id: int = 1) -> void:
