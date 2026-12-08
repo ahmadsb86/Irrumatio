@@ -16,6 +16,16 @@ if (-not $godot) {
     $install = Join-Path $env:USERPROFILE ".summer\engine-install.json"
     if (Test-Path $install) { $godot = (Get-Content $install -Raw | ConvertFrom-Json).binary }
 }
+# Fallbacks: the Summer launcher's usual install folder (this user, then any
+# user on this PC), then Summer.exe on PATH.
+$candidates = @(Join-Path $env:LOCALAPPDATA "SummerEngine\current\Summer.exe")
+$candidates += @(Get-ChildItem "C:\Users\*\AppData\Local\SummerEngine\current\Summer.exe" -ErrorAction SilentlyContinue |
+    ForEach-Object { $_.FullName })
+$onPath = Get-Command Summer.exe -ErrorAction SilentlyContinue
+if ($onPath) { $candidates += $onPath.Source }
+foreach ($c in $candidates) {
+    if ((-not $godot -or -not (Test-Path $godot)) -and $c -and (Test-Path $c)) { $godot = $c }
+}
 if (-not $godot -or -not (Test-Path $godot)) {
     Write-Host "Engine not found. Set `$env:GODOT to Summer.exe or godot.exe." -ForegroundColor Red
     exit 2
