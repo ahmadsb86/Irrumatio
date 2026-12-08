@@ -3,7 +3,7 @@ extends RefCounted
 
 ## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
-## speedometer, hit markers / damage numbers / hit direction and the combat
+## speedometer, score and build quota, hit markers / damage numbers / hit direction and the combat
 ## feed, and the black wipe on death. Owning peer only; it only reads state and never sends RPCs.
 
 var player: Player
@@ -16,6 +16,7 @@ var hotbar: Hotbar
 var speedometer: Speedometer
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
+var match_hud: MatchHud
 var death_wipe: DeathWipe
 var crosshair: Control
 var combat_watcher := CombatWatcher.new()
@@ -43,6 +44,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
 	hud.add_child(combat_feed)
+	match_hud = MatchHud.new()
+	hud.add_child(match_hud)
 	death_wipe = DeathWipe.new()
 	hud.add_child(death_wipe)  # last, so it covers the rest of the HUD
 	_connect_combat_events()
@@ -64,6 +67,7 @@ func update(delta: float) -> void:
 	speedometer.update(delta, player.velocity, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
+	match_hud.update(player)
 	death_wipe.update(delta, player.global_position)
 
 

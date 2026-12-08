@@ -22,7 +22,7 @@ func _init(runner: TestRunner) -> void:
 
 func test_server_rejects_taken_or_unsupported_cell() -> bool:
 	var before := t.player.building_registry.size()
-	t.player.request_floor.rpc_id(1, Vector3(0, -1, 1))  # already a seed floor
+	t.player.request_floor.rpc_id(1, Vector3(0, -1, 1))  # already a fixture floor
 	t.player.request_floor.rpc_id(1, Vector3(2, -1, 2))  # in reach, but touches nothing
 	t.player.request_ramp.rpc_id(1, Vector3(0, 0, 1), Vector3(1, 1, 0))  # not a grid direction
 	t.check_eq(t.player.building_registry.size(), before, "bad build requests ignored")

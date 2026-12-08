@@ -15,6 +15,11 @@ extends Node3D
 
 const NODE_NAME := "BuildWorld"
 const CELL_META := "cell"
+## Most pieces players may have standing at once; breaking one gives its slot back.
+## Shared by everyone (the server enforces it in the build requests).
+const BUILD_QUOTA := 30
+## The quota in force (tests raise it to build on a crowded fixture arena).
+static var build_quota := BUILD_QUOTA
 
 var registry: Dictionary = {}
 ## True while apply_snapshot runs, so loading the arena doesn't animate.
@@ -33,7 +38,7 @@ static func of(tree: SceneTree) -> BuildWorld:
 		world = BuildWorld.new()
 		world.name = NODE_NAME
 		tree.root.add_child(world)
-		world.apply_snapshot(SeedLayout.PIECES)
+		world.apply_snapshot(SeedLayout.pieces())
 	return world
 
 
@@ -44,6 +49,19 @@ static func cell_of(pos: Vector3) -> Vector3:
 ## The grid cell of a piece node, or null if `node` is not a piece.
 static func piece_cell(node: Node) -> Variant:
 	return node.get_meta(CELL_META) if node and node.has_meta(CELL_META) else null
+
+
+## Pieces built by players (the starting line doesn't count).
+func quota_used() -> int:
+	var n := 0
+	for cell: Vector3 in registry:
+		if not SeedLayout.is_line_cell(cell):
+			n += 1
+	return n
+
+
+func quota_left() -> int:
+	return maxi(build_quota - quota_used(), 0)
 
 
 func has_piece(cell: Vector3) -> bool:
@@ -105,7 +123,7 @@ func apply_snapshot(pieces: Dictionary) -> void:
 	_quiet = false
 
 
-## Prints the registry in SeedLayout.PIECES format (press P in game), to update the seed arena.
+## Prints the registry in SeedLayout format (press P in game), to update the seed arena.
 func print_layout() -> void:
 	print("--- COPY START ---")
 	for cell: Vector3 in registry:

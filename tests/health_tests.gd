@@ -49,7 +49,10 @@ func test_five_hits_kill_and_respawn() -> bool:
 	t.check(pushes[3] > pushes[0] * 1.3, "knockback grows as health drops")
 	t.player.perform_attack_attempt()
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "the 5th hit kills: back to full")
-	t.check(other.global_position.is_equal_approx(PlayerMovement.RESPAWN_POSITION), "killed player respawns")
+	t.check(other.respawn_pending, "the killed player waits out the respawn countdown")
+	other.global_position = Vector3(5, 3, 5)
+	await t._physics_frames(ceili((PlayerHealth.RESPAWN_DELAY + 0.3) * Engine.physics_ticks_per_second))
+	t.check(other.global_position.is_equal_approx(SeedLayout.spawn_position(2)), "killed player respawns")
 	other.free()
 	return true
 

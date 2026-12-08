@@ -38,13 +38,21 @@ func play_hit_effects(pos: Vector3) -> void:
 	p.global_position = pos
 
 
+# Server: the shared build quota has room (rebuilding a line cell is free).
+func _quota_ok(cell: Vector3) -> bool:
+	return SeedLayout.is_line_cell(cell) or BuildWorld.of(get_tree()).quota_left() > 0
+
+
 @rpc("any_peer", "call_local")
 func request_floor(pos: Vector3) -> void:
 	if not multiplayer.is_server() or not _sender_owns_me():
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
-	if in_reach and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry):
+	var allowed := (
+		_quota_ok(pos) and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry)
+	)
+	if in_reach and allowed:
 		spawn_floor.rpc(pos)
 
 
@@ -54,7 +62,7 @@ func request_ramp(pos: Vector3, dir: Vector3) -> void:
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
-	if in_reach and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
+	if in_reach and _quota_ok(pos) and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
 		spawn_ramp.rpc(pos, dir.round())
 
 
@@ -74,6 +82,8 @@ func request_deletion(cell: Vector3) -> void:
 	if not multiplayer.is_server() or not _sender_owns_me():
 		return
 	var piece := BuildWorld.of(get_tree()).piece_at(cell)
+	if SeedLayout.is_spawn_cell(BuildWorld.cell_of(cell)):
+		return  # the spawn floors are what the match is played on
 	if piece and global_position.distance_to(piece.global_position) <= SERVER_REACH + BUILD_REACH_SLACK:
 		delete_piece.rpc(BuildWorld.cell_of(cell))
 

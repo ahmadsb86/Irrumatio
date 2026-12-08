@@ -16,6 +16,9 @@ const PLAYER_SCENE := preload("res://player.tscn")
 const TESTS: Array[String] = [
 	"test_snap_axis",
 	"test_seed_layout_spawns_every_piece",
+	"test_spawns_are_at_opposite_ends",
+	"test_landing_on_the_opponent_spawn_scores",
+	"test_build_quota_and_refund",
 	"test_ramp_rotation_round_trip",
 	"test_server_rejects_out_of_reach_floor",
 	"test_server_accepts_in_reach_floor",
@@ -91,13 +94,15 @@ func _clear_world() -> void:
 		child.queue_free()
 
 
-# Fresh player (named "1") on the seed arena, standing still on floor (0, -1, 0).
+# Fresh player (named "1") on the fixture arena (TestArena), standing still on floor (0, -1, 0).
 func _reset_world() -> void:
 	_clear_world()
 	await process_frame
 	player = PLAYER_SCENE.instantiate() as Player
 	player.name = "1"
 	root.add_child(player)
+	BuildWorld.build_quota = 1000  # the fixture arena is crowded; the quota has its own test
+	BuildWorld.of(self).apply_snapshot(TestArena.PIECES)  # the fixture arena most tests aim at
 	player.global_position = Vector3(0, -0.6, 0)
 	await _physics_frames(60)  # let gravity settle the player onto the floor
 
@@ -140,8 +145,9 @@ func test_snap_axis() -> bool:
 
 
 func test_seed_layout_spawns_every_piece() -> bool:
-	check_eq(player.building_registry.size(), SeedLayout.PIECES.size(), "registry matches seed layout")
-	check_eq(_count_buildables(), SeedLayout.PIECES.size(), "one node per seed piece")
+	BuildWorld.of(self).apply_snapshot(SeedLayout.pieces())
+	check_eq(player.building_registry.size(), SeedLayout.LINE_LENGTH, "registry is the line")
+	check_eq(_count_buildables(), SeedLayout.LINE_LENGTH, "one node per line floor")
 	return true
 
 
@@ -281,4 +287,52 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 	check_eq(_count_buildables() - before, 2, "then nothing more until the player moves again")
 	Input.action_release("floor")
 	await _physics_frames(2)
+	return true
+
+
+func test_spawns_are_at_opposite_ends() -> bool:
+	check(SeedLayout.spawn_cell(1) != SeedLayout.spawn_cell(2), "host and client spawn on different floors")
+	check_eq(SeedLayout.opponent_spawn_cell(1), SeedLayout.spawn_cell(2), "the host scores on the client's spawn")
+	check_eq(SeedLayout.opponent_spawn_cell(2), SeedLayout.spawn_cell(1), "the client scores on the host's spawn")
+	var apart := SeedLayout.spawn_cell(1).distance_to(SeedLayout.spawn_cell(2))
+	check(apart >= SeedLayout.LINE_LENGTH - 1, "line length apart")
+	return true
+
+
+# The server decides: the host's player standing on the far end scores once,
+# then waits out the respawn countdown back at its own spawn.
+func test_landing_on_the_opponent_spawn_scores() -> bool:
+	BuildWorld.of(self).apply_snapshot(SeedLayout.pieces())
+	check(not PlayerScore.stands_on(SeedLayout.spawn_cell(1), player.sync_position, 0.0), "own spawn doesn't score")
+	var far := SeedLayout.opponent_spawn_cell(1)
+	player.global_position = far + Vector3(0, 0.5, 0)
+	player.velocity = Vector3.ZERO
+	await _physics_frames(4)
+	check_eq(player.points, 1, "standing on the opponent's spawn floor scores")
+	check(player.respawn_pending, "the scorer waits out the respawn countdown")
+	await _physics_frames(30)
+	check_eq(player.points, 1, "it scores once, not every frame")
+	check(not PlayerScore.stands_on(far, far + Vector3(0, 1.5, 0), 0.0), "jumping over the floor doesn't score")
+	return true
+
+
+func test_build_quota_and_refund() -> bool:
+	var world := BuildWorld.of(self)
+	BuildWorld.build_quota = BuildWorld.BUILD_QUOTA
+	world.apply_snapshot(SeedLayout.pieces())
+	player.global_position = Vector3(5, -0.6, 0)
+	var filled: Array[Vector3] = []
+	for i in BuildWorld.build_quota + 3:
+		var cell := Vector3(5 + i % 3, -1, 1 + i / 3)  # next to the line, inside reach
+		player.global_position = cell + Vector3(0, 0.4, 0)
+		player.request_floor.rpc_id(1, cell)
+		if world.has_piece(cell):
+			filled.append(cell)
+	check_eq(world.quota_used(), BuildWorld.build_quota, "the server stops at the quota")
+	check_eq(world.quota_left(), 0, "no builds left")
+	player.global_position = filled[0] + Vector3(0, 0.4, 0)
+	player.request_deletion.rpc_id(1, filled[0])
+	check_eq(world.quota_left(), 1, "breaking a build gives its slot back")
+	player.request_deletion.rpc_id(1, SeedLayout.spawn_cell(1))
+	check(world.has_piece(SeedLayout.spawn_cell(1)), "spawn floors can't be broken")
 	return true

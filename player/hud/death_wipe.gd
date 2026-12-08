@@ -13,7 +13,7 @@ const COVER_TIME := 0.35
 const HOLD_TIME := 0.25
 const REVEAL_TIME := 0.45
 ## Uncover anyway if the respawn hasn't come this long after a fall wipe.
-const RESPAWN_TIMEOUT := 3.0
+const RESPAWN_TIMEOUT := PlayerHealth.RESPAWN_DELAY + 3.0
 
 enum State { IDLE, COVERING, COVERED, REVEALING }
 

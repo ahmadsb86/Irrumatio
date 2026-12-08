@@ -151,8 +151,7 @@ func test_falling_respawns_at_full_health_with_the_bat() -> bool:
 	t.player._throw_bat(0.0)
 	t.player.health.current = 40.0
 	t.player.global_position = Vector3(0, PlayerMovement.RESPAWN_Y - 1.0, 0)
-	for i in 5:
-		await t.physics_frame
+	await t._physics_frames(ceili((PlayerHealth.RESPAWN_DELAY + 0.3) * Engine.physics_ticks_per_second))
 	t.check(t.player.global_position.y > PlayerMovement.RESPAWN_Y, "back on the arena")
 	t.check(is_equal_approx(t.player.health.current, PlayerHealth.MAX_HEALTH), "full health after a fall")
 	t.check(t.player.has_bat and t.player.held_items.has_bat, "the bat is back after respawning")

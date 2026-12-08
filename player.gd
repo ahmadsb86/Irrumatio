@@ -25,6 +25,10 @@ var health := PlayerHealth.new()
 ## (fists until then). Changed only by spawn_thrown_bat and respawns.
 var has_bat := true
 var _fall_report_timer := 0.0
+## Points scored by landing on the opponent's spawn floor (the server decides, set_points shares it).
+var points := 0
+## Server: true from a death / score / fall until the respawn countdown ends.
+var respawn_pending := false
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -50,6 +54,10 @@ const STATE_MACHINE_PLAYBACK := "parameters/StateMachine/playback"
 
 func _ready() -> void:
 	add_to_group("players")
+	var peer_id := str(name).to_int()
+	global_position = SeedLayout.spawn_position(peer_id)
+	rotation.y = SeedLayout.spawn_yaw(peer_id)
+	sync_position = global_position
 	build_ray.add_exception(self)  # Ignore own body
 
 	# Set authority based on node name (assigned in Main.gd)
@@ -83,6 +91,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		_server_check_score()
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
 		# Update sync vars for others
@@ -159,6 +169,8 @@ func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
 func _server_apply_hit(target: Player, knockback_vector: Vector3, damage: float) -> void:
 	# Knockback runs where the target's movement runs: its owning peer (the
 	# synchronizer's authority; the player node's own authority is always 1).
+	if target.respawn_pending:
+		return
 	var owner_peer := target.synchronizer.get_multiplayer_authority()
 	var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
 	push *= PlayerHealth.knockback_multiplier(target.health.current)  # hurt players fly further
@@ -235,11 +247,43 @@ func _take_hit_damage(amount: float) -> void:
 	set_health.rpc(health.current)
 
 
-## Server only: full health and the bat back; the owning peer moves the player.
+## Server only: full health and the bat back now; the owning peer waits out
+## the countdown (frozen), then moves the player to its spawn floor.
 func _server_respawn() -> void:
+	if respawn_pending:
+		return
+	respawn_pending = true
 	health.reset()
 	has_bat = true
-	respawn_rpc.rpc_id(synchronizer.get_multiplayer_authority())
+	var owner_peer := synchronizer.get_multiplayer_authority()
+	respawn_countdown.rpc_id(owner_peer, PlayerHealth.RESPAWN_DELAY)
+	await get_tree().create_timer(PlayerHealth.RESPAWN_DELAY).timeout
+	respawn_pending = false
+	respawn_rpc.rpc_id(owner_peer)
+
+
+@rpc("authority", "call_local", "reliable")
+func respawn_countdown(seconds: float) -> void:
+	movement.respawn_left = seconds
+
+
+# --- Network: scoring ----------------------------------------------------------
+# The server alone decides: a player standing on the opponent's spawn floor
+# (judged from its synced position) scores, then respawns at its own spawn.
+
+
+func _server_check_score() -> void:
+	if respawn_pending:
+		return
+	var opponent_floor := SeedLayout.opponent_spawn_cell(str(name).to_int())
+	if PlayerScore.stands_on(opponent_floor, sync_position, sync_velocity.y):
+		set_points.rpc(points + 1)
+		_server_respawn()
+
+
+@rpc("authority", "call_local", "reliable")
+func set_points(value: int) -> void:
+	points = value
 
 
 @rpc("authority", "call_local", "reliable")
@@ -249,7 +293,7 @@ func set_health(value: float) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func respawn_rpc() -> void:
-	movement.respawn()
+	movement.respawn(SeedLayout.spawn_position(str(name).to_int()), SeedLayout.spawn_yaw(str(name).to_int()))
 	has_bat = true
 	if held_items:
 		held_items.set_has_bat(true)

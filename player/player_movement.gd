@@ -15,7 +15,6 @@ const SLIDE_SPEED := 10.0
 const JUMP_VELOCITY := 4.0
 const SLIDE_MAX_TIME := 0.5
 const RESPAWN_Y := -10.0
-const RESPAWN_POSITION := Vector3(0, 1, 0)
 
 # Bunny-hop
 const BHOP_BOOST_PER_HOP := 0.08  # extra speed per consecutive hop (normal)
@@ -33,6 +32,8 @@ const FOV_NORMAL := 90.0
 const FOV_MAX := 150.0
 const FOV_LERP_SPEED := 8.0
 
+## Seconds left of the respawn countdown (owning peer); movement is frozen until 0.
+var respawn_left := 0.0
 var body: CharacterBody3D
 var camera: Camera3D
 var hud: CanvasLayer
@@ -66,6 +67,10 @@ func _init(p_body: CharacterBody3D, p_camera: Camera3D, p_hud: CanvasLayer) -> v
 
 
 func physics_step(delta: float) -> void:
+	if respawn_left > 0.0:
+		respawn_left -= delta
+		body.velocity = Vector3.ZERO
+		return
 	var basis := body.global_transform.basis
 
 	# 1. Input
@@ -192,8 +197,10 @@ func has_fallen() -> bool:
 
 
 ## Back to the spawn point, standing still (fell off, or killed).
-func respawn() -> void:
-	body.global_position = RESPAWN_POSITION
+func respawn(spawn: Vector3, yaw: float) -> void:
+	respawn_left = 0.0
+	body.global_position = spawn
+	body.rotation.y = yaw
 	body.velocity = Vector3.ZERO
 	is_sliding = false
 	knocked_back = false

@@ -179,6 +179,8 @@ player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, F
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
+player/player_score.gd         PlayerScore: pure rule for standing on the opponent's spawn floor
+player/hud/match_hud.gd        MatchHud: score, builds left, respawn countdown [owner only]
 player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
@@ -206,11 +208,12 @@ building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distanc
 building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (every peer, no RPC)
-building/seed_layout.gd        SeedLayout: the starting arena pieces
+building/seed_layout.gd        SeedLayout: the line of floors, spawn cells/positions per peer id
 floor.tscn / floor.gd          Buildable floor (class_name Floor)
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
 Items/*.tscn                   Simple held-item models (render layer 16)
-tests/test_runner.gd           Headless tests (placement, server checks, seed layout)
+tests/test_runner.gd           Headless tests (placement, server checks, line, spawns, scoring, quota)
+tests/test_arena.gd            TestArena: the old arena, kept as the fixture most tests aim at
 tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
@@ -226,7 +229,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   one per machine, no RPCs) holds the registry (`Vector3 -> String`: `"floor"` or
   `"ramp:x,y,z"`, the ramp's high end) and the piece nodes, each named after its
   cell (`piece_x_y_z`) so paths match on every peer. `player.building_registry`
-  is a getter for it. Every peer builds the seed arena locally; a joining client
+  is a getter for it. Every peer builds the starting line locally; a joining client
   calls `request_world_state` and replaces it with the server's snapshot.
 - Placement (client): `PlacementRules.find_placement` lists every spot the
   original `attempt_floor` / `attempt_ramp` connections allow next to existing
@@ -296,7 +299,19 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   falling until the server's `respawn_rpc` arrives.
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
-- No scoring yet. Death only respawns.
+- Match rules: the arena is one straight line of `SeedLayout.LINE_LENGTH`
+  floors along +X. The host spawns on the first floor, every other peer on the
+  last (derived from the peer id in the node name, so no RPC assigns it). The
+  server (`player.gd::_server_check_score`) gives a point when a player's synced
+  position stands on the opponent's spawn floor (`PlayerScore`), shares it with
+  `set_points`, and respawns the scorer. Every respawn (death, fall, score)
+  waits `PlayerHealth.RESPAWN_DELAY` (3 s): the server sends `respawn_countdown`
+  to the owner (frozen, `MatchHud` counts down), then `respawn_rpc`. The server
+  ignores hits on a player waiting to respawn.
+- Build quota: at most `BuildWorld.BUILD_QUOTA` player-built pieces exist at
+  once, shared by everyone; the starting line doesn't count. The server refuses
+  builds past it; breaking a piece frees its slot. Spawn floors can't be broken.
+  `MatchHud` shows the slots left.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
@@ -326,6 +341,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   loses damage it would have taken); a client joining late sees other players
   at full health until their next change. A client could fake a fall to heal,
   since it owns its own position (like any movement cheat).
+- Match gaps: a client joining late sees scores at 0 until the next point; a
+  third player would share the client's spawn end.
 - Throw gaps: a client joining late doesn't see bats already in flight. A
   client's copy of a bat can pass through a player for a moment before the
   server's `end_thrown_bat` puts it back where it hit.

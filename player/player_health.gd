@@ -11,6 +11,8 @@ extends RefCounted
 ## KNOCKBACK_MAX_MULTIPLIER.
 
 const MAX_HEALTH := 100.0
+## Seconds between dying (or scoring, or falling) and appearing at spawn.
+const RESPAWN_DELAY := 3.0
 const HIT_DAMAGE := 20.0
 ## A punch, once the bat is thrown: weak, so fists lean on slam damage.
 const FIST_DAMAGE := 5.0

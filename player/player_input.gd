@@ -35,6 +35,9 @@ func handle(event: InputEvent) -> void:
 		var was_visible := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if was_visible else Input.MOUSE_MODE_VISIBLE
 
+	if player.movement.respawn_left > 0.0:
+		return  # waiting to respawn: no looking, swinging or building
+
 	if mouse_motion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.rotate_y(-deg_to_rad(mouse_motion.relative.x) * MOUSE_SENSITIVITY)
 		var change: float = -deg_to_rad(mouse_motion.relative.y) * MOUSE_SENSITIVITY

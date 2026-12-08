@@ -47,8 +47,8 @@ func _finish_smoke_run(seconds: float) -> void:
 	cells.sort()
 	print("[net] %s world: %d pieces, hash %d" % [role, cells.size(), "|".join(cells).hash()])
 	var world := BuildWorld.of(get_tree())
-	var built := world.has_piece(Vector3(-1, -1, 1)) and world.has_piece(Vector3(0, -1, 2))
-	var broken := not world.has_piece(Vector3(0, -1, -1)) and not world.has_piece(Vector3(1, -1, 0))
+	var built := world.has_piece(Vector3(0, -1, 1)) and world.has_piece(Vector3(22, -1, 1))
+	var broken := not world.has_piece(Vector3(1, -1, 0)) and not world.has_piece(Vector3(19, -1, 0))
 	print("[net] %s smoke pieces: built %s, broken %s" % [role, built, broken])
 	get_tree().quit()
 
@@ -62,21 +62,27 @@ func _smoke_build(is_host: bool) -> void:
 		print("[net] smoke build: no local player")
 		return
 	if is_host:
-		me.request_floor.rpc_id(1, Vector3(-1, -1, 1))
-		me.request_deletion.rpc_id(1, Vector3(0, -1, -1))
-	else:
-		me.request_floor.rpc_id(1, Vector3(0, -1, 2))
+		me.request_floor.rpc_id(1, Vector3(0, -1, 1))
 		me.request_deletion.rpc_id(1, Vector3(1, -1, 0))
+	else:
+		me.request_floor.rpc_id(1, Vector3(22, -1, 1))
+		me.request_deletion.rpc_id(1, Vector3(19, -1, 0))
 
 
-# Both players spawn on the same spot, so the host's swing always has the
-# client's player in its hit area.
+# The players spawn at opposite ends of the line, so the host first walks up
+# (a teleport) to 1.5 m from the client, facing it, so its swing has the client in its hit area.
 func _smoke_hit(is_host: bool) -> void:
 	await get_tree().create_timer(4.0 if is_host else 2.0).timeout
 	var me := get_node_or_null(str(multiplayer.get_unique_id())) as Player
 	if me == null:
 		return
 	if is_host:
+		for other: Node in get_tree().get_nodes_in_group("players"):
+			if other != me:
+				me.global_position = other.global_position + Vector3(-1.5, 0.2, 0)
+				me.rotation.y = SeedLayout.spawn_yaw(SeedLayout.HOST_PEER)
+				me.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.3).timeout  # let the server see where we stand
 		var target := MeleeHitArea.find_target(me)
 		print("[net] host swings at %s" % (target.name if target else "nobody"))
 		me.perform_attack_attempt()
