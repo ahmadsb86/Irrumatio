@@ -74,12 +74,12 @@ class Trainer:
         for i in range(args.parallel):
             self.ports.put(BASE_PORT + i * 3)
         self.generation = 0
+        self.baseline = self.tmp / "baseline.json"
+        genome.save_json(baseline_genome(), self.baseline)
         self.population = [genome.random_genome(self.rng) for _ in range(args.population)]
         self.hall_of_fame: list[Path] = []
         if args.resume:
             self._load()
-        self.baseline = self.tmp / "baseline.json"
-        genome.save_json(baseline_genome(), self.baseline)
 
     # --- saving ---------------------------------------------------------------
 
@@ -119,6 +119,11 @@ class Trainer:
             for a, b in zip(order[0::2], order[1::2]):
                 a, b = (a, b) if self.rng.random() < 0.5 else (b, a)
                 games.append((int(a), files[a], int(b), files[b]))
+        for _ in range(self.args.baseline_matches):
+            # The fixed walk-and-swing bot keeps up pressure to fight, not only race.
+            for i in range(n):
+                b = self.baseline
+                games.append((i, files[i], -1, b) if self.rng.random() < 0.5 else (-1, b, i, files[i]))
         if self.hall_of_fame:
             for _ in range(self.args.hof_matches):
                 for i in range(n):
@@ -226,10 +231,11 @@ def main() -> None:
     p.add_argument("--seconds", type=float, default=60.0, help="game seconds per match")
     p.add_argument("--speed", type=float, default=10.0, help="how many times faster than real time")
     p.add_argument("--parallel", type=int, default=12, help="matches at once (each uses 2 game processes)")
+    p.add_argument("--baseline-matches", type=int, default=1, help="matches per genome against the walk-and-swing bot")
     p.add_argument("--elites", type=int, default=4)
     p.add_argument("--tournament", type=int, default=3)
     p.add_argument("--crossover", type=float, default=0.5)
-    p.add_argument("--sigma", type=float, default=0.1, help="mutation size")
+    p.add_argument("--sigma", type=float, default=0.05, help="mutation size")
     p.add_argument("--rate", type=float, default=0.1, help="share of weights each mutation changes")
     p.add_argument("--seed", type=int, default=None)
     args = p.parse_args()

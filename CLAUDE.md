@@ -345,7 +345,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Outputs (`AiActions.Out`, 10): forward, strafe, jump, turn, pitch, attack,
   throw, item, floor, ramp. The brain decides 15 times per game second.
 - `training/train.py` runs the genetic algorithm: population matches, hall of
-  fame matches, fitness = 100 x points - 100 x conceded + 0.5 x damage
+  fame matches, matches against a fixed walk-and-swing bot, fitness = 100 x points - 100 x conceded + 0.5 x damage
   + 10 x progress - 5 x falls, elitism + tournament selection, per-neuron
   crossover, Gaussian mutation. `--ai-speed=K` multiplies `time_scale` and the
   physics tick rate together, so each step is the same size and the game plays
