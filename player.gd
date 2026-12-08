@@ -1,24 +1,16 @@
 class_name Player
-extends CharacterBody3D
+extends PlayerBuildNet
 
 ## The player. Owns the network-facing parts: authority setup, the synced
-## state, and every RPC (hits, throws, knockback, health, building, deletion).
-## Local-only behaviour lives in components (player/, building/) that never
-## send or receive RPCs; see CLAUDE.md's file list.
+## state, and the combat RPCs (hits, throws, knockback, health). The building
+## RPCs live in the base class, PlayerBuildNet (player_build_net.gd), on this
+## same node. Local-only behaviour lives in components (player/, building/)
+## that never send or receive RPCs; see CLAUDE.md's file list.
 
-const SERVER_REACH := 4.5
 ## Server: a fall report counts while its copy of the player is this far
 ## (metres) above the respawn line, since that copy lags behind.
 const FALL_SLACK := 2.0
 const FALL_REPORT_INTERVAL := 0.25
-
-# Building tracker: grid cell (Vector3) -> "floor" or "ramp:x,y,z". One shared
-# copy per machine (BuildWorld), updated only by spawn_* / delete_piece.
-var building_registry: Dictionary:
-	get:
-		return BuildWorld.of(get_tree()).registry
-
-var particle_scene: PackedScene = preload("res://HitParticles.tscn")
 
 # Local-only components (null on peers that don't own this player, except movement).
 var movement: PlayerMovement
@@ -132,11 +124,7 @@ func _build_now(kind: String) -> void:
 		request_ramp.rpc_id(1, p.pos, p.dir)
 
 
-func is_buildable_at_location(target_pos: Vector3) -> bool:
-	return BuildWorld.of(get_tree()).has_piece(target_pos)
-
-
-# --- Network: combat, building, deletion ------------------------------------
+# --- Network: combat --------------------------------------------------------
 # Clients send requests to the server (rpc_id(1, ...)); the server validates
 # and broadcasts the result. Change these only with care: see CLAUDE.md.
 
@@ -152,12 +140,6 @@ func perform_attack_attempt() -> void:
 		var cell: Variant = BuildWorld.piece_cell(build_ray.get_collider())
 		if cell != null:
 			request_deletion.rpc_id(1, cell)
-
-
-# True when the RPC being handled was sent by the peer that owns this player,
-# so a client can't act through another player's node (and their position).
-func _sender_owns_me() -> bool:
-	return multiplayer.get_remote_sender_id() == str(name).to_int()
 
 
 @rpc("any_peer", "call_local")
@@ -299,76 +281,3 @@ func report_slam(cell: Vector3) -> void:
 func receive_knockback_rpc(strength_vector: Vector3) -> void:
 	velocity += strength_vector
 	movement.start_knockback()  # local only: lets the push carry before input takes over again
-
-
-@rpc("authority", "call_local", "unreliable")
-func play_hit_effects(pos: Vector3) -> void:
-	var p := particle_scene.instantiate() as Node3D
-	get_tree().root.add_child(p)
-	p.global_position = pos
-
-
-@rpc("any_peer", "call_local")
-func request_floor(pos: Vector3) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
-		return
-	pos = BuildWorld.cell_of(pos)
-	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + 2.0
-	if in_reach and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry):
-		spawn_floor.rpc(pos)
-
-
-@rpc("any_peer", "call_local")
-func request_ramp(pos: Vector3, dir: Vector3) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
-		return
-	pos = BuildWorld.cell_of(pos)
-	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + 2.0
-	if in_reach and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
-		spawn_ramp.rpc(pos, dir.round())
-
-
-@rpc("authority", "call_local", "reliable")
-func spawn_floor(pos: Vector3) -> void:
-	BuildWorld.of(get_tree()).add_piece(pos, PlacementRules.FLOOR)
-
-
-@rpc("authority", "call_local", "reliable")
-func spawn_ramp(pos: Vector3, dir: Vector3) -> void:
-	BuildWorld.of(get_tree()).add_piece(pos, BuildWorld.ramp_type(dir))
-
-
-# Pieces are addressed by grid cell, which is the same on every peer.
-@rpc("any_peer", "call_local")
-func request_deletion(cell: Vector3) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
-		return
-	var piece := BuildWorld.of(get_tree()).piece_at(cell)
-	if piece and global_position.distance_to(piece.global_position) <= SERVER_REACH + 2.0:
-		delete_piece.rpc(BuildWorld.cell_of(cell))
-
-
-@rpc("authority", "call_local", "reliable")
-func delete_piece(cell: Vector3) -> void:
-	var world := BuildWorld.of(get_tree())
-	var piece := world.piece_at(cell)
-	if piece:
-		play_hit_effects(piece.global_position)
-	world.remove_piece(cell)
-
-
-func _ask_for_world_state() -> void:
-	request_world_state.rpc_id(1)
-
-
-# A client that just joined asks for the arena as the server has it now.
-@rpc("any_peer", "reliable")
-func request_world_state() -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
-		return
-	receive_world_state.rpc_id(multiplayer.get_remote_sender_id(), building_registry)
-
-
-@rpc("authority", "reliable")
-func receive_world_state(pieces: Dictionary) -> void:
-	BuildWorld.of(get_tree()).apply_snapshot(pieces)

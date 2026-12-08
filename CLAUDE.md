@@ -41,6 +41,8 @@ expensive kind of bug in this project, so:
    Ask first, even for "harmless" renames or refactors. An RPC is addressed by
    node path and method name, so moving or renaming it breaks the protocol.
 2. **All RPCs live in `player.gd`** (or another file named in this section).
+   `player_build_net.gd` (`PlayerBuildNet`) is the base class of `Player`, so
+   its building RPCs sit on the same player node, under the same names.
    Component scripts (`player/`, `building/`) must never declare or send RPCs.
    They compute things and return them; `player.gd` does the networking.
 3. **The server decides shared state.** Shared state is:
@@ -169,9 +171,10 @@ expensive kind of bug in this project, so:
 
 ```
 Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawning   [NETWORK]
-player.tscn / player.gd        Player root: authority setup, synced state, ALL RPCs [NETWORK]
-                               (hits, knockback, health, slams, respawn, build
-                               requests, spawn, deletion)
+player.tscn / player.gd        Player root: authority setup, synced state, combat RPCs [NETWORK]
+                               (hits, throws, knockback, health, slams, respawn)
+player_build_net.gd            PlayerBuildNet, Player's base class: building RPCs   [NETWORK]
+                               (build requests, spawn, deletion, world snapshot)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
@@ -234,7 +237,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking
   ahead still builds the floor ahead). The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
   the grid). Nothing valid on the ray = nothing built. `player._build_now`
-  sends `request_floor` / `request_ramp` via `rpc_id(1)`.
+  sends `request_floor` / `request_ramp` (in `player_build_net.gd`) via `rpc_id(1)`.
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
   `PlacementRules.is_allowed` (cell free + original connection rules), then
   `spawn_floor` / `spawn_ramp` broadcast to everyone.

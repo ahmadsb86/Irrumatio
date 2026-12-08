@@ -2,7 +2,7 @@ class_name SeedLayout
 extends RefCounted
 
 ## The starting arena every match loads with: registry key -> piece type,
-## in the same format as player.gd's building_registry ("floor" or "ramp:x,y,z").
+## in the same format as the player's building_registry ("floor" or "ramp:x,y,z").
 ## Press P in game to print the current registry in this format.
 
 const PIECES := {

@@ -168,7 +168,7 @@ static func parse_dir(s: String) -> Vector3:
 	return Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
 
 
-## The rotation.y spawn_ramp gives a ramp pointing `dir` (mirrors player.gd).
+## The rotation.y spawn_ramp gives a ramp pointing `dir` (mirrors player_build_net.gd).
 static func ramp_yaw(dir: Vector3) -> float:
 	if dir.x > 0:
 		return deg_to_rad(180)
