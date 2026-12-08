@@ -144,6 +144,15 @@ static func is_allowed(kind: String, pos: Vector3, dir: Vector3, registry: Dicti
 	return candidates(kind, dir.round(), registry, pos, 3.0).has(pos)
 
 
+## True when a ramp at `pos` would sit behind a player standing at `feet` and
+## facing `facing` (its centre is behind the feet along the facing axis).
+## Not one of the connection rules: BuildController applies it on top of them.
+static func ramp_behind(pos: Vector3, feet: Vector3, facing: Vector3) -> bool:
+	var offset := pos - feet
+	offset.y = 0.0
+	return offset.dot(facing) < 0.0
+
+
 ## The grid cell a piece at `pos` occupies (see the header comment).
 static func cell_box(kind: String, pos: Vector3) -> AABB:
 	var bottom := pos.y if kind == FLOOR else pos.y - 1.0

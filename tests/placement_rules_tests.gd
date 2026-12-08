@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_rules_skip_own_cell",
 	"test_rules_build_on_crosshair",
 	"test_rules_no_floor_hidden_behind_ramp",
+	"test_rules_no_ramp_behind_you",
 ]
 
 const NORTH := Vector3(0, 0, -1)
@@ -105,6 +106,23 @@ func test_rules_build_on_crosshair() -> bool:
 	var diag := (Vector3(1, -1, -1) - EYE).normalized()
 	var diag_pos: Variant = PlacementRules.find_placement("floor", EYE, diag, REACH, NORTH, reg).get("pos")
 	t.check_eq(diag_pos, Vector3(1, -1, -1), "diagonal tile under the crosshair")
+	return true
+
+
+# Walked from a floor onto a fresh ramp, facing up it: the connection rules
+# allow a ramp on the floor just left (behind you, the sandwich), but the
+# separate behind check refuses it, while the next ramp up ahead is still fine.
+func test_rules_no_ramp_behind_you() -> bool:
+	var reg := {Vector3(0, -1, 0): "floor", Vector3(0, 0, -1): "ramp:0,0,-1"}
+	var feet := Vector3(0, -0.4, -1.1)  # halfway up the ramp
+	var behind := Vector3(0, 0, 0)  # a ramp standing on the floor just left
+	t.check(PlacementRules.candidates("ramp", NORTH, reg, feet, 3.0).has(behind), "rules offer the ramp behind")
+	t.check(PlacementRules.ramp_behind(behind, feet, NORTH), "a ramp behind you is refused")
+	t.check(not PlacementRules.ramp_behind(Vector3(0, 1, -2), feet, NORTH), "the next ramp up ahead is allowed")
+	t.check(
+		not PlacementRules.ramp_behind(Vector3(0, 0, -1), Vector3(0, -0.6, 0), NORTH), "a ramp just ahead is allowed"
+	)
+	t.check(PlacementRules.ramp_behind(Vector3(1, 0, 0), Vector3(0, -0.6, 0), EAST * -1.0), "behind works on X too")
 	return true
 
 

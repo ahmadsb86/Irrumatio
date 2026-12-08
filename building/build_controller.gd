@@ -64,7 +64,13 @@ func placement_for(kind: String) -> Dictionary:
 	# Stop the ray at the first piece it touches, so nothing is built behind walls.
 	if build_ray.is_colliding():
 		max_t = minf(max_t, origin.distance_to(build_ray.get_collision_point()))
-	return PlacementRules.find_placement(kind, origin, full.normalized(), max_t, facing(), player.building_registry)
+	var p := PlacementRules.find_placement(kind, origin, full.normalized(), max_t, facing(), player.building_registry)
+	# Checked apart from the connection rules on purpose: the rules allow a ramp
+	# continuing down behind you, and holding the button on a fresh ramp would
+	# then drop one there and sandwich you between the two.
+	if kind == RAMP and not p.is_empty() and PlacementRules.ramp_behind(p.pos, player.global_position, facing()):
+		return {}
+	return p
 
 
 ## The grid axis the player's body faces (yaw only, so pitch never flips it).
