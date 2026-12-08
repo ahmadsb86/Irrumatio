@@ -284,7 +284,8 @@ func _server_check_score() -> void:
 	var opponent_floor := SeedLayout.opponent_spawn_cell(str(name).to_int())
 	if PlayerScore.stands_on(opponent_floor, sync_position, sync_velocity.y):
 		set_points.rpc(points + 1)
-		_server_respawn()
+		for p: Player in get_tree().get_nodes_in_group("players"):
+			p._server_respawn()  # a point resets everyone to their spawn
 
 
 @rpc("authority", "call_local", "reliable")
