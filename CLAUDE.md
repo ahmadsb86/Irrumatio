@@ -237,7 +237,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
     screen height), each `RANGE` long. A ray stops at the first player or
     built piece; the nearest opponent any ray reaches is hit.
     `HitBoxOverlay` draws that rectangle's corners while the bat is held.
-  - A player hit sends `handle_hit`; the server checks the sender and reach,
+  - A player hit sends `handle_hit`; the server checks the sender, reach and
+    that the attacker faces the target (`MeleeHitArea.server_facing_ok`, yaw
+    within `SERVER_MAX_HIT_ANGLE_DEG`),
     caps the knockback at `KNOCKBACK_STRENGTH`, and sends
     `receive_knockback_rpc` to the target's OWNING peer (its synchronizer's
     authority; the player node's own authority is always 1).
@@ -278,8 +280,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   at full health until their next change; falling off the map respawns without
   touching health.
 - Other known networking gaps: knockback is applied on the hit player's own
-  client (it owns its movement), the hit area is checked only by the attacker
-  (the server checks reach), and the 0.15 s ground time before building is
+  client (it owns its movement), the exact hit area is checked only by the
+  attacker (the server checks reach and facing), and the 0.15 s ground time before building is
   only checked on the client.
 - The smoke run (`--smoke-build`) builds and breaks a piece on host (before the
   client joins) and client, then fails if their worlds differ. `--smoke-hit`

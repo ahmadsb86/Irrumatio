@@ -160,7 +160,9 @@ func handle_hit(target_path: NodePath, knockback_vector: Vector3) -> void:
 	var target_node := get_node_or_null(target_path) as Player
 	if target_node == null or target_node == self:
 		return
-	if global_position.distance_to(target_node.global_position) <= SERVER_REACH:
+	var in_reach := global_position.distance_to(target_node.global_position) <= SERVER_REACH
+	# sync_rotation is the attacker's latest reported yaw, so this checks the way it really faces.
+	if in_reach and MeleeHitArea.server_facing_ok(global_position, sync_rotation, target_node.global_position):
 		# Knockback runs where the target's movement runs: its owning peer (the
 		# synchronizer's authority; the player node's own authority is always 1).
 		var owner_peer := target_node.synchronizer.get_multiplayer_authority()

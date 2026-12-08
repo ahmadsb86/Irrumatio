@@ -12,6 +12,7 @@ const TESTS: Array[String] = [
 	"test_no_hit_out_of_range",
 	"test_no_hit_through_a_piece",
 	"test_no_hit_behind_you",
+	"test_server_rejects_hit_behind_the_attacker",
 	"test_hitting_a_player_knocks_back_and_keeps_builds",
 	"test_knockback_holds_fov_until_landing",
 	"test_mouse_look_turns_the_player",
@@ -93,6 +94,23 @@ func test_no_hit_behind_you() -> bool:
 		await _aim(0.0)
 		t.check(MeleeHitArea.find_target(t.player) == null, "opponent %.1f m behind is missed" % z)
 		other.free()
+	return true
+
+
+# A client that claims a hit on a player behind it is refused by the server,
+# even when the request itself looks fine.
+func test_server_rejects_hit_behind_the_attacker() -> bool:
+	var other := _opponent(Vector3(0, STAND_Y, 1.0))  # behind: the player faces -Z
+	other.synchronizer.set_multiplayer_authority(1)
+	await _aim(0.0)
+	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, 5))
+	t.check(other.movement.knockback_timer == 0.0, "no knockback for a target behind")
+	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "no damage for a target behind")
+	other.global_position = Vector3(0, STAND_Y, -1.0)  # now in front
+	await _aim(0.0)
+	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, -5))
+	t.check(other.movement.knockback_timer > 0.0, "a target in front is still hit")
+	other.free()
 	return true
 
 

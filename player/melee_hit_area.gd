@@ -23,6 +23,12 @@ const RANGE := 1.5  # was 3.0
 const KNOCKBACK_STRENGTH := 7.0  # was 20: far too strong
 ## Upward share of the knockback direction (0 = flat push).
 const KNOCKBACK_LIFT := 0.5
+## Server check: widest angle (degrees, horizontal) between where the attacker
+## faces and the target. The hit box only reaches ~25 degrees to the side, so
+## this leaves room for lag and for a target right up close.
+const SERVER_MAX_HIT_ANGLE_DEG := 75.0
+## Closer than this (metres, horizontal) the direction means little: allowed.
+const SERVER_POINT_BLANK := 0.5
 ## What a ray can touch: players (bit 4) and built pieces (bit 8).
 const RAY_MASK := 4 | 8
 
@@ -65,6 +71,17 @@ static func ray_points(box: Rect2) -> Array[Vector2]:
 			var share := Vector2(float(col) / (RAY_GRID.x - 1), float(row) / (RAY_GRID.y - 1))
 			points.append(box.position + box.size * share)
 	return points
+
+
+## Server: true when an attacker at `from`, facing yaw `attacker_yaw`, can be
+## swinging at a target at `to`. Stops a client hitting players behind it.
+static func server_facing_ok(from: Vector3, attacker_yaw: float, to: Vector3) -> bool:
+	var toward := to - from
+	toward.y = 0.0
+	if toward.length() < SERVER_POINT_BLANK:
+		return true
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, attacker_yaw)
+	return forward.angle_to(toward) <= deg_to_rad(SERVER_MAX_HIT_ANGLE_DEG)
 
 
 ## The knockback the server should apply: away from the attacker, lifted a bit.
