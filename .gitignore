@@ -9,6 +9,4 @@
 .summer/local/
 .summer/captures/
 
-# AI training runs (checkpoints, logs, temp files); training/best.json is kept
-training/runs/
 __pycache__/

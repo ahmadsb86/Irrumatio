@@ -57,9 +57,6 @@ func _initialize() -> void:
 	var throw_tests := ThrowTests.new(self)
 	for t: String in ThrowTests.TESTS:
 		suites[t] = throw_tests
-	var ai_tests := AiTests.new(self)
-	for t: String in AiTests.TESTS:
-		suites[t] = ai_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]
