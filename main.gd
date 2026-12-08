@@ -104,8 +104,11 @@ func _smoke_throw_at_host(me: Player) -> void:
 	me.camera.rotation.x = 0.0
 	await get_tree().create_timer(0.3).timeout  # let the server see where we stand
 	me._throw_bat(1.0)
-	await get_tree().create_timer(0.5).timeout
-	print("[net] client sees its thrown bat: %s, fists: %s" % [me.has_node("ThrownBat"), not me.held_items.has_bat])
+	var saw_bat := false  # it vanishes right after hitting, so watch for it
+	for i in 120:
+		await get_tree().physics_frame
+		saw_bat = saw_bat or me.has_node("ThrownBat")
+	print("[net] client sees its thrown bat: %s, fists: %s" % [saw_bat, not me.held_items.has_bat])
 
 
 # The host reports seeing the client's bat and being hit by it.

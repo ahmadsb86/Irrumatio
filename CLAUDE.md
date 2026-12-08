@@ -178,6 +178,7 @@ player/player_animation.gd     PlayerAnimation: body animation state, remote smo
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
 player/health_bar.gd           HealthBar: health along the bottom of the screen       [owner only]
+player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
 player/held_items.gd           HeldItems: bat (or fists) + build tool in the viewmodel hand [owner only]
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
@@ -261,7 +262,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
 - Throwing (right mouse, `PlayerInput.THROW_BUTTON`, bat held): holding charges
   for up to `BatThrow.MAX_CHARGE_TIME` while `ArmWindup` (a `SkeletonModifier3D`
-  on the hand skeleton) draws the arm back; releasing plays `slice` and calls
+  on the hand skeleton, turning bones about view-space axes) swings the arm up
+  and back while `ChargeBar` fills; releasing plays `slice` and calls
   `player._throw_bat(charge)` → `request_throw`. The server checks the sender,
   that it still has the bat (`has_bat`), the direction against its yaw (same
   75° as a swing) and the launch point (`ORIGIN_SLACK`), picks the speed itself
@@ -269,7 +271,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   flies the same parabola (`ThrownBat`, child `ThrownBat` of the thrower);
   only the server's copy checks players and ends it with `end_thrown_bat`. A
   player hit goes through `_server_apply_hit` like a swing (`HIT_DAMAGE`,
-  knockback the way the bat flew). The bat lies `LINGER_TIME` s, then goes.
+  knockback the way the bat flew). In the world the bat is drawn at
+  `ThrownBat.MODEL_SCALE` (a third of the held model) and vanishes
+  `LINGER_TIME` (0.1 s) after it stops.
 - Fists: after a throw `has_bat` is false (server + owning peer) until the
   next respawn. Swings play `punch` and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.

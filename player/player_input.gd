@@ -79,12 +79,17 @@ func handle(event: InputEvent) -> void:
 func tick(delta: float) -> void:
 	if is_charging():
 		_charge_time += delta
-	var charge := BatThrow.charge_fraction(_charge_time) if is_charging() else 0.0
-	player.held_items.windup.amount = 1.0 - pow(1.0 - charge, 2.0)  # quick at first, settling at full
+	var drawn := maxf(charge(), 0.0)
+	player.held_items.windup.amount = 1.0 - pow(1.0 - drawn, 2.0)  # quick at first, settling at full
 
 
 func is_charging() -> bool:
 	return _charge_time >= 0.0
+
+
+## The throw's charge (0..1) while charging, otherwise -1.
+func charge() -> float:
+	return BatThrow.charge_fraction(_charge_time) if is_charging() else -1.0
 
 
 func _cancel_charge() -> void:
@@ -94,10 +99,10 @@ func _cancel_charge() -> void:
 func _release_throw() -> void:
 	if not is_charging():
 		return
-	var charge := BatThrow.charge_fraction(_charge_time)
+	var power := BatThrow.charge_fraction(_charge_time)
 	_cancel_charge()
 	player.hand_cam_playback.travel("slice")  # the arm whips forward
-	player._throw_bat(charge)
+	player._throw_bat(power)
 
 
 func _swing() -> void:

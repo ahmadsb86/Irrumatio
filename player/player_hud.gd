@@ -2,13 +2,14 @@ class_name PlayerHud
 extends RefCounted
 
 ## The local player's HUD pieces: debug readout, bat hit-box corners, knockback
-## vignette and health bar. Owning peer only; never sends RPCs.
+## vignette, health bar and throw charge bar. Owning peer only; never sends RPCs.
 
 var player: Player
 var debug_hud: DebugHud
 var hit_box_overlay: HitBoxOverlay
 var knockback_vignette: KnockbackVignette
 var health_bar: HealthBar
+var charge_bar: ChargeBar
 
 
 func _init(p_player: Player) -> void:
@@ -22,6 +23,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(knockback_vignette)
 	health_bar = HealthBar.new()
 	hud.add_child(health_bar)
+	charge_bar = ChargeBar.new()
+	hud.add_child(charge_bar)
 
 
 ## Call once per rendered frame.
@@ -29,6 +32,7 @@ func update(delta: float) -> void:
 	debug_hud.update(delta, player.velocity, player.movement.bhop_count)
 	knockback_vignette.update(delta, player.movement.knocked_back)
 	health_bar.update(player.health.current)
+	charge_bar.update(player.player_input.charge())
 	hit_box_overlay.visible = player.held_items.equipped == HeldItems.BAT
 
 

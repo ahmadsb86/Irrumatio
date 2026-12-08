@@ -12,6 +12,7 @@ const TESTS: Array[String] = [
 	"test_server_checks_a_throw",
 	"test_thrown_bat_hits_like_a_swing",
 	"test_fists_deal_less_damage",
+	"test_a_landed_bat_vanishes_at_once",
 	"test_holding_right_click_draws_the_arm_back_then_throws",
 	"test_falling_respawns_at_full_health_with_the_bat",
 ]
@@ -112,6 +113,20 @@ func test_fists_deal_less_damage() -> bool:
 	return true
 
 
+# Thrown straight down at the floor the player stands on: it stops there and
+# is gone a moment later.
+func test_a_landed_bat_vanishes_at_once() -> bool:
+	await _aim(-1.5)
+	t.player._throw_bat(0.0)
+	for i in 30:
+		await t.physics_frame
+	var bat := _thrown_bat()
+	t.check(bat == null or not bat.flying, "the bat stops on the floor")
+	await t.create_timer(ThrownBat.LINGER_TIME + 0.1).timeout
+	t.check(not is_instance_valid(bat) or bat.is_queued_for_deletion(), "and is gone right after")
+	return true
+
+
 func test_holding_right_click_draws_the_arm_back_then_throws() -> bool:
 	await _aim(0.0)
 	var press := InputEventMouseButton.new()
@@ -120,12 +135,14 @@ func test_holding_right_click_draws_the_arm_back_then_throws() -> bool:
 	t.player.player_input.handle(press)
 	t.player.player_input.tick(BatThrow.MAX_CHARGE_TIME)
 	t.check(t.player.held_items.windup.amount > 0.99, "a full charge draws the arm all the way back")
+	t.check(is_equal_approx(t.player.player_input.charge(), 1.0), "the charge bar is full")
 	var release := press.duplicate() as InputEventMouseButton
 	release.pressed = false
 	t.player.player_input.handle(release)
 	t.player.player_input.tick(0.0)
 	t.check(is_zero_approx(t.player.held_items.windup.amount), "the arm comes forward on release")
 	t.check(_thrown_bat() != null, "releasing throws the bat")
+	t.check(t.player.player_input.charge() < 0.0, "the charge bar hides after the throw")
 	t.check(not t.player.held_items.has_bat and not t.player.held_items.can_throw(), "fists in hand")
 	return true
 

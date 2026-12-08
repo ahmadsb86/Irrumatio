@@ -19,16 +19,19 @@ const WORLD_MASK := 1 | 2 | 8
 ## Visible to the world camera, which leaves out the viewmodel's layer 16.
 const WORLD_RENDER_LAYER := 1
 const SPIN_SPEED := 18.0  # radians per second
-## The bat model's pivot is its handle; spin it about its middle instead.
+## The held bat model is sized for the viewmodel; in the world it is shrunk.
+const MODEL_SCALE := 1.0 / 3.0
+## The bat model's pivot is its handle; spin it about its middle instead
+## (BatItem.tscn units, before MODEL_SCALE).
 const MODEL_MIDDLE := 0.37
-const LINGER_TIME := 3.0  # how long a stopped bat stays on the ground
+const LINGER_TIME := 0.1  # a stopped bat vanishes almost at once
 const MAX_FLIGHT_TIME := 6.0
 ## A player's body, from its origin: the axis of a vertical capsule (around
 ## player.tscn's 0.6 m tall cylinder and the model's feet) and its radius, plus
 ## the bat's own thickness.
 const BODY_BOTTOM := -0.4
 const BODY_TOP := 0.25
-const HIT_RADIUS := 0.3
+const HIT_RADIUS := 0.25
 
 var flying := false
 var _thrower: Player
@@ -50,7 +53,8 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	_spinner = Node3D.new()
 	add_child(_spinner)
 	var model := BAT_SCENE.instantiate() as Node3D
-	model.position = Vector3.DOWN * MODEL_MIDDLE
+	model.scale = Vector3.ONE * MODEL_SCALE
+	model.position = Vector3.DOWN * MODEL_MIDDLE * MODEL_SCALE
 	_spinner.add_child(model)
 	for mesh: Node in model.find_children("*", "MeshInstance3D"):
 		(mesh as MeshInstance3D).layers = WORLD_RENDER_LAYER
@@ -82,8 +86,8 @@ func _physics_process(delta: float) -> void:
 			landed.emit(end)
 
 
-## Every peer: the server says the bat stops here. It lies there a moment,
-## unless it fell out of the arena.
+## Every peer: the server says the bat stops here. It shows there for a
+## blink (LINGER_TIME), or not at all if it fell out of the arena.
 func rest_at(pos: Vector3) -> void:
 	flying = false
 	global_position = pos
