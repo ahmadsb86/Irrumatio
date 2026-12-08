@@ -15,7 +15,7 @@ extends RefCounted
 const BOX_SIZE := Vector2(0.44, 0.28)
 ## Farthest a body part may be from the camera and still be hit (metres).
 const RANGE := 3.0
-const KNOCKBACK_STRENGTH := 20.0
+const KNOCKBACK_STRENGTH := 7.0  # was 20: far too strong
 ## Upward share of the knockback direction (0 = flat push).
 const KNOCKBACK_LIFT := 0.5
 ## The player's body box (matches the collision cylinder in player.tscn).
