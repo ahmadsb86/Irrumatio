@@ -12,7 +12,7 @@ extends RefCounted
 ## (and PlayerMovement.KNOCKBACK_* for how long the push overrides control).
 
 ## Rectangle size as a fraction of the screen height (width, height), centred.
-const BOX_SIZE := Vector2(0.22, 0.28)
+const BOX_SIZE := Vector2(0.44, 0.28)
 ## Farthest a body part may be from the camera and still be hit (metres).
 const RANGE := 3.0
 const KNOCKBACK_STRENGTH := 20.0

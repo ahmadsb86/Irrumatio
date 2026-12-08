@@ -176,7 +176,7 @@ player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, F
 player/debug_hud.gd            DebugHud: FPS / speed / bhop labels                   [owner only]
 player/held_items.gd           HeldItems: bat + build tool in the viewmodel hand     [owner only]
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
-player/hit_box_overlay.gd      HitBoxOverlay: outline of the hit box while the bat is held [owner only]
+player/hit_box_overlay.gd      HitBoxOverlay: corners of the hit box while the bat is held [owner only]
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
 building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distance maths
@@ -227,7 +227,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   - `MeleeHitArea.find_target` picks the nearest opponent with any part of
     their body box inside the centre-screen rectangle (`BOX_SIZE`, a fraction
     of screen height), within `RANGE`, and not fully hidden behind pieces.
-    `HitBoxOverlay` draws that rectangle while the bat is held.
+    `HitBoxOverlay` draws that rectangle's corners while the bat is held.
   - A player hit sends `handle_hit`; the server checks the sender and reach,
     caps the knockback at `KNOCKBACK_STRENGTH`, and sends
     `receive_knockback_rpc` to the target's OWNING peer (its synchronizer's

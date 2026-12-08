@@ -59,7 +59,7 @@ func test_hit_area_is_wider_than_a_ray() -> bool:
 
 
 func test_no_hit_outside_the_box() -> bool:
-	var other := _opponent(Vector3(1.6, STAND_Y, -2))
+	var other := _opponent(Vector3(2.4, STAND_Y, -2))
 	await _aim(0.0)
 	t.check(MeleeHitArea.find_target(t.player) == null, "opponent far to the side is missed")
 	other.free()
