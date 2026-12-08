@@ -28,7 +28,7 @@ func is_buildable_at_location(target_pos: Vector3) -> bool:
 # True when the RPC being handled was sent by the peer that owns this player,
 # so a client can't act through another player's node (and their position).
 func _sender_owns_me() -> bool:
-	return multiplayer.get_remote_sender_id() == str(name).to_int()
+	return ReplayDriver.active or multiplayer.get_remote_sender_id() == str(name).to_int()  # replay owns both
 
 
 @rpc("authority", "call_local", "unreliable")

@@ -73,7 +73,8 @@ func _ready() -> void:
 	build_ray.add_exception(self)  # Ignore own body
 
 	# Set authority based on node name (assigned in Main.gd)
-	synchronizer.set_multiplayer_authority(str(name).to_int())
+	# A dev-only replay (--replay) runs both players in one offline process, so it owns both.
+	synchronizer.set_multiplayer_authority(1 if ReplayDriver.active else str(name).to_int())
 	camera.current = synchronizer.is_multiplayer_authority()
 	movement = PlayerMovement.new(self, camera, hud)
 	animation = PlayerAnimation.new(self)

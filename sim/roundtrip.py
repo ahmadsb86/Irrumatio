@@ -57,7 +57,7 @@ def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
         x = float(rng.uniform(0.5, x_max))
         starts[0] = {"pos": (x, -0.62, float(rng.uniform(-0.2, 0.2))), "yaw": float(rng.uniform(-math.pi, math.pi)), "pitch": float(rng.uniform(-0.6, 0.3))}
         if both:
-            starts[1] = {"pos": (x + float(rng.uniform(0.6, 1.6)), -0.62, float(rng.uniform(-0.3, 0.3))), "yaw": math.pi / 2, "pitch": 0.0}
+            starts[1] = {"pos": (min(x + float(rng.uniform(0.6, 1.6)), x_max), -0.62, float(rng.uniform(-0.3, 0.3))), "yaw": math.pi / 2, "pitch": 0.0}
     players = (0, 1) if both else (0,)
     for p in players:
         t = 0
@@ -111,6 +111,7 @@ def simulate(clips: list, device: str = "cpu"):
         pieces.append(_piece_sets(m))
         slams.append((m.slams != before).cpu().numpy())
         m.run_timers()
+    print(f"sim events: hits {int(m.hits.sum())}, slams {int(m.slams.sum())}, deaths {int(m.deaths.sum())}, falls {int(m.falls.sum())}")
     return np.stack(rows, 1), pieces, np.stack(slams, 1)
 
 
