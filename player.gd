@@ -29,6 +29,7 @@ var debug_hud: DebugHud
 var held_items: HeldItems
 var build_controller: BuildController
 var hit_box_overlay: HitBoxOverlay
+var knockback_vignette: KnockbackVignette
 
 # Networking Variables (Synced via MultiplayerSynchronizer)
 @export var sync_position: Vector3
@@ -80,6 +81,8 @@ func _ready() -> void:
 		debug_hud = DebugHud.new(hud)
 		hit_box_overlay = HitBoxOverlay.new()
 		hud.add_child(hit_box_overlay)
+		knockback_vignette = KnockbackVignette.new()
+		hud.add_child(knockback_vignette)
 	else:
 		hud.hide()
 		_hide_hand_cam_rig()
@@ -97,6 +100,8 @@ func _hide_hand_cam_rig() -> void:
 func _process(delta: float) -> void:
 	if debug_hud:
 		debug_hud.update(delta, velocity, movement.bhop_count)
+	if knockback_vignette:
+		knockback_vignette.update(delta, movement.knocked_back)
 
 
 func _physics_process(delta: float) -> void:

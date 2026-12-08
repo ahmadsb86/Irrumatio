@@ -42,6 +42,9 @@ var bhop_count := 0
 var time_on_ground := 0.0
 var prev_h_speed := 0.0
 var knockback_timer := 0.0
+## True from a knockback until the player lands again: the FOV holds still and
+## the HUD shows a red vignette instead (KnockbackVignette).
+var knocked_back := false
 
 var is_drifting := false
 var drift_dir := Vector3.ZERO  # the direction actually used for movement while drifting
@@ -158,10 +161,14 @@ func physics_step(delta: float) -> void:
 	prev_h_speed = Vector2(body.velocity.x, body.velocity.z).length()
 	body.move_and_slide()
 
+	if knocked_back and knockback_timer <= 0.0 and body.is_on_floor():
+		knocked_back = false
+
 	if body.global_position.y < RESPAWN_Y:
 		body.global_position = RESPAWN_POSITION
 		body.velocity = Vector3.ZERO
 		is_sliding = false
+		knocked_back = false
 
 	_update_speed_feedback(delta, h_speed)
 
@@ -169,14 +176,17 @@ func physics_step(delta: float) -> void:
 ## Called when a knockback lands on this player (see player.gd receive_knockback_rpc).
 func start_knockback() -> void:
 	knockback_timer = KNOCKBACK_TIME
+	knocked_back = true
 	is_sliding = false
 
 
-# FOV widens with horizontal speed; speed lines zoom while drifting.
+# FOV widens with horizontal speed (but not from a knockback's push); speed
+# lines zoom while drifting.
 func _update_speed_feedback(delta: float, h_speed: float) -> void:
-	var speed_t := clampf((h_speed - SPEED) / (SLIDE_SPEED - SPEED), 0.0, 1.0)
-	var target_fov: float = lerp(FOV_NORMAL, FOV_MAX, speed_t)
-	camera.fov = lerp(camera.fov, target_fov, FOV_LERP_SPEED * delta)
+	if not knocked_back:
+		var speed_t := clampf((h_speed - SPEED) / (SLIDE_SPEED - SPEED), 0.0, 1.0)
+		var target_fov: float = lerp(FOV_NORMAL, FOV_MAX, speed_t)
+		camera.fov = lerp(camera.fov, target_fov, FOV_LERP_SPEED * delta)
 	var streak := hud.get_node_or_null("SpeedLines") as Control
 	if not streak:
 		return
