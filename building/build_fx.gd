@@ -9,11 +9,11 @@ extends RefCounted
 ##   break_up: a copy of a removed piece's meshes shrinks, drops and spins away
 ##             (the real piece is already gone).
 
-const POP_TIME := 0.22
+const POP_TIME := 0.17
 const POP_FROM := 0.35
 const GLOW_COLOR := Color(0.45, 0.88, 0.72, 0.6)
-const GLOW_TIME := 0.35
-const BREAK_TIME := 0.25
+const GLOW_TIME := 0.27
+const BREAK_TIME := 0.19
 const BREAK_DROP := 0.35
 const BREAK_SPIN := 0.6
 
