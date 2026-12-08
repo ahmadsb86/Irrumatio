@@ -26,6 +26,7 @@ const TESTS: Array[String] = [
 	"test_no_building_in_the_air",
 	"test_no_building_right_after_landing",
 	"test_preview_follows_build_tool",
+	"test_holding_build_builds_each_new_cell_once",
 ]
 
 var passed := 0
@@ -238,4 +239,25 @@ func test_no_building_right_after_landing() -> bool:
 	check(player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "no build on the landing frame")
 	await _physics_frames(ceili(BuildController.GROUND_TIME_TO_BUILD * Engine.physics_ticks_per_second) + 1)
 	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "build works after the wait")
+	return true
+
+
+# Holding the floor button builds where the preview is, then again only when
+# the preview moves on to a new cell, never twice for the same cell.
+func test_holding_build_builds_each_new_cell_once() -> bool:
+	await _look(0.0, 0.0)
+	player.held_items.equip(HeldItems.BUILD)
+	await _physics_frames(2)
+	var before := _count_buildables()
+	check_eq(player.build_controller.drag_build_kind(true), "", "nothing builds while no button is held")
+	Input.action_press("floor")
+	await _physics_frames(10)
+	check(player.is_buildable_at_location(Vector3(0, -1, -2)), "holding builds at the preview")
+	var built := _count_buildables() - before
+	check(built >= 1, "at least one piece built while held")
+	await _physics_frames(30)
+	check_eq(_count_buildables() - before, built, "standing still builds nothing more")
+	check_eq(player.build_controller.drag_build_kind(true), "", "no resend for the cell already built")
+	Input.action_release("floor")
+	await _physics_frames(2)
 	return true

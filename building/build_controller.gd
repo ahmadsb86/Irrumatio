@@ -22,6 +22,12 @@ var build_ray: RayCast3D
 var preview: BuildPreview
 var last_build: String = FLOOR  # piece the build tool's primary click builds
 var grounded_time := 0.0  # seconds the player has been standing on the ground
+## What the preview found this physics frame ({} when nothing). Drag-building
+## reuses it, so holding the button adds no placement search of its own.
+var current: Dictionary = {}
+## Cell last sent to the server while the build button is held. A held button
+## only sends again once the target moves to another cell.
+var _sent_cell: Variant = null
 
 
 func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
@@ -34,7 +40,9 @@ func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
 ## The placement to request for this piece, or {} if nothing should be built.
 func placement_to_build(kind: String) -> Dictionary:
 	last_build = kind
-	return placement_for(kind)
+	var p := placement_for(kind)
+	_sent_cell = p.get("pos")
+	return p
 
 
 ## Where `kind` would go right now, without changing the selected piece.
@@ -62,15 +70,41 @@ func tick(delta: float) -> void:
 
 ## Call every physics frame: outline the last piece while the build tool is held.
 func update_preview(build_tool_held: bool) -> void:
+	current = {}
 	if not build_tool_held:
 		preview.hide_piece()
 		return
 	var p := placement_for(last_build)
+	current = p
 	if p.is_empty():
 		preview.hide_piece()
 		return
 	var yaw := PlacementRules.ramp_yaw(p.dir) if last_build == RAMP else 0.0
 	preview.show_piece(last_build, p.pos, yaw)
+
+
+## Call every physics frame, after update_preview: the piece to build now
+## because a build button is still held and the preview moved to a new cell,
+## or "" for nothing. Costs a few comparisons; the search already ran.
+func drag_build_kind(build_tool_held: bool) -> String:
+	var kind := _held_kind(build_tool_held)
+	if kind.is_empty() or kind != last_build:
+		_sent_cell = null
+		return ""
+	if current.is_empty() or current.pos == _sent_cell:
+		return ""
+	return kind
+
+
+# The piece whose build button is held down right now, or "".
+func _held_kind(build_tool_held: bool) -> String:
+	if Input.is_action_pressed("floor"):
+		return FLOOR
+	if Input.is_action_pressed("ramp"):
+		return RAMP
+	if build_tool_held and Input.is_action_pressed("attack"):
+		return last_build
+	return ""
 
 
 ## Kept for callers and tests that used the old name.

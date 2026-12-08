@@ -108,7 +108,11 @@ func _physics_process(delta: float) -> void:
 		sync_rotation = rotation.y
 		_update_animations()
 		build_controller.tick(delta)
-		build_controller.update_preview(held_items.equipped == HeldItems.BUILD)
+		var build_tool_held := held_items.equipped == HeldItems.BUILD
+		build_controller.update_preview(build_tool_held)
+		var drag_kind := build_controller.drag_build_kind(build_tool_held)
+		if not drag_kind.is_empty():
+			_build_now(drag_kind)  # button held and the target moved to a new cell
 		hit_box_overlay.visible = held_items.equipped == HeldItems.BAT
 	else:
 		_handle_remote_interpolation(delta)
