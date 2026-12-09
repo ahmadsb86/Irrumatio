@@ -236,6 +236,10 @@ ai/ai_pilot.gd                 AiPilot: --ai=POLICY plays this client's player v
 ai/ai_obs.gd, ai_net.gd        AiObs / AiNet: exact GDScript copies of rl/obs.py and rl/net.py (ai/policy.json)
 ai/ai_senses.gd                AiSenses: reads the game into the snapshot AiObs reads              [owner only]
 tools/play_vs_ai.ps1           Host windowed + a headless bot client; tools/ai_parity.gd checks GDScript == Python
+ai/ai_macro_pilot.gd           AiMacroPilot: plays a macro policy (ai/macro_policy.json, rl/mtrain.py) [owner only]
+ai/ai_plan.gd, ai_plan_goals.gd AiPlan / AiPlanGoals: the macro options' mask and plans (copy of rl/macro.py) [owner only]
+ai/ai_nav.gd, ai_steer.gd      AiNav / AiSteer: walk graph + search, a plan's keys per tick (rl/nav.py, rl/pilot.py) [owner only]
+ai/ai_macro_obs.gd, _net.gd    AiMacroObs / AiMacroNet: copies of rl/mobs.py and rl/mnet.py; tools/ai_macro_parity.gd checks
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```

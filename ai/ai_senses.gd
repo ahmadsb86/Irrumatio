@@ -93,10 +93,12 @@ static func _absent(me_index: int) -> Dictionary:
 	}
 
 
-## [x, y, z, kind, rdir] per piece (kind 1 floor, 2 ramp; rdir: PlacementRules.AXES index).
+## [x, y, z, kind, rdir, owner] per piece (kind 1 floor, 2 ramp; rdir: PlacementRules.AXES
+## index; owner 0 nobody, 1 the host's player, 2 the other, as in the sim).
 static func pieces(tree: SceneTree) -> Array:
 	var out: Array = []
-	var registry: Dictionary = BuildWorld.of(tree).registry
+	var world := BuildWorld.of(tree)
+	var registry: Dictionary = world.registry
 	for cell: Vector3 in registry:
 		var type := str(registry[cell])
 		var kind := AiObs.KIND_FLOOR
@@ -106,5 +108,8 @@ static func pieces(tree: SceneTree) -> Array:
 			var parts := type.split(":")[1].split(",")
 			var dir := Vector3(parts[0].to_float(), 0.0, parts[2].to_float())
 			rdir = maxi(0, PlacementRules.AXES.find(dir))
-		out.append([roundi(cell.x), roundi(cell.y), roundi(cell.z), kind, rdir])
+		var owner := 0
+		if world.owners.has(cell):
+			owner = 1 if int(world.owners[cell]) == SeedLayout.HOST_PEER else 2
+		out.append([roundi(cell.x), roundi(cell.y), roundi(cell.z), kind, rdir, owner])
 	return out

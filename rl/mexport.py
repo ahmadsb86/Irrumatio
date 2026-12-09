@@ -1,0 +1,104 @@
+"""Exports a macro run's main bot for the game's AI pilot (ai/), and parity cases.
+
+    python -m rl.mexport --run macro1                 # -> ai/macro_policy.json ("kind": "macro")
+    python -m rl.mexport --run macro1 --parity 24     # also ai/macro_parity_cases.json
+
+Parity cases hold sim states in the snapshot form AiSenses gives, with what
+Python computes for them (mask, observation, logits) and, for one allowed
+option each, the first tick the pilot plays (keys, turn), so
+tools/ai_macro_parity.gd can check the GDScript copy matches.
+"""
+
+import argparse
+import json
+
+import torch
+
+from sim import config as C
+
+from . import macro as M
+from .export import AI, _lin
+from .menv import MacroEnv
+from .mnet import MacroPolicy
+from .train import RUNS
+
+
+def export_policy(policy: MacroPolicy) -> dict:
+    return {
+        "kind": "macro", "flat": _lin(policy.flat), "grid": _lin(policy.grid),
+        "body": [_lin(policy.body[0]), _lin(policy.body[2])], "head": _lin(policy.head), "value": _lin(policy.value),
+    }
+
+
+def _snapshot(env: MacroEnv, e: int) -> dict:
+    m = env.m
+    players = []
+    for p in (0, 1):
+        players.append({
+            "pos": m.pos[e, p].tolist(), "vel": m.vel[e, p].tolist(),
+            "yaw": float(m.yaw[e, p]), "pitch": float(m.pitch[e, p]),
+            "on_floor": bool(m.on_floor[e, p]), "grounded": float(m.grounded[e, p]),
+            "health": float(m.health[e, p]), "quota": int(m.world.quota[e, p]),
+            "can_attack": bool(m.can_attack[e, p]), "build_equipped": bool(m.build_equipped[e, p]),
+            "last_ramp": bool(m.last_build[e, p] == C.RAMP), "kb_timer": float(m.kb_timer[e, p]),
+            "respawn_left": float(m.respawn_left[e, p]), "pending": bool(m.pending[e, p]),
+        })
+    w = m.world
+    used = torch.nonzero(w.kind[e] != C.EMPTY).squeeze(1).tolist()
+    used.sort(key=lambda i: int(w.seq[e, i]))  # registry order
+    pieces = [[*w.cell[e, i].tolist(), int(w.kind[e, i]), int(w.rdir[e, i]), int(w.owner[e, i])] for i in used]
+    return {"players": players, "pieces": pieces, "round_frac": float(env.ticks[e]) / env.round_ticks}
+
+
+@torch.no_grad()
+def parity_cases(policy: MacroPolicy, n: int, device) -> list:
+    env = MacroEnv(n, device, seed=11)
+    g = torch.Generator(device=device).manual_seed(12)
+    rows = torch.ones(n, 2, dtype=torch.bool, device=device)
+    obs = env.observe()
+    for _ in range(25):  # wander, build and fight a little so states vary
+        w = env.info["mask"].float().view(-1, M.COUNT)
+        option = torch.multinomial(w, 1, generator=g).view(n, 2)
+        obs, _, _, _ = env.step(option, rows)
+    logits, _ = policy(obs.reshape(2 * n, -1))
+    logits = logits.view(n, 2, -1)
+    w = env.info["mask"].float().view(-1, M.COUNT)
+    pick = torch.multinomial(w, 1, generator=g).view(n, 2)
+    snaps = [_snapshot(env, e) for e in range(n)]
+    last = env.last_option.clone()
+    plan = env.planner.plan(env.m, env.info, pick)
+    env.pilot.start(plan, env.info)
+    bits, dyaw, dpitch = env.pilot.tick(env.m)
+    cases = []
+    for e in range(n):
+        cases.append({
+            "snapshot": snaps[e], "last_option": last[e].tolist(),
+            "mask": env.info["mask"][e].long().tolist(),
+            "obs": [[round(v, 6) for v in row] for row in obs[e].tolist()],
+            "logits": [[round(v, 4) for v in logits[e, p].tolist()] for p in (0, 1)],
+            "option": pick[e].tolist(), "bits": bits[e].tolist(),
+            "dyaw": [round(v, 6) for v in dyaw[e].tolist()], "dpitch": [round(v, 6) for v in dpitch[e].tolist()],
+        })
+    return cases
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", required=True)
+    ap.add_argument("--parity", type=int, default=0, help="also write this many parity cases")
+    a = ap.parse_args()
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    policy = MacroPolicy().to(dev)
+    ck = torch.load(RUNS / a.run / "ckpt.pt", map_location=dev, weights_only=False)
+    policy.load_state_dict(ck["policy"])
+    out = export_policy(policy)
+    out["run"], out["update"] = a.run, ck["update"]
+    (AI / "macro_policy.json").write_text(json.dumps(out, separators=(",", ":")))
+    print(f"wrote {AI / 'macro_policy.json'} ({a.run}, update {ck['update']})")
+    if a.parity:
+        (AI / "macro_parity_cases.json").write_text(json.dumps(parity_cases(policy, a.parity, dev)))
+        print(f"wrote {AI / 'macro_parity_cases.json'}")
+
+
+if __name__ == "__main__":
+    main()

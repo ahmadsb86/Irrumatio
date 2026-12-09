@@ -45,6 +45,9 @@ static func start_from_args(main: Node, args: PackedStringArray) -> void:
 			path = arg.trim_prefix("--ai=")
 	if path.is_empty():
 		return
+	if AiMacroNet.is_macro(path):
+		AiMacroPilot.start(main, path)
+		return
 	var loaded := AiNet.load_file(path)
 	if loaded == null:
 		main.get_tree().quit(2)
