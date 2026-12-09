@@ -187,7 +187,8 @@ func _server_apply_hit(target: Player, knockback_vector: Vector3, damage: float)
 	var owner_peer := target.synchronizer.get_multiplayer_authority()
 	var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
 	push *= PlayerHealth.knockback_multiplier(target.health.current)  # hurt players fly further
-	target.health.start_knockback(target.global_position)
+	if SlamRule.slams(target.global_position, push, BuildWorld.of(get_tree()).registry):
+		damage += SlamRule.SLAM_DAMAGE  # a build blocks the knockback: slammed into it
 	target.receive_knockback_rpc.rpc_id(owner_peer, push)
 	target._take_hit_damage(damage)
 	play_hit_effects.rpc(target.global_position)

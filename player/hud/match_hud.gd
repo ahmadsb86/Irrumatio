@@ -1,8 +1,8 @@
 class_name MatchHud
 extends Control
 
-## Top centre: your score against the best opponent, and how many build slots
-## are left (the shared quota). While waiting to respawn, a big countdown
+## Top centre: your score against the best opponent, and how many build points
+## you have left (BuildWorld.quota_left). While waiting to respawn, a big countdown
 ## sits with its number in the middle of the screen (over the black wipe), in a
 ## bold condensed display font. Owning peer only; it only reads state and never sends RPCs.
 
@@ -65,7 +65,7 @@ func update(me: Player) -> void:
 			best_opponent = maxi(best_opponent, other.points)
 	_score.text = "%d : %d" % [me.points, best_opponent]
 	var left := BuildWorld.of(get_tree()).quota_left(str(me.name).to_int())
-	_builds.text = "BUILDS LEFT  %d / %d" % [left, BuildWorld.build_quota]
+	_builds.text = "BUILD POINTS  %d / %d" % [left, BuildWorld.player_share()]
 	_builds.add_theme_color_override("font_color", HudStyle.DANGER if left == 0 else HudStyle.TEXT_DIM)
 	var waiting := me.movement.respawn_left > 0.0
 	_countdown_title.visible = waiting

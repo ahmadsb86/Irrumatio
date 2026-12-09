@@ -12,7 +12,7 @@ from . import combat
 from . import config as C
 from . import consts
 from .consts import any_true
-from .world import nearby_ordered, ordered
+from .world import build_cost, nearby_ordered, ordered
 
 F64 = torch.float64
 
@@ -95,12 +95,13 @@ def _build(m, p: int, mask: torch.Tensor, kind: torch.Tensor, ray_max: torch.Ten
     cellpos = target.round()
     in_reach = (pos - cellpos).norm(dim=-1) <= C.SERVER_REACH + C.BUILD_REACH_SLACK
     line = (cellpos[:, 1] == C.LINE_Y) & (cellpos[:, 2] == 0) & (cellpos[:, 0] >= 0) & (cellpos[:, 0] < C.LINE_LENGTH)
-    quota_ok = line | (m.world.quota[envs, p] > 0)
+    quota_ok = line | (m.world.quota[envs, p] >= build_cost(cellpos))
     dir_for_rules = torch.where((k == C.RAMP)[:, None], facing, torch.zeros_like(facing))
     allowed = building.is_allowed(k, cellpos, dir_for_rules, cell, pkind, rdir)
     ok = found & in_reach & quota_ok & allowed & sub
     dirs = torch.where(k == C.RAMP, _axis_index(facing), 0)
-    owner = torch.full((m.E,), p + 1, dtype=torch.long, device=m.device)
+    # Rebuilding the line is free and unowned (BuildWorld.add_piece), so it can't leak the pool.
+    owner = _scatter(m, envs, torch.where(line, 0, p + 1))
     m.world.add(_scatter(m, envs, ok), _scatter(m, envs, cellpos.long()), _scatter(m, envs, k), _scatter(m, envs, dirs), owner)
 
 

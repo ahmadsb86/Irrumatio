@@ -3,7 +3,9 @@
 Each environment has P piece slots. A slot holds a grid cell, a kind
 (EMPTY / FLOOR / RAMP), a ramp direction (index into config.AXES) and an
 owner (0 = nobody, 1 / 2 = the player who built it), like BuildWorld's
-registry + owners. Build slots left per player mirror BuildWorld.balances.
+registry + owners. `quota` is BuildWorld.balances: build points left per
+player, PLAYER_SHARE each to start; a build costs build_cost(cell) and
+breaking a player-built piece gives the breaker that cost.
 """
 
 from dataclasses import dataclass
@@ -14,6 +16,13 @@ from . import config as C
 from .consts import const
 
 
+def build_cost(cells: torch.Tensor) -> torch.Tensor:
+    """BuildWorld.build_cost: points for a build in each cell (..., 3): 1 for the
+    line's layer and the next, then +1 every LAYERS_PER_COST layers; 1 below."""
+    layer = cells[..., 1].long() - C.LINE_Y
+    return torch.div(layer, C.LAYERS_PER_COST, rounding_mode="floor").clamp(min=0) + 1
+
+
 @dataclass
 class World:
     cell: torch.Tensor  # (E, P, 3) long
@@ -21,7 +30,7 @@ class World:
     rdir: torch.Tensor  # (E, P) long, ramps only
     owner: torch.Tensor  # (E, P) long
     seq: torch.Tensor  # (E, P) long, insertion order (the registry's iteration order)
-    quota: torch.Tensor  # (E, 2) long, build slots left per player
+    quota: torch.Tensor  # (E, 2) long, build points left per player
 
     @property
     def device(self) -> torch.device:
@@ -35,7 +44,7 @@ class World:
             rdir=torch.zeros(envs, slots, dtype=torch.long, device=device),
             owner=torch.zeros(envs, slots, dtype=torch.long, device=device),
             seq=torch.zeros(envs, slots, dtype=torch.long, device=device),
-            quota=torch.full((envs, 2), C.BUILD_QUOTA, dtype=torch.long, device=device),
+            quota=torch.full((envs, 2), C.PLAYER_SHARE, dtype=torch.long, device=device),
         )
         w.reset(torch.ones(envs, dtype=torch.bool, device=device))
         return w
@@ -53,7 +62,7 @@ class World:
         self.cell[envs, :n] = line
         self.seq[envs] = torch.arange(self.seq.shape[1], device=self.device)
         self.kind[envs, :n] = C.FLOOR
-        self.quota[envs] = C.BUILD_QUOTA
+        self.quota[envs] = C.PLAYER_SHARE
 
     def find(self, cells: torch.Tensor) -> torch.Tensor:
         """Slot index holding each cell (E, 3) -> (E,), or -1."""
@@ -76,18 +85,18 @@ class World:
         self.seq.copy_(torch.where(hot, self.seq.max(1, keepdim=True).values + 1, self.seq))
         built = ok & (owner > 0)
         who = (owner - 1)[:, None] == torch.arange(2, device=self.device)
-        self.quota -= (built[:, None] & who).long()
+        self.quota -= (built[:, None] & who).long() * build_cost(cells)[:, None]
         return ok
 
     def remove(self, mask: torch.Tensor, cells: torch.Tensor, breaker: torch.Tensor) -> torch.Tensor:
         """Removes the piece in each masked env's cell; a player-built piece
-        gives the breaker (1 / 2) a slot (BuildWorld.credit_break)."""
+        gives the breaker (1 / 2) its cost (BuildWorld.credit_break)."""
         idx = self.find(cells)
         ok = mask & (idx >= 0)
         hot = (torch.arange(self.kind.shape[1], device=self.device) == idx[:, None]) & ok[:, None]
         credited = (hot & (self.owner > 0)).any(1)
         who = (breaker - 1)[:, None] == torch.arange(2, device=self.device)
-        self.quota += (credited[:, None] & who).long()
+        self.quota += (credited[:, None] & who).long() * build_cost(cells)[:, None]
         self.kind.copy_(torch.where(hot, C.EMPTY, self.kind))
         self.owner.copy_(torch.where(hot, 0, self.owner))
         return ok

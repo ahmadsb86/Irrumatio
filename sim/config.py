@@ -66,7 +66,7 @@ RESPAWN_DELAY = 3.0
 HIT_DAMAGE = 20.0
 KNOCKBACK_MAX_MULTIPLIER = 2.0
 
-# Simulator-only slam rule (the game still uses its own, see README).
+# player/slam_rule.gd (the game copies combat.slams exactly)
 SLAM_DAMAGE = 20.0
 
 # player.gd
@@ -86,7 +86,9 @@ MAX_VERTICAL_SPEED = 0.5
 # building/
 BUILD_REACH = 1.5
 GROUND_TIME_TO_BUILD = 0.15
-BUILD_QUOTA = 30
+BUILD_POOL = 90  # BuildWorld.BUILD_POOL: build points in the game
+PLAYER_SHARE = BUILD_POOL // 2  # BuildWorld.player_share(), each player's start
+LAYERS_PER_COST = 2  # BuildWorld.LAYERS_PER_COST
 SNAP_DISTANCE = 0.6
 NEAR_T = 0.5
 TIE = 0.02

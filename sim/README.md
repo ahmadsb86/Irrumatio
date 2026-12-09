@@ -9,6 +9,10 @@ the same inputs are replayed in Godot and every tick is compared.
 The sim covers walking, jumping, gravity and falling, crosshair building (real
 placement rules, reach, quota), breaking, bat swings (hit rays, reach, facing,
 knockback scaled by health), slams, damage, respawn delays and scoring.
+Slams use one rule in both: a hit whose knockback path (horizontal push speed
+x 0.35 s + radius) is blocked by a piece adds 20 damage (`combat.slams`,
+`player/slam_rule.gd`). Build points: 45 per player out of 90; a build costs 1 on the line's layer and
+the next, 2 on the two above, and so on; breaking one gives the breaker its cost.
 Physics runs at 165 Hz and is a port of Godot's `move_and_slide` and motion test
 (`body.py`, `collide.py`). Contacts are a port of GodotPhysics3D's
 box-vs-cylinder separating-axis test (`sat.py`): the same axes in the same
@@ -34,9 +38,6 @@ clip. Discrete state must match exactly; positions within 2 cm.
 
 ## Known differences
 
-- **Slams** follow the simple rule: a hit whose knockback path (horizontal push
-  speed x 0.35 s + radius) is blocked by a piece adds 20 damage. The game still
-  has its own slam rule, so these show as "(slam rules differ)".
 - **Threshold timing**: positions agree to well under 1 cm, but an event that
   fires on a threshold (falling below y = -10, say) can fire one tick apart
   when the two are a few millimetres either side of it.

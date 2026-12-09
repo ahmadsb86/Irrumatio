@@ -186,7 +186,8 @@ player/player_animation.gd     PlayerAnimation: body animation state, remote smo
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_score.gd         PlayerScore: pure rule for standing on the opponent's spawn floor
 player/hud/match_hud.gd        MatchHud: score, builds left, respawn countdown [owner only]
-player/player_health.gd        PlayerHealth: health, damage + slam rules (server decides)
+player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
+player/slam_rule.gd            SlamRule: slam check at the hit (exact copy of sim/combat.py slams)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
@@ -217,12 +218,13 @@ building/seed_layout.gd        SeedLayout: the line of floors, spawn cells/posit
 floor.tscn / floor.gd          Buildable floor (class_name Floor); collider is a BoxShape3D
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing()); convex wedge collider
 Items/*.tscn                   Simple held-item models (render layer 16)
-tests/test_runner.gd           Headless tests (placement, server checks, line, spawns, scoring, quota)
+tests/test_runner.gd           Headless tests (placement, server checks, line, spawns, scoring)
 tests/test_arena.gd            TestArena: the old arena, kept as the fixture most tests aim at
 tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
-tests/health_tests.gd          Health, knockback scaling, slams, death + respawn
+tests/health_tests.gd          Health, knockback scaling, slams (SlamRule), death + respawn
+tests/quota_tests.gd           Build points: 45 each of 90, height costs, refunds, no leaks
 tests/throw_tests.gd           Bat throw, thrown-bat hits, fists, fall respawn
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
@@ -287,11 +289,13 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
     let the push carry before input takes over again.
 - Health (server-authoritative, `PlayerHealth`): a hit deals `HIT_DAMAGE`
   and its knockback is scaled 1x (full health) to `KNOCKBACK_MAX_MULTIPLIER`
-  (0 health). The server records where the knockback started. If the hit
-  player's own client sees them slam into a build (a side or underside, not a
-  walkable top) it sends `report_slam(cell)`; the server scores it once, within
-  `SLAM_WINDOW` of a hit, near that piece, for `SLAM_MAX_DAMAGE` falling off
-  linearly to 0 at `SLAM_FALLOFF_DISTANCE` from where the knockback started.
+  (0 health). Slams (`SlamRule`, server, when the hit lands): rays along the
+  knockback's horizontal direction from three heights of the hit player's body,
+  `speed x PlayerMovement.KNOCKBACK_TIME + radius` long; if any piece is in the
+  way (the floor below never is), the hit deals `SlamRule.SLAM_DAMAGE` (20)
+  extra. It is an exact copy of the sim's rule (`sim/combat.py slams`): change
+  both together. The old client-reported slam (`report_slam`, PlayerMovement's
+  `slam_cell`) is retired and scores nothing; removing that RPC awaits approval.
   The server broadcasts `set_health`; at 0 it resets health and sends
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
 - Throwing (right mouse, `PlayerInput.THROW_BUTTON`, bat held): holding charges
@@ -328,11 +332,16 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   peer hides the body and its collision until its synced position is back at its
   spawn, `SPAWN_NEAR` / `SHOW_TIMEOUT`), then sends `respawn_rpc` to the owner.
   The server ignores hits on a player waiting to respawn.
-- Build quota: at most `BuildWorld.BUILD_QUOTA` player-built pieces per player
-  exist at once (`BuildWorld.owners`, set by the spawn RPCs); the starting line doesn't count. The server refuses
-  builds past it; breaking any player-built piece, yours or an opponent's, gives the
-  breaker a slot (so you can hold more than the quota). Spawn floors can't be broken.
-  `MatchHud` shows the slots left.
+- Build points: the game has `BuildWorld.BUILD_POOL` (90); each of the two
+  players starts with half (45, `player_share`; a third player gets 0). A build
+  costs `BuildWorld.build_cost(cell)`: 1 on the starting line's layer (y = -1)
+  and the next, 2 on the two above, 3 on the next two, and so on (1 below the
+  line). Breaking any player-built piece, whoever built it, gives the breaker
+  its cost, so you can go above 45 but points held plus the cost of builds
+  standing never pass 90. The server refuses builds you can't pay for. The
+  starting line is never owned, even when rebuilt (free), so it gives nothing.
+  Spawn floors can't be broken. `MatchHud` shows your points. The sim copies
+  this (`sim/world.py build_cost`).
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or

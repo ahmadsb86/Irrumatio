@@ -38,9 +38,9 @@ func play_hit_effects(pos: Vector3) -> void:
 	p.global_position = pos
 
 
-# Server: this player's build quota has room (rebuilding a line cell is free).
+# Server: this player has the points for a build in `cell` (rebuilding a line cell is free).
 func _quota_ok(cell: Vector3) -> bool:
-	return SeedLayout.is_line_cell(cell) or BuildWorld.of(get_tree()).quota_left(str(name).to_int()) > 0
+	return BuildWorld.of(get_tree()).can_afford(str(name).to_int(), cell)
 
 
 @rpc("any_peer", "call_local")

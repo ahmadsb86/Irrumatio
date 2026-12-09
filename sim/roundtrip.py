@@ -9,8 +9,9 @@ players), plays random but purposeful inputs, and must give the same state:
     within its own tolerance;
   - discrete state exactly: on floor, health, points, respawn, held item,
     swing ready, and the set of pieces with their owners.
-A clip passes when no tick breaks a rule. Health changes on ticks where the
-simulator scored a slam are reported apart (the game's slam rule differs).
+A clip passes when no tick breaks a rule. Slams use the same rule in both
+(sim/combat.py `slams`, player/slam_rule.gd); a health mismatch after a sim
+slam is flagged, to point at that rule first.
 """
 
 import argparse
@@ -170,7 +171,7 @@ def compare(sim_rows, sim_pieces, sim_slams, game, players) -> dict:
                     # a fraction of a mm; at a piece edge that can flip on_floor a
                     # tick early or late. The sim cannot follow that noise.
                     edge = name == "on_floor" and d < 0.002
-                    what = f"p{p + 1} {name}: sim {s[i]:g} game {r[i]:g}" + (" (slam rules differ)" if slam else "") + (" (edge contact noise)" if edge else "")
+                    what = f"p{p + 1} {name}: sim {s[i]:g} game {r[i]:g}" + (" (after a sim slam)" if slam else "") + (" (edge contact noise)" if edge else "")
                     return {"ok": False, "tick": t, "what": what, "worst_pos": worst, "slam": slam, "edge": edge}
         if sim_pieces[t] != gp[t]:
             extra = sorted(sim_pieces[t] - gp[t])

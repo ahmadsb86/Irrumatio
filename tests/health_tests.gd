@@ -6,11 +6,10 @@ extends RefCounted
 
 const TESTS: Array[String] = [
 	"test_knockback_grows_as_health_drops",
-	"test_slam_damage_falls_off_linearly",
+	"test_slam_rays_see_pieces_not_the_floor_below",
 	"test_five_hits_kill_and_respawn",
-	"test_slam_scores_once_after_a_hit",
-	"test_slam_needs_a_recent_hit_and_a_near_piece",
-	"test_knocked_into_a_wall_reports_a_slam",
+	"test_hit_into_a_build_slams",
+	"test_old_slam_reports_score_nothing",
 	"test_dead_player_disappears_for_others",
 ]
 
@@ -30,12 +29,22 @@ func test_knockback_grows_as_health_drops() -> bool:
 	return true
 
 
-func test_slam_damage_falls_off_linearly() -> bool:
-	var full := PlayerHealth.SLAM_MAX_DAMAGE
-	var falloff := PlayerHealth.SLAM_FALLOFF_DISTANCE
-	t.check(is_equal_approx(PlayerHealth.slam_damage(0.0), full), "full slam damage right next to the build")
-	t.check(is_equal_approx(PlayerHealth.slam_damage(falloff * 0.5), full * 0.5), "half at half the distance")
-	t.check(is_equal_approx(PlayerHealth.slam_damage(falloff + 1.0), 0.0), "none past the falloff")
+# SlamRule's ray maths, on the same cases as sim/rays.py's piece_hit.
+func test_slam_rays_see_pieces_not_the_floor_below() -> bool:
+	var floor_type := PlacementRules.FLOOR
+	var ahead := SlamRule.piece_ray(floor_type, Vector3(0, 0, -2), Vector3(0, -0.05, 0), Vector3(0, 0, -1))
+	t.check(is_equal_approx(ahead, 1.5), "a floor slab level with the ray is hit at its near edge")
+	var below := SlamRule.piece_ray(floor_type, Vector3(0, -1, 0), Vector3(0, -0.6, 0), Vector3(0, 0, -1))
+	t.check(below == INF, "the floor under the player is not in the way")
+	var ramp := BuildWorld.ramp_type(Vector3(0, 0, -1))  # rises toward -z
+	var slope := SlamRule.piece_ray(ramp, Vector3(0, 0, -2), Vector3(0, -0.6, -0.7), Vector3(0, 0, -1))
+	t.check(is_equal_approx(slope, 1.2), "a ramp's slope ahead is hit")
+	var push := Vector3(0, 3, -6)
+	t.check(SlamRule.slams(Vector3(0, -0.6, -0.7), push, {Vector3(0, 0, -2): ramp}), "pushed into the ramp: a slam")
+	t.check(not SlamRule.slams(Vector3(0, -0.6, -0.7), -push, {Vector3(0, 0, -2): ramp}), "pushed away: none")
+	t.check(
+		not SlamRule.slams(Vector3(0, -0.6, -0.7), Vector3(0, 7, 0), {Vector3(0, 0, -2): ramp}), "straight up: none"
+	)
 	return true
 
 
@@ -58,36 +67,27 @@ func test_five_hits_kill_and_respawn() -> bool:
 	return true
 
 
-func test_slam_scores_once_after_a_hit() -> bool:
-	var cell := Vector3(0, -1, -1)  # seed floor next to the player's own
-	t.player.health.start_knockback(t.player.global_position)
-	t.player.report_slam.rpc_id(1, cell)
-	var after_slam := t.player.health.current
-	t.check(after_slam < PlayerHealth.MAX_HEALTH, "a slam after a hit deals damage")
-	t.player.report_slam.rpc_id(1, cell)
-	t.check(is_equal_approx(t.player.health.current, after_slam), "only one slam per hit")
+# The server scores a slam when the hit lands: a build in the knockback's path
+# adds SlamRule.SLAM_DAMAGE, exactly once, and nothing else does.
+func test_hit_into_a_build_slams() -> bool:
+	var other := await _opponent()
+	var world := BuildWorld.of(t)
+	world.apply_snapshot(SeedLayout.pieces())  # open ground: only the line under everyone
+	var push := Vector3(0, 0.5, -1).normalized() * MeleeHitArea.KNOCKBACK_STRENGTH
+	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE)
+	var plain := PlayerHealth.MAX_HEALTH - PlayerHealth.HIT_DAMAGE
+	t.check(is_equal_approx(other.health.current, plain), "nothing in the way: just the hit")
+	world.add_piece(Vector3(0, 0, -2), BuildWorld.ramp_type(Vector3(0, 0, -1)))
+	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE)
+	var slammed := plain - PlayerHealth.HIT_DAMAGE - SlamRule.SLAM_DAMAGE
+	t.check(is_equal_approx(other.health.current, slammed), "a build in the way: hit + slam")
+	other.free()
 	return true
 
 
-func test_slam_needs_a_recent_hit_and_a_near_piece() -> bool:
+func test_old_slam_reports_score_nothing() -> bool:
 	t.player.report_slam.rpc_id(1, Vector3(0, -1, -1))
-	t.check(is_equal_approx(t.player.health.current, PlayerHealth.MAX_HEALTH), "no slam without a hit")
-	t.player.health.start_knockback(t.player.global_position)
-	t.player.report_slam.rpc_id(1, Vector3(0, -1, -20))
-	t.check(is_equal_approx(t.player.health.current, PlayerHealth.MAX_HEALTH), "no slam into a missing piece")
-	return true
-
-
-# A ramp beside the player shows a vertical side; a backwards push hits it,
-# the owner reports the slam and the server scores it (the test peer is both).
-func test_knocked_into_a_wall_reports_a_slam() -> bool:
-	BuildWorld.of(t).add_piece(Vector3(0, 0, 1), BuildWorld.ramp_type(Vector3(1, 0, 0)))
-	t.player.rotation.y = 0.0
-	t.player.health.start_knockback(t.player.global_position)  # as the server does on a hit
-	DebugKnockback.apply(t.player)
-	for i in 60:
-		await t.physics_frame
-	t.check(t.player.health.current < PlayerHealth.MAX_HEALTH, "slamming into the ramp's side deals damage")
+	t.check(is_equal_approx(t.player.health.current, PlayerHealth.MAX_HEALTH), "a client's slam report is ignored")
 	return true
 
 

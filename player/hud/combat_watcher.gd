@@ -20,7 +20,7 @@ signal self_down(fell: bool)
 signal player_joined(player: Player)
 signal player_left(player_name: String)
 
-## A thrown bat flies for a while, and a slam can come SLAM_WINDOW after it.
+## A thrown bat flies for a while before it hits.
 const ATTRIBUTION_MS := 3000
 ## One respawn can show up twice (health, then position); count it once.
 const DOWN_COOLDOWN_MS := 1500
