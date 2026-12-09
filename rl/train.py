@@ -12,6 +12,7 @@ stage 3 is event rewards only.
 
 import argparse
 import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -32,6 +33,28 @@ GATE_MIN_ROUNDS = 100
 EVENTS = ("hits", "slams", "kills", "ring_outs", "suicides", "builds_used", "builds")
 
 
+def gpu_temp() -> int | None:
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=10
+        )
+        return int(out.stdout.split()[0])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+def cool_down(limit: int) -> None:
+    """Waits while the GPU is above `limit` C, until it is 5 C under it."""
+    t = gpu_temp()
+    if t is None or t <= limit:
+        return
+    print(f"[train] GPU at {t} C (limit {limit}): pausing to cool down", flush=True)
+    while t is not None and t > limit - 5:
+        time.sleep(30)
+        t = gpu_temp()
+    print(f"[train] GPU back to {t} C, resuming", flush=True)
+
+
 def parse() -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
@@ -45,6 +68,7 @@ def parse() -> argparse.Namespace:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--no-compile", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--max-gpu-temp", type=int, default=80, help="pause training while the GPU is hotter (C)")
     return ap.parse_args()
 
 
@@ -181,6 +205,10 @@ class Trainer:
                 f"ent {stats['entropy']:.2f} stage {self.stage} | {wr}",
                 flush=True,
             )
+            row_temp = gpu_temp()
+            if row_temp is not None and self.update_n % 20 == 0:
+                print(f"[train] GPU {row_temp} C", flush=True)
+            cool_down(a.max_gpu_temp)
             if time.time() - last_ckpt > a.checkpoint_minutes * 60:
                 self.save()
                 last_ckpt = time.time()
