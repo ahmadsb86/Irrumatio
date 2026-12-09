@@ -11,13 +11,13 @@ import torch
 
 from . import aim
 from . import config as C
+from .consts import const
 
 INF = float("inf")
 
 
 def _axes(device: torch.device) -> torch.Tensor:
-    a = torch.tensor(C.AXES, dtype=torch.float32, device=device)
-    return torch.stack([a[:, 0], torch.zeros(4, device=device), a[:, 1]], -1)  # (4, 3)
+    return const([[x, 0.0, z] for x, z in C.AXES], device)  # (4, 3)
 
 
 def piece_dirs(kind: torch.Tensor, rdir: torch.Tensor) -> torch.Tensor:
@@ -32,7 +32,7 @@ def candidates(build_kind: torch.Tensor, facing: torch.Tensor, cell: torch.Tenso
     M, P, _ = cell.shape
     p = cell.float()
     e = piece_dirs(kind, rdir)
-    up = torch.tensor([0.0, 1.0, 0.0], device=p.device)
+    up = const([0.0, 1.0, 0.0], p.device)
     axes = _axes(p.device)
     f = facing[:, None, :]
     is_floor = (kind == C.FLOOR)[..., None]

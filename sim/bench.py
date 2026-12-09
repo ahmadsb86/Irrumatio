@@ -8,12 +8,14 @@ import time
 
 import torch
 
+from .graph import GraphStep
 from .match import Match
 
 
-def bench(envs: int, steps: int, device: str) -> float:
+def bench(envs: int, steps: int, device: str, graph: bool) -> float:
     m = Match(envs, device=device)
     m.reset()
+    run = GraphStep(m).step if graph else m.full_step
     g = torch.Generator(device="cpu").manual_seed(0)
     # Random held keys (walk / strafe / jump) and small turns, plus rare presses.
     bits = torch.randint(0, 32, (steps, envs, 2), generator=g)
@@ -23,12 +25,12 @@ def bench(envs: int, steps: int, device: str) -> float:
     dpitch = torch.randn(steps, envs, 2, generator=g) * 0.01
     bits, dyaw, dpitch = bits.to(device), dyaw.to(device), dpitch.to(device)
     for t in range(5):  # warm-up
-        m.full_step(bits[t], dyaw[t], dpitch[t])
+        run(bits[t], dyaw[t], dpitch[t])
     if device.startswith("cuda"):
         torch.cuda.synchronize()
     t0 = time.perf_counter()
     for t in range(steps):
-        m.full_step(bits[t], dyaw[t], dpitch[t])
+        run(bits[t], dyaw[t], dpitch[t])
     if device.startswith("cuda"):
         torch.cuda.synchronize()
     return envs * steps / (time.perf_counter() - t0)
@@ -39,10 +41,12 @@ def main() -> None:
     ap.add_argument("--envs", type=int, nargs="+", default=[256, 1024, 4096])
     ap.add_argument("--steps", type=int, default=100)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--graph", action="store_true", help="replay the step as a CUDA graph (slower until kernels are fused)")
     args = ap.parse_args()
+    graph = args.device.startswith("cuda") and args.graph
     for n in args.envs:
-        rate = bench(n, args.steps, args.device)
-        print(f"{args.device} envs {n:6d}: {rate:12,.0f} env-steps/s  ({rate / 165:,.0f}x one real-time match)")
+        rate = bench(n, args.steps, args.device, graph)
+        print(f"{args.device}{' graph' if graph else ''} envs {n:6d}: {rate:12,.0f} env-steps/s  ({rate / 165:,.0f}x one real-time match)")
 
 
 if __name__ == "__main__":

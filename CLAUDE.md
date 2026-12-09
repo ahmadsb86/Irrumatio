@@ -143,6 +143,11 @@ expensive kind of bug in this project, so:
 - Local multiplayer: run two instances. One hosts and the other joins.
 - Host + client together: `tools/run_host_client.ps1` (main.gd accepts dev flags
   `--host`, `--join`, `--port=N`, `--smoke-seconds=N` after `--`).
+- Headless sim (Python/PyTorch, `sim/`): `python -m sim.roundtrip --both` replays
+  random inputs in the sim and the real game and compares every tick;
+  `python -m sim.bench` measures throughput. See `sim/README.md`. A change to
+  movement, building, combat, health or scoring rules needs the same change in
+  `sim/` and a passing round trip.
 - Agent skills: Godot skills from awesome-gamedev-agent-skills are stored in
   `agent-skills/`, outside `.claude/skills/`, so they are never loaded by default.
   See rule 6 before using one.
@@ -209,8 +214,8 @@ building/build_preview.gd      BuildPreview: white outline of the next piece    
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (every peer, no RPC)
 building/seed_layout.gd        SeedLayout: the line of floors, spawn cells/positions per peer id
-floor.tscn / floor.gd          Buildable floor (class_name Floor)
-Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing())
+floor.tscn / floor.gd          Buildable floor (class_name Floor); collider is a BoxShape3D
+Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing()); convex wedge collider
 Items/*.tscn                   Simple held-item models (render layer 16)
 tests/test_runner.gd           Headless tests (placement, server checks, line, spawns, scoring, quota)
 tests/test_arena.gd            TestArena: the old arena, kept as the fixture most tests aim at
@@ -220,6 +225,10 @@ tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, slams, death + respawn
 tests/throw_tests.gd           Bat throw, thrown-bat hits, fists, fall respawn
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
+replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
+                               players in one offline process (owns both), per-tick state recording
+player/player_keys.gd          PlayerKeys: per-player key reads (real keyboard, or a replay script)
+sim/                           Headless PyTorch match sim + round-trip checker (sim/README.md)
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```

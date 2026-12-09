@@ -19,9 +19,10 @@ from dataclasses import dataclass
 import torch
 
 from . import config as C
+from . import sat
+from .consts import any_true
 from .world import Near
 
-R_HALF = math.sqrt(0.5)
 BIG = 1e9
 
 
@@ -53,58 +54,50 @@ def overlap(near: Near, c: torch.Tensor, r: float, hh: float) -> torch.Tensor:
     return torch.where(near.kind == C.FLOOR, floor_hit, torch.where(near.kind == C.RAMP, ramp_hit, none))
 
 
-def _rect_push(a: torch.Tensor, b: torch.Tensor, r: float):
-    """Horizontal separation of a disc (centre a, b, radius r) from the square
-    [-0.5, 0.5]^2: (overlap, unit push direction (da, db))."""
-    va = a - a.clamp(-0.5, 0.5)
-    vb = b - b.clamp(-0.5, 0.5)
-    dist = torch.sqrt(va * va + vb * vb)
-    outside = dist > 1e-9
-    inv = 1.0 / dist.clamp(min=1e-9)
-    # Inside the square: push out through the nearest side.
-    cands = torch.stack([0.5 - a, 0.5 + a, 0.5 - b, 0.5 + b], -1) + r
-    in_pen, side = cands.min(-1)
-    in_da = torch.where(side == 0, 1.0, torch.where(side == 1, -1.0, 0.0))
-    in_db = torch.where(side == 2, 1.0, torch.where(side == 3, -1.0, 0.0))
-    pen = torch.where(outside, r - dist, in_pen)
-    return pen, torch.where(outside, va * inv, in_da), torch.where(outside, vb * inv, in_db)
+def contact(near: Near, c: torch.Tensor, r: float, hh: float, yaw=None):
+    """Godot's contact of the cylinder (centre c, radius r and half height hh,
+    both already grown by the margin) with each piece: its box-vs-cylinder SAT
+    (sim/sat.py). Returns depth (B, K), positive only where they touch (else
+    -1), and the unit normal (B, K, 3) that pushes the body out of the piece.
+
+    With `yaw`, a contact through a floor's top or bottom face also needs the
+    cap's octagon to overlap that face, as Godot's face-vs-circle contacts do."""
+    margin = r - C.RADIUS
+    centre, axes, half = sat.piece_boxes(near)
+    cyl = c[:, None, :].expand_as(centre)
+    hit, depth, axis = sat.box_cylinder(centre, axes, half, cyl, C.RADIUS, C.HALF_HEIGHT, margin)
+    hit = hit & (near.kind != C.EMPTY)
+    if yaw is not None:
+        d = cyl - near.cell
+        cap = (near.kind == C.FLOOR) & (axis[..., 1].abs() > 0.999)
+        hit = hit & ~(cap & ~_octagon_on_square(d[..., 0], d[..., 2], yaw, C.RADIUS))
+    return torch.where(hit, depth, torch.full_like(depth, -1.0)), -axis
 
 
-def contact(near: Near, c: torch.Tensor, r: float, hh: float):
-    """Smallest-overlap contact of the cylinder with each piece.
+def _octagon_on_square(x: torch.Tensor, z: torch.Tensor, yaw: torch.Tensor, r: float) -> torch.Tensor:
+    """Does the cylinder's cap touch a floor's top (or bottom) face, Godot's way?
 
-    Returns depth (B, K), positive only where they overlap (else -1), and the
-    unit normal (B, K, 3) that pushes the body out of the piece."""
-    d, u, w = _frame(near, c)
-    ex, ez = near.axis[..., 0], near.axis[..., 1]
-    is_ramp = near.kind == C.RAMP
-    zero = torch.zeros_like(u)
-    one = torch.ones_like(u)
-    # Horizontal: floors in (x, z), ramps in (u, w).
-    h_pen, da, db = _rect_push(torch.where(is_ramp, u, d[..., 0]), torch.where(is_ramp, w, d[..., 2]), r)
-    hx = torch.where(is_ramp, da * ex - db * ez, da)
-    hz = torch.where(is_ramp, da * ez + db * ex, db)
-    bottom = torch.where(is_ramp, -1.0 - C.FLOOR_THICKNESS, -C.FLOOR_THICKNESS) * one
-    up_pen = hh - d[..., 1]
-    down_pen = d[..., 1] + hh - bottom
-    # Ramp slope faces, normal n_t = (-e + up) / sqrt(2).
-    s = (d[..., 1] - u) * R_HALF
-    ext = (r + hh) * R_HALF
-    top_value = -0.5 * R_HALF
-    top_pen = top_value - (s - ext)
-    under_pen = (s + ext) - (top_value - C.FLOOR_THICKNESS * R_HALF)
-    big = torch.full_like(u, BIG)
-    pens = torch.stack(
-        [h_pen, up_pen, down_pen, torch.where(is_ramp, top_pen, big), torch.where(is_ramp, under_pen, big)], -1
-    )
-    nx = torch.stack([hx, zero, zero, -ex * R_HALF, ex * R_HALF], -1)
-    ny = torch.stack([zero, one, -one, one * R_HALF, -one * R_HALF], -1)
-    nz = torch.stack([hz, zero, zero, -ez * R_HALF, ez * R_HALF], -1)
-    depth, idx = pens.min(-1)
-    pick = idx[..., None]
-    normal = torch.stack([nx.gather(-1, pick), ny.gather(-1, pick), nz.gather(-1, pick)], -1).squeeze(-2)
-    depth = torch.where(overlap(near, c, r, hh), depth, torch.full_like(depth, -1.0))
-    return depth, normal
+    Godot clips the box face against the cap drawn as an octagon (8 points on
+    the rim, at angles k * 45 deg - yaw in (x, z)), so a player standing near an
+    edge loses the floor when the octagon leaves the 1 x 1 face, up to 1.5 cm
+    before the round cap would. (x, z) is the cap centre from the cell centre,
+    (B, K); yaw is (B,)."""
+    yaw = yaw[:, None]
+    hit = (x.abs() < 0.5 + _oct_span(yaw, 0.0, r)) & (z.abs() < 0.5 + _oct_span(yaw, math.pi / 2, r))
+    apothem = r * math.cos(math.pi / 8)
+    for j in range(4):
+        a = math.pi / 8 + j * math.pi / 4 - yaw
+        nx, nz = torch.cos(a), torch.sin(a)
+        hit = hit & ((x * nx + z * nz).abs() < 0.5 * (nx.abs() + nz.abs()) + apothem)
+    return hit
+
+
+def _oct_span(yaw: torch.Tensor, phi: float, r: float) -> torch.Tensor:
+    """Half-width of the octagon along the direction at angle phi in (x, z)."""
+    best = torch.zeros_like(yaw)
+    for k in range(4):
+        best = torch.maximum(best, (r * torch.cos(k * math.pi / 4 - yaw - phi)).abs())
+    return best
 
 
 @dataclass
@@ -120,7 +113,7 @@ class Motion:
     normal: torch.Tensor  # (B, K, 3)
 
 
-def test_motion(near: Near, center: torch.Tensor, motion: torch.Tensor, margin: float = C.SAFE_MARGIN) -> Motion:
+def test_motion(near: Near, center: torch.Tensor, motion: torch.Tensor, margin: float = C.SAFE_MARGIN, yaw=None) -> Motion:
     """Batched test_body_motion for the cylinder whose centre is `center`."""
     r, hh = C.RADIUS, C.HALF_HEIGHT
     rm, hm = r + margin, hh + margin
@@ -131,7 +124,7 @@ def test_motion(near: Near, center: torch.Tensor, motion: torch.Tensor, margin: 
     going = torch.ones_like(recovered)
     # Step 1: free the body if stuck.
     for _ in range(C.RECOVER_ATTEMPTS):
-        depth, normal = contact(near, center + recover, rm, hm)
+        depth, normal = contact(near, center + recover, rm, hm, yaw)
         touching = (depth > 0).any(1) & going
         recovered |= touching
         step = torch.zeros_like(center)
@@ -142,14 +135,14 @@ def test_motion(near: Near, center: torch.Tensor, motion: torch.Tensor, margin: 
             step = step + torch.where(push[:, None], n * ((dk - min_depth) * C.RECOVER_FACTOR)[:, None], 0.0)
         going = touching & (step != 0).any(-1)
         recover = recover + torch.where(going[:, None], step, 0.0)
-        if not bool(going.any()):
+        if not any_true(going):
             break
     start = center + recover
     # Step 2: how far the motion goes before touching anything (no margin).
     safe, unsafe = _cast(near, start, motion, r, hh)
     # Step 3: contacts at the first unsafe point (with margin).
     allowed = torch.clamp(motion.norm(dim=-1), max=min_depth)
-    depth, normal = contact(near, start + motion * unsafe[:, None], rm, hm)
+    depth, normal = contact(near, start + motion * unsafe[:, None], rm, hm, yaw)
     depth = torch.where(depth >= allowed[:, None], depth, torch.full_like(depth, -1.0))
     order = torch.argsort(depth, dim=1, descending=True)
     depth = depth.gather(1, order)
@@ -163,8 +156,6 @@ def test_motion(near: Near, center: torch.Tensor, motion: torch.Tensor, margin: 
 
 def _lin(v0: torch.Tensor, mv: torch.Tensor, lo, hi):
     """Times t where lo < v0 + mv t < hi (an open interval, maybe empty)."""
-    lo = torch.as_tensor(lo, dtype=v0.dtype, device=v0.device).expand_as(v0)
-    hi = torch.as_tensor(hi, dtype=v0.dtype, device=v0.device).expand_as(v0)
     still = mv.abs() < 1e-12
     safe_mv = torch.where(still, torch.ones_like(mv), mv)
     t1 = (lo - v0) / safe_mv

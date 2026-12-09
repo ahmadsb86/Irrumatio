@@ -6,6 +6,7 @@ A quad is (..., 4, 3): the corners of a piece's walking surface in order.
 import torch
 
 from . import config as C
+from .consts import const
 
 INF = float("inf")
 EPS = 1e-6
@@ -18,7 +19,7 @@ def surface(kind: torch.Tensor, pos: torch.Tensor, direction: torch.Tensor) -> t
     side = torch.stack([-direction[..., 2], torch.zeros_like(direction[..., 0]), direction[..., 0]], -1) * 0.5
     high = pos + direction * 0.5
     low = pos - direction * 0.5
-    low = low - torch.tensor([0.0, 1.0, 0.0], device=pos.device)
+    low = low - const([0.0, 1.0, 0.0], pos.device)
     ramp = torch.stack([low - side, low + side, high + side, high - side], -2)
     x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
     floor = torch.stack(

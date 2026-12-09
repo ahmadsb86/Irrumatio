@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import torch
 
 from . import config as C
+from .consts import const
 
 
 @dataclass
@@ -66,16 +67,16 @@ class World:
         free = self.kind == C.EMPTY
         ok = mask & free.any(1) & (self.find(cells) < 0)
         slot = free.float().argmax(1)
-        e = torch.nonzero(ok).squeeze(1)
-        s = slot[e]
-        self.cell[e, s] = cells[e]
-        self.kind[e, s] = kind[e]
-        self.rdir[e, s] = rdir[e]
-        self.owner[e, s] = owner[e]
-        self.seq[e, s] = self.seq[e].max(1).values + 1
+        # Masked writes over every env (no data-dependent indexing, so a CUDA graph can hold it).
+        hot = (torch.arange(self.kind.shape[1], device=self.device) == slot[:, None]) & ok[:, None]
+        self.cell.copy_(torch.where(hot[..., None], cells[:, None, :], self.cell))
+        self.kind.copy_(torch.where(hot, kind[:, None], self.kind))
+        self.rdir.copy_(torch.where(hot, rdir[:, None], self.rdir))
+        self.owner.copy_(torch.where(hot, owner[:, None], self.owner))
+        self.seq.copy_(torch.where(hot, self.seq.max(1, keepdim=True).values + 1, self.seq))
         built = ok & (owner > 0)
-        pi = (owner - 1).clamp(min=0)
-        self.quota[built, pi[built]] -= 1
+        who = (owner - 1)[:, None] == torch.arange(2, device=self.device)
+        self.quota -= (built[:, None] & who).long()
         return ok
 
     def remove(self, mask: torch.Tensor, cells: torch.Tensor, breaker: torch.Tensor) -> torch.Tensor:
@@ -83,13 +84,12 @@ class World:
         gives the breaker (1 / 2) a slot (BuildWorld.credit_break)."""
         idx = self.find(cells)
         ok = mask & (idx >= 0)
-        e = torch.nonzero(ok).squeeze(1)
-        s = idx[e]
-        credited = self.owner[e, s] > 0
-        b = breaker[e] - 1
-        self.quota[e[credited], b[credited]] += 1
-        self.kind[e, s] = C.EMPTY
-        self.owner[e, s] = 0
+        hot = (torch.arange(self.kind.shape[1], device=self.device) == idx[:, None]) & ok[:, None]
+        credited = (hot & (self.owner > 0)).any(1)
+        who = (breaker - 1)[:, None] == torch.arange(2, device=self.device)
+        self.quota += (credited[:, None] & who).long()
+        self.kind.copy_(torch.where(hot, C.EMPTY, self.kind))
+        self.owner.copy_(torch.where(hot, 0, self.owner))
         return ok
 
     def centers(self) -> torch.Tensor:
@@ -114,7 +114,7 @@ _AXES = None
 def axes_table(device: torch.device) -> torch.Tensor:
     global _AXES
     if _AXES is None or _AXES.device != device:
-        _AXES = torch.tensor(C.AXES, dtype=torch.float32, device=device)
+        _AXES = const(C.AXES, device)
     return _AXES
 
 
@@ -140,3 +140,19 @@ def ordered(world: World, envs: torch.Tensor):
     order = torch.argsort(seq, dim=1)
     cell = world.cell[envs].gather(1, order[..., None].expand(-1, -1, 3))
     return cell, world.kind[envs].gather(1, order), world.rdir[envs].gather(1, order), order
+
+def nearby_ordered(world: World, envs: torch.Tensor, points: torch.Tensor, k: int, radius: float):
+    """The k pieces nearest each point (M, 3) in envs (M,), in registry order (empty
+    slots last), plus whether more than k pieces lie within `radius` (then
+    something that matters may have been left out). Same result as `ordered`
+    for any rule that only looks at pieces within `radius`."""
+    d = (world.centers()[envs] - points[:, None, :]).square().sum(-1)
+    empty = world.kind[envs] == C.EMPTY
+    d = torch.where(empty, torch.full_like(d, 1e9), d)
+    k = min(k, d.shape[1])
+    dk, idx = torch.topk(d, k, dim=1, largest=False)
+    overflow = (d <= radius * radius).sum(1) > k
+    seq = torch.where(dk >= 1e9, torch.full_like(idx, 1 << 40), world.seq[envs].gather(1, idx))
+    order = idx.gather(1, torch.argsort(seq, dim=1))
+    cell = world.cell[envs].gather(1, order[..., None].expand(-1, -1, 3))
+    return cell, world.kind[envs].gather(1, order), world.rdir[envs].gather(1, order), order, overflow

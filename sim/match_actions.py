@@ -10,7 +10,9 @@ import torch
 from . import building
 from . import combat
 from . import config as C
-from .world import ordered
+from . import consts
+from .consts import any_true
+from .world import nearby_ordered, ordered
 
 F64 = torch.float64
 
@@ -21,7 +23,7 @@ def build_ray_lengths(m) -> torch.Tensor:
     out = []
     envs = torch.arange(m.E, device=m.device)
     cell, kind, rdir, _ = ordered(m.world, envs)
-    axis = building.piece_dirs(kind, rdir)[..., [0, 2]]
+    axis = building.piece_dirs(kind, rdir)[..., 0::2]
     for p in (0, 1):
         cam = combat.camera_pos(m.pos[:, p], m.yaw[:, p])
         d = combat.look_dir(m.yaw[:, p], m.pitch[:, p])
@@ -43,9 +45,9 @@ def inputs(m, p: int, bits: torch.Tensor, dyaw: torch.Tensor, dpitch: torch.Tens
     kind = torch.where(floor_key, C.FLOOR, torch.where(ramp_key, C.RAMP, m.last_build[:, p]))
     m.build_equipped[:, p] |= build
     m.last_build[:, p] = torch.where(build, kind, m.last_build[:, p])
-    if bool(build.any()):
+    if any_true(build):
         _build(m, p, build, kind, ray_max)
-    if bool(swing.any()):
+    if any_true(swing):
         _swing(m, p, swing)
     m.yaw[:, p] = torch.where(ok, m.yaw[:, p] + dyaw, m.yaw[:, p])
     m.pitch[:, p] = torch.where(ok, (m.pitch[:, p] + dpitch).clamp(-C.PITCH_LIMIT, C.PITCH_LIMIT), m.pitch[:, p])
@@ -56,19 +58,34 @@ def _facing(yaw: torch.Tensor) -> torch.Tensor:
     return building.snap_axis(fwd)
 
 
+def _active(m, mask: torch.Tensor):
+    """The envs to work on and their mask: only the masked ones normally, every
+    env under a CUDA graph (which can't hold data-dependent shapes)."""
+    envs = torch.nonzero(mask).squeeze(1) if consts.EARLY_EXIT else torch.arange(m.E, device=m.device)
+    return envs, mask[envs]
+
+
+def _scatter(m, envs: torch.Tensor, values: torch.Tensor) -> torch.Tensor:
+    """Per-env values of the worked-on envs, spread back to all E (zeros elsewhere)."""
+    out = torch.zeros((m.E, *values.shape[1:]), dtype=values.dtype, device=m.device)
+    out[envs] = values
+    return out
+
+
 def _build(m, p: int, mask: torch.Tensor, kind: torch.Tensor, ray_max: torch.Tensor) -> None:
     # placement_for: only standing on the ground, after GROUND_TIME_TO_BUILD.
     mask = mask & m.on_floor[:, p] & (m.grounded[:, p] >= C.GROUND_TIME_TO_BUILD)
-    envs = torch.nonzero(mask).squeeze(1)
-    if envs.numel() == 0:
+    if not any_true(mask):
         return
+    envs, sub = _active(m, mask)
     pos = m.pos[envs, p]
     yaw = m.yaw[envs, p]
     k = kind[envs]
     origin = combat.camera_pos(pos, yaw)
     direction = combat.look_dir(yaw, m.pitch[envs, p])
     facing = _facing(yaw)
-    cell, pkind, rdir, _ = ordered(m.world, envs)
+    cell, pkind, rdir, _, over = nearby_ordered(m.world, envs, origin, C.NEAR_K, C.NEAR_RADIUS)
+    m.near_overflow[:, p] += _scatter(m, envs, (over & sub).long())
     found, target, _ = building.find_placement(k, origin, direction, ray_max[envs], facing, cell, pkind, rdir)
     # BuildController: never a ramp whose centre is behind the player's feet.
     behind = ((target - pos) * facing).sum(-1) < 0
@@ -81,17 +98,10 @@ def _build(m, p: int, mask: torch.Tensor, kind: torch.Tensor, ray_max: torch.Ten
     quota_ok = line | (m.world.quota[envs, p] > 0)
     dir_for_rules = torch.where((k == C.RAMP)[:, None], facing, torch.zeros_like(facing))
     allowed = building.is_allowed(k, cellpos, dir_for_rules, cell, pkind, rdir)
-    ok = found & in_reach & quota_ok & allowed
-    rdir_idx = _axis_index(facing)
-    full = torch.zeros(m.E, dtype=torch.bool, device=m.device)
-    full[envs] = ok
-    cells = torch.zeros(m.E, 3, dtype=torch.long, device=m.device)
-    cells[envs] = cellpos.long()
-    kinds = torch.zeros(m.E, dtype=torch.long, device=m.device)
-    kinds[envs] = k
-    dirs = torch.zeros(m.E, dtype=torch.long, device=m.device)
-    dirs[envs] = torch.where(k == C.RAMP, rdir_idx, 0)
-    m.world.add(full, cells, kinds, dirs, torch.full((m.E,), p + 1, dtype=torch.long, device=m.device))
+    ok = found & in_reach & quota_ok & allowed & sub
+    dirs = torch.where(k == C.RAMP, _axis_index(facing), 0)
+    owner = torch.full((m.E,), p + 1, dtype=torch.long, device=m.device)
+    m.world.add(_scatter(m, envs, ok), _scatter(m, envs, cellpos.long()), _scatter(m, envs, k), _scatter(m, envs, dirs), owner)
 
 
 def _axis_index(facing: torch.Tensor) -> torch.Tensor:
@@ -102,47 +112,38 @@ def _axis_index(facing: torch.Tensor) -> torch.Tensor:
 def _swing(m, p: int, mask: torch.Tensor) -> None:
     q = 1 - p
     m.can_attack[:, p] &= ~mask
-    m.cooldown[:, p] = torch.where(mask, torch.tensor(C.ATTACK_COOLDOWN, dtype=F64, device=m.device), m.cooldown[:, p])
-    envs = torch.nonzero(mask).squeeze(1)
+    m.cooldown[:, p] = torch.where(mask, C.ATTACK_COOLDOWN, m.cooldown[:, p])
+    envs, sub = _active(m, mask)
     pos, yaw, pitch = m.pos[envs, p], m.yaw[envs, p], m.pitch[envs, p]
     cam = combat.camera_pos(pos, yaw)
     cell, kind, rdir, slot = ordered(m.world, envs)
-    axis = building.piece_dirs(kind, rdir)[..., [0, 2]]
+    axis = building.piece_dirs(kind, rdir)[..., 0::2]
     cellf = cell.float()
     dirs = combat.hit_rays(yaw, pitch, m.fov[envs, p])
     t_pos, t_yaw = m.pos[envs, q], m.yaw[envs, q]
     targeted = combat.swing_hits(cam, dirs, combat.target_center(t_pos, t_yaw), cellf, kind, axis)
     # Server: reach + facing, and no hits on a player waiting to respawn.
     in_reach = (pos - t_pos).norm(dim=-1) <= C.SERVER_REACH
-    lands = targeted & in_reach & combat.facing_ok(pos, yaw, t_pos) & ~m.pending[envs, q]
-    if bool(lands.any()):
+    lands = targeted & in_reach & combat.facing_ok(pos, yaw, t_pos) & ~m.pending[envs, q] & sub
+    if any_true(lands):
         push = combat.knockback_for(pos, yaw, t_pos)
         push = push * combat.knockback_multiplier(m.health[envs, q])[:, None]
         slam = combat.slams(t_pos, push, cellf, kind, axis)
-        full = torch.zeros(m.E, dtype=torch.bool, device=m.device)
-        full[envs] = lands
-        add = torch.zeros(m.E, 3, device=m.device)
-        add[envs] = torch.where(lands[:, None], push, torch.zeros_like(push))
-        m.vel[:, q] += add
+        full = _scatter(m, envs, lands)
+        m.vel[:, q] += _scatter(m, envs, torch.where(lands[:, None], push, torch.zeros_like(push)))
         m.kb_timer[:, q] = torch.where(full, C.KNOCKBACK_TIME, m.kb_timer[:, q])
         m.knocked_back[:, q] |= full
-        dmg = torch.zeros(m.E, device=m.device)
-        dmg[envs] = C.HIT_DAMAGE + torch.where(slam, C.SLAM_DAMAGE, 0.0)
-        slam_full = torch.zeros_like(full)
-        slam_full[envs] = slam & lands
+        dmg = _scatter(m, envs, C.HIT_DAMAGE + torch.where(slam, C.SLAM_DAMAGE, 0.0))
         m.hits[:, p] += full.long()
-        m.slams[:, p] += slam_full.long()
+        m.slams[:, p] += _scatter(m, envs, slam & lands).long()
         m.take_damage(full, q, dmg)
     # No player in the box: the swing breaks the piece at the crosshair.
-    breaking = ~targeted
+    breaking = ~targeted & sub
     hit, idx, _ = combat.first_piece(cam, combat.look_dir(yaw, pitch), C.BREAK_RANGE, cellf, kind, axis)
     breaking = breaking & hit
     c = cellf.gather(1, idx[:, None, None].expand(-1, 1, 3)).squeeze(1)
     spawn = (c[:, 1] == C.LINE_Y) & (c[:, 2] == 0) & ((c[:, 0] == 0) | (c[:, 0] == C.LINE_LENGTH - 1))
     near = (pos - c).norm(dim=-1) <= C.SERVER_REACH + C.BUILD_REACH_SLACK
     breaking = breaking & ~spawn & near
-    full = torch.zeros(m.E, dtype=torch.bool, device=m.device)
-    full[envs] = breaking
-    cells = torch.zeros(m.E, 3, dtype=torch.long, device=m.device)
-    cells[envs] = c.long()
-    m.world.remove(full, cells, torch.full((m.E,), p + 1, dtype=torch.long, device=m.device))
+    owner = torch.full((m.E,), p + 1, dtype=torch.long, device=m.device)
+    m.world.remove(_scatter(m, envs, breaking), _scatter(m, envs, c.long()), owner)

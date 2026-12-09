@@ -107,3 +107,10 @@ RAMP = 2
 # Ramp directions (index -> grid axis the high end points to), as in
 # PlacementRules.AXES.
 AXES = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+# Building only looks at pieces near the camera: candidates within
+# BUILD_REACH + 2 (building.find_placement), their neighbours and the view
+# ray, all inside NEAR_RADIUS. The k nearest are used; Match.near_overflow
+# counts the (rare) builds where more pieces than that were in range.
+NEAR_K = 32
+NEAR_RADIUS = 6.0

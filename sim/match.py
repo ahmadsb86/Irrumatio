@@ -15,6 +15,7 @@ the same tick as in the game.
 import torch
 
 from . import config as C
+from .consts import const
 from . import match_actions as A
 from .body import Bodies
 from .movement import MoveState, physics_step
@@ -50,6 +51,7 @@ class Match:
         self.grounded, self.fall_timer = z(dt=F64), z(dt=F64)
         self.sync_pos, self.sync_vel = z(3), z(3)
         self.hits, self.slams, self.deaths, self.falls = z(dt=torch.long), z(dt=torch.long), z(dt=torch.long), z(dt=torch.long)
+        self.near_overflow = z(dt=torch.long)  # builds that saw more than NEAR_K pieces in range
         self.tick = 0
         self.reset()
 
@@ -59,11 +61,11 @@ class Match:
         return mask
 
     def spawn_pos(self) -> torch.Tensor:
-        p = torch.tensor([[0.0, C.LINE_Y + C.SPAWN_HEIGHT, 0.0], [C.LINE_LENGTH - 1.0, C.LINE_Y + C.SPAWN_HEIGHT, 0.0]], device=self.device)
+        p = const([[0.0, C.LINE_Y + C.SPAWN_HEIGHT, 0.0], [C.LINE_LENGTH - 1.0, C.LINE_Y + C.SPAWN_HEIGHT, 0.0]], self.device)
         return p[None].expand(self.E, 2, 3)
 
     def spawn_yaw(self) -> torch.Tensor:
-        return torch.tensor(C.SPAWN_YAW, device=self.device)[None].expand(self.E, 2)
+        return const(list(C.SPAWN_YAW), self.device)[None].expand(self.E, 2)
 
     def reset(self, mask=None) -> None:
         """A fresh match (start of a replay: both players just spawned)."""
@@ -141,7 +143,7 @@ class Match:
 
     def _score_check(self, p: int) -> None:
         cell_x = C.LINE_LENGTH - 1.0 if p == 0 else 0.0
-        off = self.sync_pos[:, p] - torch.tensor([cell_x, C.LINE_Y, 0.0], device=self.device)
+        off = self.sync_pos[:, p] - const([cell_x, C.LINE_Y, 0.0], self.device)
         stands = (
             (off[:, 0].abs() <= 0.5)
             & (off[:, 2].abs() <= 0.5)

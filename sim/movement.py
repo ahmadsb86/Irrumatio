@@ -48,7 +48,7 @@ def physics_step(b: Bodies, s: MoveState, near: Near, bits: torch.Tensor, active
     direction = forward * (w.float() - sk.float())[:, None] + right * (d.float() - a.float())[:, None]
     n = direction.norm(dim=-1, keepdim=True)
     move_dir = torch.where(n > 0, direction / n.clamp(min=1e-30), torch.zeros_like(direction))
-    h_speed = b.vel[:, [0, 2]].norm(dim=-1)
+    h_speed = b.vel[:, 0::2].norm(dim=-1)
     target = move_dir * C.SPEED
     weight = torch.where(b.on_floor, C.GROUND_WEIGHT * dt, C.AIR_WEIGHT * dt) * torch.ones_like(sin)
     kb = go & (s.knockback_timer > 0)

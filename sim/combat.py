@@ -7,11 +7,11 @@ doesn't matter: the box is sized by screen height, so the ray directions
 only depend on the camera's vertical FOV.
 """
 
-import math
 
 import torch
 
 from . import config as C
+from .consts import const
 from .body import shape_offset
 from .rays import cylinder_hit, piece_hit
 
@@ -45,7 +45,7 @@ def _grid(device: torch.device) -> torch.Tensor:
     for row in range(rows):
         for col in range(cols):
             pts.append((-w / 2 + w * col / (cols - 1), -h / 2 + h * row / (rows - 1)))
-    return torch.tensor(pts, device=device)
+    return const(pts, device)
 
 
 def hit_rays(yaw: torch.Tensor, pitch: torch.Tensor, fov: torch.Tensor) -> torch.Tensor:
@@ -93,7 +93,7 @@ def knockback_for(attacker_pos: torch.Tensor, attacker_yaw: torch.Tensor, target
     fwd = torch.stack([-torch.sin(attacker_yaw), torch.zeros_like(attacker_yaw), -torch.cos(attacker_yaw)], -1)
     away = torch.where(short[:, None], fwd, away)
     away = away / away.norm(dim=-1, keepdim=True).clamp(min=1e-30)
-    v = away + torch.tensor([0.0, C.KNOCKBACK_LIFT, 0.0], device=away.device)
+    v = away + const([0.0, C.KNOCKBACK_LIFT, 0.0], away.device)
     return v / v.norm(dim=-1, keepdim=True) * C.KNOCKBACK_STRENGTH
 
 
@@ -114,7 +114,7 @@ def slams(target_pos: torch.Tensor, push: torch.Tensor, cell, kind, axis) -> tor
     reach = speed * C.KNOCKBACK_TIME + C.RADIUS
     hit = torch.zeros_like(speed, dtype=torch.bool)
     for dy in SLAM_HEIGHTS:
-        o = target_pos + torch.tensor([0.0, dy, 0.0], device=target_pos.device)
+        o = target_pos + const([0.0, dy, 0.0], target_pos.device)
         t = piece_hit(cell, kind, axis, o, direction).amin(1)
         hit = hit | (t <= reach)
     return hit & (speed > 0)
@@ -124,4 +124,3 @@ def target_center(pos: torch.Tensor, yaw: torch.Tensor) -> torch.Tensor:
     return pos + shape_offset(yaw)
 
 
-_ = math  # keep the import for readers checking angle maths

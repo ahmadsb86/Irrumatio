@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import torch
 
 from . import config as C
+from .consts import any_true, const
 from .collide import Motion, test_motion
 from .world import Near
 
@@ -114,7 +115,7 @@ def move_and_collide(b: Bodies, near: Near, motion: torch.Tensor, live: torch.Te
     """PhysicsBody3D::move_and_collide: test the motion, maybe cancel the
     sideways part of recovery, then move (unless test_only)."""
     center = b.pos + shape_offset(b.yaw)
-    m = test_motion(near, center, motion)
+    m = test_motion(near, center, motion, yaw=b.yaw)
     motion_len = motion.norm(dim=-1)
     precision = 0.001 + motion_len * (m.unsafe - m.safe)
     keep_cancel = cancel_sliding & ~(m.collided & (m.depth[:, 0] > C.SAFE_MARGIN + precision))
@@ -174,7 +175,7 @@ def move_and_slide(b: Bodies, near: Near, dt: float, active: torch.Tensor) -> No
     total_travel = torch.zeros_like(motion)
     live = active.clone()
     for _ in range(C.MAX_SLIDES):
-        if not bool(live.any()):
+        if not any_true(live):
             break
         m = move_and_collide(b, near, motion, live, ~sliding)
         collided = m.collided & live
