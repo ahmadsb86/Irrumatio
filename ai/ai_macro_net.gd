@@ -17,6 +17,8 @@ var _body_w: Array = []
 var _body_b: Array[PackedFloat32Array] = []
 var _head_w: Array[PackedFloat32Array] = []
 var _head_b := PackedFloat32Array()
+var _cat_w: Array[PackedFloat32Array] = []
+var _cat_b := PackedFloat32Array()
 var source := ""
 
 
@@ -41,6 +43,8 @@ static func load_file(path: String) -> AiMacroNet:
 		net._body_b.append(PackedFloat32Array(layer["b"]))
 	net._head_w = AiNet._rows(d["head"]["w"])
 	net._head_b = PackedFloat32Array(d["head"]["b"])
+	net._cat_w = AiNet._rows(d["head_cat"]["w"])
+	net._cat_b = PackedFloat32Array(d["head_cat"]["b"])
 	net.source = "%s update %s" % [d.get("run", "?"), d.get("update", "?")]
 	return net
 
@@ -72,7 +76,8 @@ static func _sparse(
 	return out
 
 
-## The masked logits for one observation (AiMacroObs.build).
+## Log-probabilities of every option for one observation (AiMacroObs.build):
+## log p(kind) + log p(option | kind), as rl/mnet.py `combine`.
 func logits(obs: PackedFloat32Array) -> PackedFloat32Array:
 	var flat_end := AiMacroObs.FLAT_SIZE
 	var grid_end := flat_end + AiMacroObs.GRID_SIZE
@@ -91,6 +96,40 @@ func logits(obs: PackedFloat32Array) -> PackedFloat32Array:
 	for k in out.size():
 		if mask[k] < 0.5:
 			out[k] = HIDDEN
+	return _combine(out, AiNet._dense(h, _cat_w, _cat_b, false), mask)
+
+
+static func _combine(lg: PackedFloat32Array, cat: PackedFloat32Array, mask: PackedFloat32Array) -> PackedFloat32Array:
+	var kinds := AiPlan.CATEGORIES.size()
+	var lse := PackedFloat32Array()
+	lse.resize(kinds)
+	var top := -INF
+	for c in kinds:
+		var lo := AiPlan.CATEGORIES[c]
+		var hi := AiPlan.CATEGORIES[c + 1] if c + 1 < kinds else AiPlan.COUNT
+		var m := -INF
+		var valid := false
+		for k in range(lo, hi):
+			m = maxf(m, lg[k])
+			valid = valid or mask[k] > 0.5
+		var total := 0.0
+		for k in range(lo, hi):
+			total += exp(lg[k] - m)
+		lse[c] = m + log(total)
+		if not valid:
+			cat[c] = HIDDEN
+		top = maxf(top, cat[c])
+	var cat_total := 0.0
+	for c in kinds:
+		cat_total += exp(cat[c] - top)
+	var out := PackedFloat32Array()
+	out.resize(lg.size())
+	for c in kinds:
+		var lo := AiPlan.CATEGORIES[c]
+		var hi := AiPlan.CATEGORIES[c + 1] if c + 1 < kinds else AiPlan.COUNT
+		var cat_lp := cat[c] - top - log(cat_total)
+		for k in range(lo, hi):
+			out[k] = cat_lp + lg[k] - lse[c]
 	return out
 
 

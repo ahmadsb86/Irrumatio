@@ -1,6 +1,10 @@
 """The macro policy: like net.Policy (a flat branch, a grid branch, two
 256-unit layers, plain ReLU so the game can run it), with one masked choice
 over macro.COUNT options. Options the mask hides get no probability.
+
+The choice is two-level: first a kind of option (macro.CATEGORIES), then one
+option of that kind. Otherwise the 1,125 grid spots would drown out "head for
+their spawn" (one option) at the start of training.
 """
 
 import torch
@@ -14,6 +18,22 @@ from .net import _layer
 HIDDEN_MASKED = -1e9
 
 
+def combine(logits: torch.Tensor, cat_logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Log-probabilities (N, COUNT) of the two-level choice: log p(kind) + log p(option | kind).
+    Kinds are contiguous ranges of options (macro.CATEGORIES)."""
+    bounds = list(M.CATEGORIES) + [M.COUNT]
+    lse, valid, cat_of = [], [], []
+    for c in range(len(M.CATEGORIES)):
+        lo, hi = bounds[c], bounds[c + 1]
+        lse.append(torch.logsumexp(logits[:, lo:hi], 1))
+        valid.append(mask[:, lo:hi].any(1))
+        cat_of += [c] * (hi - lo)
+    lse, valid = torch.stack(lse, 1), torch.stack(valid, 1)
+    cat_lp = torch.log_softmax(cat_logits.masked_fill(~valid, HIDDEN_MASKED), 1)
+    idx = torch.tensor(cat_of, device=logits.device)
+    return cat_lp[:, idx] + logits - lse[:, idx]
+
+
 class MacroPolicy(nn.Module):
     def __init__(self, hidden: int = 256, branch: int = 128):
         super().__init__()
@@ -21,6 +41,7 @@ class MacroPolicy(nn.Module):
         self.grid = _layer(mobs.GRID_SIZE + M.CELLS, branch)
         self.body = nn.Sequential(_layer(2 * branch, hidden), nn.ReLU(), _layer(hidden, hidden), nn.ReLU())
         self.head = _layer(hidden, M.COUNT, 0.01)
+        self.head_cat = _layer(hidden, len(M.CATEGORIES), 0.01)
         self.value = _layer(hidden, 1, 1.0)
 
     def forward(self, x: torch.Tensor):
@@ -28,7 +49,7 @@ class MacroPolicy(nn.Module):
         h = torch.cat([torch.relu(self.flat(flat)), torch.relu(self.grid(grid))], 1)
         h = self.body(h)
         logits = self.head(h).masked_fill(~mask, HIDDEN_MASKED)
-        return logits, self.value(h).squeeze(-1)
+        return combine(logits, self.head_cat(h), mask), self.value(h).squeeze(-1)
 
     @torch.no_grad()
     def act(self, x: torch.Tensor, greedy: bool = False):

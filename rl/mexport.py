@@ -26,7 +26,7 @@ from .train import RUNS
 def export_policy(policy: MacroPolicy) -> dict:
     return {
         "kind": "macro", "flat": _lin(policy.flat), "grid": _lin(policy.grid),
-        "body": [_lin(policy.body[0]), _lin(policy.body[2])], "head": _lin(policy.head), "value": _lin(policy.value),
+        "body": [_lin(policy.body[0]), _lin(policy.body[2])], "head": _lin(policy.head), "head_cat": _lin(policy.head_cat), "value": _lin(policy.value),
     }
 
 
