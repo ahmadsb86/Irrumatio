@@ -78,11 +78,13 @@ func _physics_process(_delta: float) -> void:
 	if _tick >= clip.ticks:
 		return
 	for i in players.size():
-		_apply(players[i], clip.action(i, _tick))
+		apply_action(players[i], clip.action(i, _tick))
 	_tick += 1
 
 
-func _apply(player: Player, action: Array) -> void:
+## One tick of scripted input: [bits, yaw change, pitch change] (ReplayClip's
+## action). Also used by AiPilot, so the AI presses keys exactly as replays do.
+static func apply_action(player: Player, action: Array) -> void:
 	var bits := int(action[0])
 	var keys := player.movement.keys
 	keys.held_keys.clear()

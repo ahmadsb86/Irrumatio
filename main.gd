@@ -17,6 +17,8 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        seeing the bat and the hit
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
+#   --ai=POLICY          with --join: the trained policy plays this client's player
+#                        (ai/ai_pilot.gd, tools/play_vs_ai.ps1)
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -38,6 +40,7 @@ func _ready() -> void:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
 	ReplayDriver.start_from_args.call_deferred(self, args)
+	AiPilot.start_from_args.call_deferred(self, args)
 
 
 func _finish_smoke_run(seconds: float) -> void:

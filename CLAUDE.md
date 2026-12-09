@@ -231,6 +231,11 @@ replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT):
                                players in one offline process (owns both), per-tick state recording
 player/player_keys.gd          PlayerKeys: per-player key reads (real keyboard, or a replay script)
 sim/                           Headless PyTorch match sim + round-trip checker (sim/README.md)
+rl/                            Self-play PPO on the sim, eval, report, export to ai/ (rl/README.md)
+ai/ai_pilot.gd                 AiPilot: --ai=POLICY plays this client's player via ReplayDriver.apply_action [owner only]
+ai/ai_obs.gd, ai_net.gd        AiObs / AiNet: exact GDScript copies of rl/obs.py and rl/net.py (ai/policy.json)
+ai/ai_senses.gd                AiSenses: reads the game into the snapshot AiObs reads              [owner only]
+tools/play_vs_ai.ps1           Host windowed + a headless bot client; tools/ai_parity.gd checks GDScript == Python
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```
