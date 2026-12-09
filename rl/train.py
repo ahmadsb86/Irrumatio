@@ -37,7 +37,7 @@ def parse() -> argparse.Namespace:
     ap.add_argument("--run", required=True)
     ap.add_argument("--minutes", type=float, default=30.0)
     ap.add_argument("--envs", type=int, default=8192)
-    ap.add_argument("--steps", type=int, default=32)
+    ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--round-seconds", type=float, default=20.0)
     ap.add_argument("--snapshot-every", type=int, default=10, help="updates between snapshots")
     ap.add_argument("--fade-decisions", type=float, default=100e6, help="learner decisions to fade shaping over")

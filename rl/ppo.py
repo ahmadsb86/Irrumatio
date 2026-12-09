@@ -9,11 +9,11 @@ from .net import Policy
 
 @dataclass
 class Settings:
-    steps: int = 32  # decisions per rollout
+    steps: int = 8  # decisions per rollout (short: the sim is slow per match, so more updates matter more)
     gamma: float = 0.997
     lam: float = 0.95
     epochs: int = 4
-    minibatches: int = 8
+    minibatches: int = 4
     clip: float = 0.2
     lr: float = 3e-4
     lr_end: float = 1e-4
