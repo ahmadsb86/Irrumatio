@@ -114,3 +114,9 @@ AXES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 # counts the (rare) builds where more pieces than that were in range.
 NEAR_K = 32
 NEAR_RADIUS = 6.0
+
+# Physics looks at the NEAR_PHYSICS pieces nearest each body. Any piece the
+# body can touch in one tick has its centre within NEAR_PHYSICS_REACH m of the
+# body; Match.near_overflow also counts ticks with more pieces than that.
+NEAR_PHYSICS = 8
+NEAR_PHYSICS_REACH = 1.6

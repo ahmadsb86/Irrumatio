@@ -106,6 +106,7 @@ class Near:
     cell: torch.Tensor  # (B, K, 3) float
     kind: torch.Tensor  # (B, K) long, EMPTY where unused
     axis: torch.Tensor  # (B, K, 2) float, ramp high-end direction (x, z)
+    crowded: torch.Tensor | None = None  # (B,) more pieces within reach than K
 
 
 _AXES = None
@@ -118,8 +119,10 @@ def axes_table(device: torch.device) -> torch.Tensor:
     return _AXES
 
 
-def gather_near(world: World, env_of_body: torch.Tensor, points: torch.Tensor, k: int) -> Near:
-    """The k pieces of each body's environment closest to `points` (B, 3)."""
+def gather_near(world: World, env_of_body: torch.Tensor, points: torch.Tensor, k: int, reach: float = C.NEAR_PHYSICS_REACH) -> Near:
+    """The k pieces of each body's environment closest to `points` (B, 3).
+    `crowded` flags bodies with more than k pieces within `reach` (one of
+    those left out might have been touched this tick)."""
     centers = world.centers()[env_of_body]  # (B, P, 3)
     kind = world.kind[env_of_body]
     d = (centers - points[:, None, :]).square().sum(-1)
@@ -130,7 +133,8 @@ def gather_near(world: World, env_of_body: torch.Tensor, points: torch.Tensor, k
     kind_k = torch.gather(kind, 1, idx)
     rdir = torch.gather(world.rdir[env_of_body], 1, idx)
     axis = axes_table(points.device)[rdir]
-    return Near(cell=cell, kind=kind_k, axis=axis)
+    crowded = (d <= reach * reach).sum(1) > k
+    return Near(cell=cell, kind=kind_k, axis=axis, crowded=crowded)
 
 
 def ordered(world: World, envs: torch.Tensor):

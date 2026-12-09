@@ -24,7 +24,7 @@ def bench(envs: int, steps: int, device: str, graph: bool) -> float:
     dyaw = torch.randn(steps, envs, 2, generator=g) * 0.02
     dpitch = torch.randn(steps, envs, 2, generator=g) * 0.01
     bits, dyaw, dpitch = bits.to(device), dyaw.to(device), dpitch.to(device)
-    for t in range(5):  # warm-up
+    for t in range(5):  # warm-up (and compile)
         run(bits[t], dyaw[t], dpitch[t])
     if device.startswith("cuda"):
         torch.cuda.synchronize()
@@ -42,7 +42,12 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=100)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--graph", action="store_true", help="replay the step as a CUDA graph (slower until kernels are fused)")
+    ap.add_argument("--compile", action="store_true", help="fuse the hot kernels (sim/fast.py, needs Triton)")
     args = ap.parse_args()
+    if args.compile:
+        from . import fast
+
+        fast.enable()
     graph = args.device.startswith("cuda") and args.graph
     for n in args.envs:
         rate = bench(n, args.steps, args.device, graph)

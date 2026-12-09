@@ -10,7 +10,11 @@ The sim covers walking, jumping, gravity and falling, crosshair building (real
 placement rules, reach, quota), breaking, bat swings (hit rays, reach, facing,
 knockback scaled by health), slams, damage, respawn delays and scoring.
 Physics runs at 165 Hz and is a port of Godot's `move_and_slide` and motion test
-(`body.py`, `collide.py`).
+(`body.py`, `collide.py`). Contacts are a port of GodotPhysics3D's
+box-vs-cylinder separating-axis test (`sat.py`): the same axes in the same
+order, the same margins, and its octagon clip when a cap rests on a face (so
+`on_floor` flips at a floor edge on the same tick as the game). Floors are
+boxes and ramps are boxes tilted 45 degrees, as in `floor.tscn` / `Ramp.tscn`.
 
 Left out: bat throwing, fists, bunny-hop, slide, drift.
 
@@ -33,22 +37,26 @@ clip. Discrete state must match exactly; positions within 2 cm.
 - **Slams** follow the simple rule: a hit whose knockback path (horizontal push
   speed x 0.35 s + radius) is blocked by a piece adds 20 damage. The game still
   has its own slam rule, so these show as "(slam rules differ)".
-- **Edge contact noise**: Godot finds contacts with GJK, whose tolerance moves a
-  body by a fraction of a millimetre. Right at a piece edge that can flip
-  `on_floor` one tick early or late. These show as "(edge contact noise)".
+- **Threshold timing**: positions agree to well under 1 cm, but an event that
+  fires on a threshold (falling below y = -10, say) can fire one tick apart
+  when the two are a few millimetres either side of it.
+- **Swept test at ramp ends**: the cast (how far a move goes before touching)
+  treats a ramp's 10 cm end caps as vertical; the game's box tilts them.
 - **Placement ties**: when two candidate cells are almost equally close to the
   crosshair, the sim picks by distance then along-ray order. The game scans
   them in sequence.
-- **Nearby pieces only**: building looks at the 32 pieces nearest the camera
-  (all that can matter within 6 m). `Match.near_overflow` counts builds where
-  more were in range.
+- **Nearby pieces only**: physics looks at the 8 pieces nearest each body and
+  building at the 32 nearest the camera. `Match.near_overflow` counts the ticks
+  where more pieces were in range than that.
 
 ## Speed
 
-`Match(envs, device="cuda")`. A step is many small tensor ops, so throughput
-grows with the batch size (about 80k env-steps/s at 16k envs on an RTX 3060).
-`graph.GraphStep` replays a step as one CUDA graph with identical results. It
-only pays off once the ops are fused (`torch.compile` needs Triton).
+`Match(envs, device="cuda")`, then `fast.enable()` to fuse the contact
+kernels with Triton (`pip install "triton-windows<3.8"`; the first steps
+compile for about a minute). On an RTX 3060, 16k envs run about 108k env-steps/s
+(650 matches at real-time speed); unfused about 35k. Add `--device cuda
+--compile` to `roundtrip` and `--compile` to `bench`. `graph.GraphStep`
+replays a step as one CUDA graph with identical results, but doesn't help yet.
 
 ## Files
 
@@ -56,10 +64,12 @@ only pays off once the ops are fused (`torch.compile` needs Triton).
 |---|---|
 | config.py | every constant, with the game file it comes from |
 | world.py | pieces per env (slots, registry order, quota) |
+| sat.py | Godot's box-vs-cylinder SAT, piece boxes |
 | collide.py, body.py | contacts, motion test, move_and_slide |
 | movement.py | PlayerMovement (input, gravity, jump, knockback, FOV) |
 | building.py, aim.py, rays.py | placement rules and crosshair rays |
 | combat.py | swing rays, knockback, slams |
 | match.py, match_actions.py | the tick: inputs, physics, score, timers |
 | replay_io.py, roundtrip.py | clips, running the game, comparing |
-| graph.py, consts.py, bench.py | CUDA graph step, constants, benchmark |
+| fast.py, graph.py | kernel fusion, CUDA graph step |
+| consts.py, bench.py | cached constants, benchmark |

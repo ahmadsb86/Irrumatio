@@ -186,13 +186,19 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--both", action="store_true", help="both players act (needs the replay ownership flag)")
     ap.add_argument("--parallel", type=int, default=8)
+    ap.add_argument("--device", default="cpu", help="cpu or cuda")
+    ap.add_argument("--compile", action="store_true", help="fuse the hot kernels (sim/fast.py, needs Triton)")
     ap.add_argument("--work", default=str(Path(__file__).resolve().parent / "runs" / "roundtrip"))
     args = ap.parse_args()
     rng = np.random.default_rng(args.seed)
     ticks = int(args.seconds * C.TICKS_PER_SECOND)
     clips = [random_clip(rng, ticks, args.both) for _ in range(args.clips)]
     t0 = time.time()
-    rows, pieces, slams = simulate(clips)
+    if args.compile:
+        from . import fast
+
+        fast.enable()
+    rows, pieces, slams = simulate(clips, args.device)
     t1 = time.time()
     games = run_clips(clips, Path(args.work), args.parallel)
     t2 = time.time()

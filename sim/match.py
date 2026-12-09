@@ -27,7 +27,6 @@ INF = float("inf")
 # Action bits (same as ReplayClip).
 EQUIP_BAT, EQUIP_BUILD = 256, 512
 ATTACK, FLOOR_KEY, RAMP_KEY = 32, 64, 128
-NEAR_PIECES = 16
 
 
 class Match:
@@ -51,7 +50,7 @@ class Match:
         self.grounded, self.fall_timer = z(dt=F64), z(dt=F64)
         self.sync_pos, self.sync_vel = z(3), z(3)
         self.hits, self.slams, self.deaths, self.falls = z(dt=torch.long), z(dt=torch.long), z(dt=torch.long), z(dt=torch.long)
-        self.near_overflow = z(dt=torch.long)  # builds that saw more than NEAR_K pieces in range
+        self.near_overflow = z(dt=torch.long)  # ticks / builds with more pieces in range than the sim looked at
         self.tick = 0
         self.reset()
 
@@ -164,7 +163,8 @@ class Match:
         )
         s = MoveState(self.respawn_left[:, p], self.kb_timer[:, p], self.knocked_back[:, p], self.fov[:, p])
         envs = torch.arange(self.E, device=self.device)
-        near = gather_near(self.world, envs, b.pos, NEAR_PIECES)
+        near = gather_near(self.world, envs, b.pos, C.NEAR_PHYSICS)
+        self.near_overflow[:, p] += near.crowded.long()
         physics_step(b, s, near, bits, torch.ones(self.E, dtype=torch.bool, device=self.device))
         self.pos[:, p], self.vel[:, p] = b.pos, b.vel
         self.on_floor[:, p], self.on_wall[:, p], self.on_ceiling[:, p] = b.on_floor, b.on_wall, b.on_ceiling
