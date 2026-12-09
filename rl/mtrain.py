@@ -24,6 +24,11 @@ from . import ppo
 from .menv import MacroEnv
 from .mnet import MacroPolicy
 from .train import EVENTS, GATE, GATE_MIN_ROUNDS, RUNS, cool_down, gpu_temp
+from .env import Rewards
+
+# Macro options make building cheap, so a big "stood on your own build" bonus
+# turned into farming builds; walking toward their spawn pays more instead.
+SHAPING = Rewards(progress=2.0, build_used=0.05, build_cap=5)
 
 
 def parse() -> argparse.Namespace:
@@ -53,7 +58,7 @@ class Trainer:
         if not a.no_compile:
             fast.enable()
         self.s = ppo.Settings(steps=a.steps, gamma=0.99)
-        self.env = MacroEnv(a.envs, self.dev, a.round_seconds, seed=a.seed)
+        self.env = MacroEnv(a.envs, self.dev, a.round_seconds, seed=a.seed, rewards=SHAPING)
         self.league = L.League(a.envs, self.dev, seed=a.seed + 1)
         self.league.assign(torch.ones(a.envs, dtype=torch.bool, device=self.dev))
         self.policies = [MacroPolicy().to(self.dev) for _ in L.AGENTS]
