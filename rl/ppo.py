@@ -27,10 +27,10 @@ class Settings:
 class Buffer:
     """One rollout of (T, N) samples, N = 2 * envs player slots."""
 
-    def __init__(self, T: int, N: int, obs_size: int, device: torch.device):
+    def __init__(self, T: int, N: int, obs_size: int, device: torch.device, act_dims: int = 5):
         z = lambda *s, dt=torch.float32: torch.zeros(T, N, *s, dtype=dt, device=device)  # noqa: E731
         self.obs = z(obs_size, dt=torch.float16)
-        self.act = z(5, dt=torch.long)
+        self.act = z(act_dims, dt=torch.long)
         self.logp, self.value, self.reward = z(), z(), z()
         self.done = z(dt=torch.bool)
         self.learn = z(dt=torch.bool)
@@ -48,12 +48,15 @@ class Buffer:
         return adv, adv + self.value
 
 
-def update(policy: Policy, opt: torch.optim.Optimizer, buf: Buffer, last_value: torch.Tensor, s: Settings, frac: float) -> dict:
-    """One PPO update on the learner's samples. frac (0..1) is training progress."""
+def update(
+    policy: Policy, opt: torch.optim.Optimizer, buf: Buffer, last_value: torch.Tensor, s: Settings, frac: float, keep=None
+) -> dict:
+    """One PPO update on the learner's samples (or `keep` (T, N), when several
+    learners share the buffer). frac (0..1) is training progress."""
     adv, ret = buf.advantages(last_value, s)
-    keep = buf.learn.reshape(-1)
+    keep = (buf.learn if keep is None else keep).reshape(-1)
     obs = buf.obs.reshape(-1, buf.obs.shape[-1])[keep]
-    act = buf.act.reshape(-1, 5)[keep]
+    act = buf.act.reshape(-1, buf.act.shape[-1])[keep]
     old_logp = buf.logp.reshape(-1)[keep]
     adv, ret = adv.reshape(-1)[keep], ret.reshape(-1)[keep]
     adv = (adv - adv.mean()) / (adv.std() + 1e-8)

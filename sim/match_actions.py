@@ -15,6 +15,10 @@ from .consts import any_true
 from .world import build_cost, nearby_ordered, ordered
 
 F64 = torch.float64
+# Pieces a swing tests: any piece a hit ray (HIT_RANGE) or the break ray
+# (BREAK_RANGE) can touch has its centre within SWING_RADIUS of the camera.
+SWING_K = 16
+SWING_RADIUS = C.BREAK_RANGE + 1.0
 
 
 def build_ray_lengths(m) -> torch.Tensor:
@@ -117,7 +121,10 @@ def _swing(m, p: int, mask: torch.Tensor) -> None:
     envs, sub = _active(m, mask)
     pos, yaw, pitch = m.pos[envs, p], m.yaw[envs, p], m.pitch[envs, p]
     cam = combat.camera_pos(pos, yaw)
-    cell, kind, rdir, slot = ordered(m.world, envs)
+    # The hit rays and the break ray only reach pieces near the camera: test those
+    # (in registry order, so ties break the same way), not all of them.
+    cell, kind, rdir, _, over = nearby_ordered(m.world, envs, cam, SWING_K, SWING_RADIUS)
+    m.near_overflow[:, p] += _scatter(m, envs, (over & sub).long())
     axis = building.piece_dirs(kind, rdir)[..., 0::2]
     cellf = cell.float()
     dirs = combat.hit_rays(yaw, pitch, m.fov[envs, p])
@@ -129,7 +136,10 @@ def _swing(m, p: int, mask: torch.Tensor) -> None:
     if any_true(lands):
         push = combat.knockback_for(pos, yaw, t_pos)
         push = push * combat.knockback_multiplier(m.health[envs, q])[:, None]
-        slam = combat.slams(t_pos, push, cellf, kind, axis)
+        # A slam's path can be several metres long: it looks at every piece.
+        all_cell, all_kind, all_rdir, _ = ordered(m.world, envs)
+        all_axis = building.piece_dirs(all_kind, all_rdir)[..., 0::2]
+        slam = combat.slams(t_pos, push, all_cell.float(), all_kind, all_axis)
         full = _scatter(m, envs, lands)
         m.vel[:, q] += _scatter(m, envs, torch.where(lands[:, None], push, torch.zeros_like(push)))
         m.kb_timer[:, q] = torch.where(full, C.KNOCKBACK_TIME, m.kb_timer[:, q])
