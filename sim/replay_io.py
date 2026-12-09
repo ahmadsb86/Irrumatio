@@ -47,7 +47,21 @@ def engine_path() -> str:
     if env:
         return env
     install = Path.home() / ".summer" / "engine-install.json"
-    return json.loads(install.read_text())["binary"]
+    binary = Path(json.loads(install.read_text())["binary"])
+    if binary.exists():
+        return str(binary)
+    # Installed from inside the Claude desktop app: its AppData is virtualized, so
+    # a recorded %LOCALAPPDATA% path really lives under Packages/Claude_*/LocalCache/Local.
+    local = Path(os.environ.get("LOCALAPPDATA", ""))
+    try:
+        rest = binary.relative_to(local)
+    except ValueError:
+        return str(binary)
+    for pkg in sorted((local / "Packages").glob("Claude_*")):
+        real = pkg / "LocalCache" / "Local" / rest
+        if real.exists():
+            return str(real)
+    return str(binary)
 
 
 def start_game(clip_path: Path, out_path: Path, log_path: Path) -> subprocess.Popen:

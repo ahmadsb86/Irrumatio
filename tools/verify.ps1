@@ -10,11 +10,8 @@ param([switch]$SkipSmoke)
 
 $ErrorActionPreference = "Continue"
 $project = Split-Path -Parent $PSScriptRoot
-$godot = $env:GODOT
-if (-not $godot) {
-    $install = Join-Path $env:USERPROFILE ".summer\engine-install.json"
-    if (Test-Path $install) { $godot = (Get-Content $install -Raw | ConvertFrom-Json).binary }
-}
+. (Join-Path $PSScriptRoot "find_engine.ps1")
+$godot = Find-Engine
 if (-not $godot -or -not (Test-Path $godot)) {
     Write-Host "Engine not found. Set `$env:GODOT to Summer.exe or godot.exe." -ForegroundColor Red
     exit 2
