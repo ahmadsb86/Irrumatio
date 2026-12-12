@@ -6,9 +6,12 @@ frame (+x is toward the opponent's spawn, see spaces.py):
   WAIT                       stand still, face the opponent
   NUDGE  x 18                one raw step (none + 8 directions) x (no jump, jump)
   GOTO   x 225               walk to a spot of the 9 x 5 x 5 grid obs.py shows
-  GO_SPAWN, GO_OPP           walk toward their spawn (as far as it can) / to them
+  PUSH                       toward their spawn: walk as far as the graph goes, then break
+                             the piece in the way or build a floor over the gap
+  CHASE                      attack them if they can be reached, else head their way like PUSH
+  RETREAT                    back toward my own spawn, like PUSH
   ATTACK x 3                 hit them: from where it stands, from their left, their right
-  BREAK  x 3                 the piece under them, the bridge floor ahead, their nearest build
+  BREAK  x 3                 the piece under them, the piece in the way ahead, their nearest build
   BUILD  x 8                 a floor / ramp beside its spot, toward +x, -x, +z, -z
   SUICIDE                    walk off the nearest open edge
 A grid spot is a cell and one of SPOTS points on it (centre, or near an edge).
@@ -29,8 +32,9 @@ from . import spaces as S
 
 from .macro_goals import GoalsMixin
 from .options import (  # noqa: F401  (re-exported: other modules read them as macro.X)
-    ATTACK, BREAK, BREAK_SEARCH, BUILD, CATEGORIES, CELLS, COUNT, DECISION_TICKS, DIRS, EXTRA, GO_OPP, GO_SPAWN,
-    GOTO, GOTO_N, NUDGE, OPP_NEAR, SPOT_OFF, SPOTS, SUICIDE, WAIT, category,
+    ADVANCE, AROUND, ATTACK, BREAK, BREAK_SEARCH, BUILD, CAT_ATTACK, CAT_BREAK, CAT_BUILD, CAT_CHASE, CAT_GOTO, CAT_NUDGE,
+    CAT_WAIT, CATEGORIES, CELLS, CHASE, COUNT, DECISION_TICKS, DIRS, EXTRA, GOTO, GOTO_N, NUDGE, OPP_NEAR, PUSH,
+    RETREAT, SPOT_OFF, SPOTS, SUICIDE, WAIT, category,
 )
 
 
@@ -128,20 +132,13 @@ class Planner(GoalsMixin):
         g, s = info["grid"], self._sign(info)
         B = g.B
         out = {}
-        reach = info["from_me"] < N.FAR
-        # Their spawn: the reachable node furthest along mirrored x.
-        xs = torch.arange(N.NX, device=self.dev)[None, :, None, None] * s[:, None, None, None]
-        score = torch.where(reach, xs * 64 - info["from_me"].long(), -(10**6))
-        best = score.flatten(1).argmax(1)
-        idx = torch.stack([best // (N.NY * N.NZ), (best // N.NZ) % N.NY, best % N.NZ], -1)
-        out[GO_SPAWN] = (idx, info["on"])
         # The opponent's node (rows swapped within each env).
         opp_pos = m.pos.flip(1).reshape(B, 3)
         onode, oon = g.node_of(opp_pos)
         opp_live = (~m.pending.flip(1)).reshape(B)
-        out[GO_OPP] = (onode, oon & (g.at(info["from_me"], onode) < N.FAR))
+        reach_opp = oon & (g.at(info["from_me"], onode) < N.FAR)
         gap = (opp_pos - m.pos.reshape(B, 3)).norm(dim=-1)
-        out[ATTACK] = (onode, opp_live & (out[GO_OPP][1] | (gap < OPP_NEAR)))
+        out[ATTACK] = (onode, opp_live & (reach_opp | (gap < OPP_NEAR)))
         for k, dz in ((1, 1), (2, -1)):  # their left / right in my mirrored frame
             side = onode + torch.stack([torch.zeros_like(s), torch.zeros_like(s), dz * s], -1)
             sidx, sin = g.index(side + g.origin)
@@ -150,6 +147,7 @@ class Planner(GoalsMixin):
         info["opp_node"], info["opp_on"] = onode, oon
         self._break_goals(m, info, out)
         self._build_goals(m, info, out)
+        self._advance_goals(m, info, out, opp_pos)
         return out
 
     # --- the chosen option -----------------------------------------------------
@@ -164,28 +162,36 @@ class Planner(GoalsMixin):
         goal = info["node"].clone()
         # Grid spots.
         k = (o - GOTO).clamp(0, GOTO_N - 1)
-        goal = torch.where((cat == 2)[:, None], self.g2w[info["sides"], k // SPOTS], goal)
-        spot = torch.where(cat == 2, k % SPOTS, 0)
+        goal = torch.where((cat == CAT_GOTO)[:, None], self.g2w[info["sides"], k // SPOTS], goal)
+        spot = torch.where(cat == CAT_GOTO, k % SPOTS, 0)
         sx = torch.tensor([0.0, 1.0, -1.0, 0.0, 0.0], device=dev)[spot] * SPOT_OFF * s
         sz = torch.tensor([0.0, 0.0, 0.0, 1.0, -1.0], device=dev)[spot] * SPOT_OFF * s
         offset = torch.stack([sx, torch.zeros_like(sx), sz], -1)
         for opt, (gidx, _) in info["goals"].items():
             goal = torch.where((o == opt)[:, None], gidx, goal)
-        walk = (cat >= 2) & (o != SUICIDE)  # builds walk to the centre of their own spot first
+        # CHASE with the opponent in reach is ATTACK.
+        chase_hit = (o == CHASE) & info["chase_attack"]
+        o = torch.where(chase_hit, ATTACK, o)
+        cat = torch.where(chase_hit, CAT_ATTACK, cat)
+        goal = torch.where(chase_hit[:, None], info["goals"][ATTACK][0], goal)
+        walk = (cat >= CAT_GOTO) & (o != SUICIDE)  # builds walk to the centre of their own spot first
         to_goal = g.distances(g.one_hot(goal, walk), forward=False)
         aim = torch.zeros(B, dtype=torch.long, device=dev)
-        aim = torch.where(cat == 0, 1, aim)
-        aim = torch.where(cat == 5, 3, aim)
-        aim = torch.where((cat == 6) | (cat == 7), 2, aim)
+        aim = torch.where(cat == CAT_WAIT, 1, aim)
+        aim = torch.where(cat == CAT_ATTACK, 3, aim)
+        aim = torch.where((cat == CAT_BREAK) | (cat == CAT_BUILD), 2, aim)
         point = torch.zeros(B, 3, device=dev)
         target = torch.zeros(B, 3, dtype=torch.long, device=dev)
         press = torch.zeros(B, dtype=torch.long, device=dev)
+
+        def ramp_dip(cell):
+            ramp = g.at(g.ramp.any(1), g.index(cell)[0]) & g.index(cell)[1]
+            return cell.float() - torch.stack([torch.zeros_like(s), torch.where(ramp, 0.5, 0.0), torch.zeros_like(s)], -1)
+
         for j, cidx in enumerate(info["break_cells"]):
             sel = o == BREAK + j
             cell = cidx + g.origin
-            ramp = g.at(g.ramp.any(1), cidx)
-            pt = cell.float() - torch.stack([torch.zeros_like(s), torch.where(ramp, 0.5, 0.0), torch.zeros_like(s)], -1)
-            point = torch.where(sel[:, None], pt, point)
+            point = torch.where(sel[:, None], ramp_dip(cell), point)
             target = torch.where(sel[:, None], cell, target)
             press = torch.where(sel, EQUIP_BAT | ATTACK_BIT, press)
         for j, (cell, pt) in enumerate(zip(info["build_cells"], info["build_points"])):
@@ -193,12 +199,24 @@ class Planner(GoalsMixin):
             point = torch.where(sel[:, None], pt, point)
             target = torch.where(sel[:, None], cell, target)
             press = torch.where(sel, FLOOR_KEY if j < 4 else RAMP_KEY, press)
-        press = torch.where(cat == 5, EQUIP_BAT | ATTACK_BIT, press)
+        # PUSH / CHASE / RETREAT at their frontier: break the piece in the way or bridge the gap.
+        for j, opt in enumerate(ADVANCE):
+            act, cell = info["adv_act"][j], info["adv_cell"][j]
+            sel = (o == opt) & (act > 0)
+            aim = torch.where(sel, 2, aim)
+            target = torch.where(sel[:, None], cell, target)
+            brk = sel & (act == 1)
+            point = torch.where(brk[:, None], ramp_dip(cell), point)
+            press = torch.where(brk, EQUIP_BAT | ATTACK_BIT, press)
+            bld = sel & (act == 2)
+            point = torch.where(bld[:, None], cell.float(), point)
+            press = torch.where(bld, FLOOR_KEY, press)
+        press = torch.where(cat == CAT_ATTACK, EQUIP_BAT | ATTACK_BIT, press)
         n = (o - NUDGE).clamp(0, 17)
         nudge_dir = n // 2  # 0 none, then mirrored 0, 45, ... degrees
         ang = (nudge_dir - 1).float() * (math.pi / 4)
         vx, vz = torch.cos(ang) * s, torch.sin(ang) * s
-        nudge = torch.where(cat == 1, nudge_dir, -1)
+        nudge = torch.where(cat == CAT_NUDGE, nudge_dir, -1)
         vec = torch.stack([vx, torch.zeros_like(vx), vz], -1)
         # Walking off an edge is a nudge toward the open side.
         suicide = o == SUICIDE
@@ -206,7 +224,7 @@ class Planner(GoalsMixin):
         info["nudge_vec"] = torch.where(suicide[:, None], info["edge_dir"], vec)
         return Plan(
             goal=goal, offset=offset, walk=walk, to_goal=to_goal, aim=aim, point=point, press=press, target=target,
-            nudge=nudge, jump=(cat == 1) & (n % 2 == 1), stop_near_opp=(cat == 4) | (o == ATTACK),
+            nudge=nudge, jump=(cat == CAT_NUDGE) & (n % 2 == 1), stop_near_opp=o == ATTACK,
         )
 
 

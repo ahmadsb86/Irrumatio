@@ -14,18 +14,25 @@ const CELLS := AiObs.GRID_X * AiObs.GRID_Y * AiObs.GRID_Z
 const SPOTS := 5
 const SPOT_OFF := 0.3
 const GOTO_N := CELLS * SPOTS
-const GO_SPAWN := GOTO + GOTO_N
-const GO_OPP := GO_SPAWN + 1
-const ATTACK := GO_OPP + 1
+const PUSH := GOTO + GOTO_N
+const CHASE := PUSH + 1
+const RETREAT := CHASE + 1
+const AROUND := RETREAT + 1
+const ATTACK := AROUND + 1
 const BREAK := ATTACK + 3
 const BUILD := BREAK + 3
 const SUICIDE := BUILD + 8
 const COUNT := SUICIDE + 1
-const CATEGORIES: Array[int] = [WAIT, NUDGE, GOTO, GO_SPAWN, GO_OPP, ATTACK, BREAK, BUILD, SUICIDE]
+const ADVANCE: Array[int] = [PUSH, CHASE, RETREAT, AROUND]
+const CATEGORIES: Array[int] = [WAIT, NUDGE, GOTO, PUSH, CHASE, RETREAT, AROUND, ATTACK, BREAK, BUILD, SUICIDE]
+const CAT_GOTO := 2
+const CAT_ATTACK := 7
+const CAT_BREAK := 8
+const CAT_BUILD := 9
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const BREAK_SEARCH := 3
 const OPP_NEAR := 2.5
-const SPAWN_ROOM := 64  # GO_SPAWN score: x counts this much more than a move
+const SPAWN_ROOM := 64  # frontier score: x counts this much more than a move
 
 var nav: AiNav
 var me := 0
@@ -42,6 +49,10 @@ var break_cells: Array[Vector3i] = []
 var build_cells: Array[Vector3i] = []
 var build_points: Array[Vector3] = []
 var edge_dir := Vector3.ZERO
+var chase_attack := false
+## Per ADVANCE option: 0 walk to the frontier, 1 break adv_cell, 2 build a floor there.
+var adv_act: Array[int] = [0, 0, 0, 0]
+var adv_cell: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO, Vector3i.ZERO, Vector3i.ZERO]
 var _snap: Dictionary
 
 
@@ -133,7 +144,7 @@ func plan(option: int) -> Dictionary:
 	var cat := category(option)
 	var goal := node
 	var offset := Vector3.ZERO
-	if cat == 2:
+	if cat == CAT_GOTO:
 		var k := option - GOTO
 		goal = grid_cell(k / SPOTS)
 		var spot := k % SPOTS
@@ -142,27 +153,41 @@ func plan(option: int) -> Dictionary:
 		offset = Vector3(sx[spot] * SPOT_OFF * s, 0.0, sz[spot] * SPOT_OFF * s)
 	if goals.has(option):
 		goal = goals[option][0]
-	var walk := cat >= 2 and option != SUICIDE
+	if option == CHASE and chase_attack:
+		option = ATTACK
+		cat = CAT_ATTACK
+		goal = goals[ATTACK][0]
+	var walk := cat >= CAT_GOTO and option != SUICIDE
 	var aim := 0
 	if cat == 0:
 		aim = 1
-	elif cat == 5:
+	elif cat == CAT_ATTACK:
 		aim = 3
-	elif cat == 6 or cat == 7:
+	elif cat == CAT_BREAK or cat == CAT_BUILD:
 		aim = 2
 	var point := Vector3.ZERO
 	var target := Vector3i.ZERO
 	var press := 0
-	if cat == 6:
+	if cat == CAT_BREAK:
 		target = break_cells[option - BREAK]
-		point = Vector3(target) - Vector3(0.0, 0.5 if nav.is_ramp(target) else 0.0, 0.0)
+		point = _dip(target)
 		press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_ATTACK
-	elif cat == 7:
+	elif cat == CAT_BUILD:
 		target = build_cells[option - BUILD]
 		point = build_points[option - BUILD]
 		press = ReplayClip.BIT_FLOOR if option - BUILD < 4 else ReplayClip.BIT_RAMP
-	elif cat == 5:
+	elif cat == CAT_ATTACK:
 		press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_ATTACK
+	var j := ADVANCE.find(option)
+	if j >= 0 and adv_act[j] > 0:
+		aim = 2
+		target = adv_cell[j]
+		if adv_act[j] == 1:
+			point = _dip(target)
+			press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_ATTACK
+		else:
+			point = Vector3(target)
+			press = ReplayClip.BIT_FLOOR
 	var n := clampi(option - NUDGE, 0, 17)
 	var nudge_dir := n / 2
 	var ang := (nudge_dir - 1) * (PI / 4.0)
@@ -183,6 +208,11 @@ func plan(option: int) -> Dictionary:
 		"nudge": nudge,
 		"nudge_vec": nudge_vec,
 		"jump": cat == 1 and n % 2 == 1,
-		"stop_near_opp": cat == 4 or option == ATTACK,
+		"stop_near_opp": option == ATTACK,
 		"nav": nav,
 	}
+
+
+## Where to aim at a piece in cell c: its centre, half a layer lower for a ramp.
+func _dip(c: Vector3i) -> Vector3:
+	return Vector3(c) - Vector3(0.0, 0.5 if nav.inside(c) and nav.is_ramp(c) else 0.0, 0.0)

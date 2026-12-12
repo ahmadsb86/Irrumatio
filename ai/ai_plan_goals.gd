@@ -1,8 +1,8 @@
 class_name AiPlanGoals
 extends RefCounted
 
-## Goals of the macro options that have one (AiPlan): walk to their spawn or
-## to them, attack, break, build. An exact copy of rl/macro.py `_goals` and
+## Goals of the macro options that have one (AiPlan): attack, break, build
+## (PUSH / CHASE / RETREAT are AiPlanAdvance's). An exact copy of rl/macro.py `_goals` and
 ## rl/macro_goals.py. Runs on the AI's own machine only, never sends or
 ## receives RPCs.
 
@@ -12,24 +12,11 @@ static func fill(pl: AiPlan, snap: Dictionary) -> void:
 	var opp: Dictionary = snap["players"][1 - pl.me]
 	var opp_pos := AiObs.vec(opp["pos"])
 	var my_pos := AiObs.vec(snap["players"][pl.me]["pos"])
-	# Their spawn: the reachable node furthest along mirrored x (ties: fewer moves, then window order).
-	var best := pl.node
-	var best_score := -(10 ** 6)
-	var best_flat := 1 << 30
-	for c: Vector3i in pl.from_me:
-		var score := (c.x - nav.origin.x) * pl.s * 64 - int(pl.from_me[c])
-		var f := nav.flat(c)
-		if score > best_score or (score == best_score and f < best_flat):
-			best = c
-			best_score = score
-			best_flat = f
-	pl.goals[AiPlan.GO_SPAWN] = [best, pl.on]
 	var on_opp := nav.node_of(opp_pos)
 	pl.opp_node = on_opp[0]
 	pl.opp_on = on_opp[1]
 	var opp_live := not bool(opp["pending"])
 	var reach_opp := pl.opp_on and pl.reaches(pl.opp_node)
-	pl.goals[AiPlan.GO_OPP] = [pl.opp_node, reach_opp]
 	pl.goals[AiPlan.ATTACK] = [pl.opp_node, opp_live and (reach_opp or opp_pos.distance_to(my_pos) < AiPlan.OPP_NEAR)]
 	for k: int in [1, 2]:
 		var dz := 1 if k == 1 else -1
@@ -38,6 +25,7 @@ static func fill(pl: AiPlan, snap: Dictionary) -> void:
 		pl.goals[AiPlan.ATTACK + k] = [side, ok]
 	_break_goals(pl, snap, my_pos)
 	_build_goals(pl, snap)
+	AiPlanAdvance.fill(pl, snap, opp_pos, my_pos)
 
 
 static func _breakable(nav: AiNav, c: Vector3i, ok: bool) -> bool:

@@ -27,6 +27,13 @@ SWING_REACH = C.HIT_RANGE - 0.1
 SWING_YAW = 0.2
 SWING_PITCH = 0.35
 AIM_TOL = 0.06  # radians: aimed well enough to build or break
+# Close to the opponent, an attack steps to the far side of its own floor (FLANK_OFF
+# from the centre line) at FLANK_GAP along x: a hit pushes away from the attacker,
+# so the push then carries a sideways part that can knock them off the bridge.
+FLANK_RANGE = 2.2
+FLANK_GAP = 1.0
+FLANK_OFF = 0.3
+FLANK_DY = 0.6
 # Keys for a move direction k = round(angle / 45 deg) from straight ahead, k = -4..4.
 KEY_OF_K = {0: 1, -1: 2, -2: 3, -3: 4, -4: 5, 4: 5, 3: 6, 2: 7, 1: 8}
 
@@ -98,8 +105,16 @@ class Pilot:
         v = torch.where(direct[:, None], to_opp, v)
         near_opp = p.stop_near_opp & (to_opp.norm(dim=-1) < OPP_STOP)
         v = torch.where(near_opp[:, None], 0.0, v)
+        flank = p.stop_near_opp & on & (to_opp.norm(dim=-1) < FLANK_RANGE) & ((opp[:, 1] - pos[:, 1]).abs() < FLANK_DY)
+        side = torch.where(pos[:, 2] >= opp[:, 2], 1.0, -1.0)
+        toward = torch.where(opp[:, 0] >= pos[:, 0], 1.0, -1.0)
+        spot_x = opp[:, 0] - toward * FLANK_GAP
+        spot_z = g.centre(node)[:, 2] + side * FLANK_OFF
+        fv = torch.stack([spot_x - pos[:, 0], torch.zeros_like(spot_x), spot_z - pos[:, 2]], -1)
+        fv = torch.where((fv.norm(dim=-1) > ARRIVE / 3)[:, None], fv, 0.0)
+        v = torch.where(flank[:, None], fv, v)
         # Only a step along a graph edge may leave the ground; anything else needs ground ahead.
-        guard = direct | ~(on_path & has_next)
+        guard = direct | flank | ~(on_path & has_next)
         v = torch.where((guard & ~self._ground_ahead(g, pos, v))[:, None], 0.0, v)
         nudging = p.nudge >= 0
         v = torch.where(nudging[:, None], torch.where((p.nudge > 0)[:, None], info["nudge_vec"], 0.0), v)

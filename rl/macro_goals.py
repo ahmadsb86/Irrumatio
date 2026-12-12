@@ -8,7 +8,7 @@ from sim import config as C
 from sim.world import build_cost
 
 from . import nav as N
-from .options import BREAK, BREAK_SEARCH, BUILD, DIRS
+from .options import AROUND, ATTACK, BREAK, BREAK_SEARCH, BUILD, CHASE, DIRS, PUSH, RETREAT
 
 
 class GoalsMixin:
@@ -100,3 +100,89 @@ class GoalsMixin:
                 out[BUILD + idx] = (my, ok)
                 info["build_cells"].append(world)
                 info["build_points"].append(world.float() + torch.tensor([0.0, point_y, 0.0], device=self.dev))
+
+    def _advance_goals(self, m, info, out, opp_pos: torch.Tensor) -> None:
+        """PUSH (toward their spawn), CHASE (toward the opponent) and RETREAT
+        (toward my spawn). Each walks to the reachable node furthest that way (the
+        frontier: ties go to fewer moves, then window order). Standing on the
+        frontier, it acts on the cell beyond it: break a ramp above that cell or a
+        piece in it (a wall), or build a floor there (a gap). AROUND does the same along
+        a side lane (below). adv_act per option:
+        0 walk to the frontier, 1 break adv_cell, 2 build a floor at adv_cell."""
+        g, s = info["grid"], self._sign(info)
+        B, dev = g.B, self.dev
+        my_x = m.pos.reshape(B, 3)[:, 0]
+        to_opp = opp_pos[:, 0] - my_x
+        chase_dir = torch.where(to_opp > 0.5, 1, torch.where(to_opp < -0.5, -1, 0))
+        reach = info["from_me"] < N.FAR
+        xs = torch.arange(N.NX, device=dev)[None, :, None, None]
+        quota = m.world.quota.reshape(-1)
+        node, on = info["node"], info["on"]
+        my_rdir = torch.full((B,), -1, dtype=torch.long, device=dev)
+        for r in range(4):
+            my_rdir = torch.where(g.at(g.ramp[:, r], node), r, my_rdir)
+        info["adv_act"], info["adv_cell"] = [], []
+        attack_ok = out[ATTACK][1]
+        info["chase_attack"] = attack_ok
+        zero = torch.zeros_like(s)
+        for opt, d in ((PUSH, s), (CHASE, chase_dir), (RETREAT, -s)):
+            score = torch.where(reach, d[:, None, None, None] * xs * 64 - info["from_me"].long(), -(10**6))
+            front = self._argmax_cell(score)
+            step = torch.stack([d, zero, zero], -1)
+            act, cell, at_front = self._front_act(g, node, on, front, step, quota, my_rdir)
+            ok = on & (d != 0) & (~at_front | (act > 0))
+            if opt == CHASE:
+                ok = ok | attack_ok
+            out[opt] = (front, ok)
+            info["adv_act"].append(act)
+            info["adv_cell"].append(cell)
+        # AROUND: PUSH along a side lane. Its frontier is the furthest reachable node in
+        # the lane; with none yet, it builds the lane's first floor beside me.
+        my_z = m.pos.reshape(B, 3)[:, 2]
+        away = torch.where(my_z < opp_pos[:, 2] - 0.05, -1, 1)  # the lane on my side of them (level: +z)
+        lz = torch.arange(N.NZ, device=dev)[None, None, None, :] + g.origin[:, 2, None, None, None]
+        best, has = [], []
+        for lane in (away, -away):
+            sc = torch.where(reach & (lz == lane[:, None, None, None]), s[:, None, None, None] * xs * 64 - info["from_me"].long(), -(10**6))
+            best.append(sc)
+            has.append(sc.flatten(1).amax(1) > -(10**5))
+        other = has[1] & ~has[0]
+        lane = torch.where(other, -away, away)
+        found = has[0] | has[1]
+        front = torch.where(found[:, None], self._argmax_cell(torch.where(other[:, None, None, None], best[1], best[0])), node)
+        step = torch.where(found[:, None], torch.stack([s, zero, zero], -1), torch.stack([zero, zero, lane], -1))
+        act, cell, at_front = self._front_act(g, node, on, front, step, quota, my_rdir)
+        out[AROUND] = (front, on & (~at_front | (act > 0)))
+        info["adv_act"].append(act)
+        info["adv_cell"].append(cell)
+
+    @staticmethod
+    def _argmax_cell(score: torch.Tensor) -> torch.Tensor:
+        best = score.flatten(1).argmax(1)
+        return torch.stack([best // (N.NY * N.NZ), (best // N.NZ) % N.NY, best % N.NZ], -1)
+
+    @staticmethod
+    def _front_act(g, node, on, front, step, quota, my_rdir):
+        """Standing on the frontier, what to do with the cell one step on (world
+        cell a): 1 break the ramp above it or the piece in it, 2 build a floor in it."""
+        dev = node.device
+        up = torch.tensor([0, 1, 0], device=dev)
+        axes = torch.tensor(C.AXES, device=dev)
+        at_front = (front == node).all(-1) & on & (step != 0).any(-1)
+        a = node + g.origin + step
+        a_up = a + up
+        ai, a_in = g.index(a)
+        ui, u_in = g.index(a_up)
+        in_arena = (a[:, 0] >= 0) & (a[:, 0] < C.LINE_LENGTH)
+        # From a ramp, only its high end leads on (the floor beyond it, same layer).
+        rd = axes[my_rdir.clamp(min=0)]
+        ramp_ok = (my_rdir < 0) | ((rd[:, 0] == step[:, 0]) & (rd[:, 1] == step[:, 2]))
+        spawn_cell = lambda c: (c[:, 1] == C.LINE_Y) & (c[:, 2] == 0) & ((c[:, 0] == 0) | (c[:, 0] == C.LINE_LENGTH - 1))  # noqa: E731
+        wall = u_in & g.at(g.ramp.any(1), ui) & ~spawn_cell(a_up)
+        block = a_in & g.at(g.any, ai) & ~spawn_cell(a) & ~wall
+        line = (a[:, 1] == C.LINE_Y) & (a[:, 2] == 0) & in_arena
+        gap = a_in & ~g.at(g.any, ai) & ~wall & (line | (build_cost(a) <= quota))
+        act = torch.where(wall | block, 1, torch.where(gap, 2, 0))
+        act = torch.where(at_front & in_arena & ramp_ok, act, 0)
+        cell = torch.where(wall[:, None], a_up, a)
+        return act, cell, at_front

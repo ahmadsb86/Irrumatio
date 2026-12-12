@@ -18,6 +18,11 @@ const SWING_REACH := HIT_RANGE - 0.1
 const SWING_YAW := 0.2
 const SWING_PITCH := 0.35
 const AIM_TOL := 0.06
+## Attacks step to the far side of their own floor (rl/pilot.py FLANK_*).
+const FLANK_RANGE := 2.2
+const FLANK_GAP := 1.0
+const FLANK_OFF := 0.3
+const FLANK_DY := 0.6
 const GROUND_TIME := 0.15
 ## sim/config.py CAMERA_OFFSET and SHAPE_OFFSET (player.tscn), turned with the yaw.
 const CAMERA_OFFSET := Vector3(0.0, 0.112952545, -0.13091096)
@@ -99,7 +104,14 @@ func tick(me: Dictionary, opp: Dictionary, pieces: Array) -> Array:
 		v = to_opp
 	if plan["stop_near_opp"] and to_opp.length() < OPP_STOP:
 		v = Vector3.ZERO
-	if (direct or not (on_path and has_next)) and not _ground_ahead(nav, pos, v):
+	var flank: bool = plan["stop_near_opp"] and on and to_opp.length() < FLANK_RANGE
+	flank = flank and absf(opp_pos.y - pos.y) < FLANK_DY
+	if flank:
+		var side := 1.0 if pos.z >= opp_pos.z else -1.0
+		var toward := 1.0 if opp_pos.x >= pos.x else -1.0
+		var fv := Vector3(opp_pos.x - toward * FLANK_GAP - pos.x, 0.0, nav.centre(node).z + side * FLANK_OFF - pos.z)
+		v = fv if fv.length() > ARRIVE / 3.0 else Vector3.ZERO
+	if (direct or flank or not (on_path and has_next)) and not _ground_ahead(nav, pos, v):
 		v = Vector3.ZERO
 	if int(plan["nudge"]) >= 0:
 		v = plan["nudge_vec"] if int(plan["nudge"]) > 0 else Vector3.ZERO

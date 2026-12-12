@@ -7,7 +7,7 @@ extends RefCounted
 ## Layout: [FLAT_SIZE | GRID_SIZE | AiPlan.COUNT]. Runs on the AI's own machine
 ## only, never sends or receives RPCs.
 
-const LAST_SIZE := 9
+const LAST_SIZE := 11  # AiPlan.CATEGORIES.size()
 const FLAT_SIZE := AiObs.SELF_SIZE + AiObs.OPP_SIZE + 1 + 2 * SeedLayout.LINE_LENGTH + LAST_SIZE
 const GRID_SIZE := AiObs.GRID_SIZE
 const SIZE := FLAT_SIZE + GRID_SIZE + AiPlan.COUNT

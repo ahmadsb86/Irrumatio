@@ -46,7 +46,18 @@ func _initialize() -> void:
 				if int(want_mask[k]) == 1:
 					worst_logit = maxf(worst_logit, absf(lg[k] - float(case["logits"][me][k])))
 			var steer := AiSteer.new()
-			steer.start(pl.plan(int(case["option"][me])), pl.nav, pl.node)
+			var planned := pl.plan(int(case["option"][me]))
+			var want_plan: Array = case["plan"][me]
+			var t: Vector3i = planned["target"]
+			var got_plan := [int(planned["aim"]), int(planned["press"]), t.x, t.y, t.z]
+			var same_plan := int(planned["aim"]) == int(want_plan[0]) and int(planned["press"]) == int(want_plan[1])
+			if same_plan and int(planned["press"]) != 0:
+				same_plan = t == Vector3i(int(want_plan[2]), int(want_plan[3]), int(want_plan[4]))
+			if not same_plan:
+				bad_steer += 1
+				if first_issue.is_empty():
+					first_issue = "case %d player %d: plan gd %s py %s" % [n, me, got_plan, want_plan]
+			steer.start(planned, pl.nav, pl.node)
 			var out := steer.tick(snap["players"][me], snap["players"][1 - me], snap["pieces"])
 			var same := int(out[0]) == int(case["bits"][me])
 			same = same and absf(float(out[1]) - float(case["dyaw"][me])) < TOLERANCE

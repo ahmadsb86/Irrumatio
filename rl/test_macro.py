@@ -41,7 +41,7 @@ def fresh(envs: int, seed: int = 0) -> MacroEnv:
 
 
 def go_spawn(env):
-    return torch.full((env.E, 2), M.GO_SPAWN, dtype=torch.long, device=env.device)
+    return torch.full((env.E, 2), M.PUSH, dtype=torch.long, device=env.device)
 
 
 def random_valid(env, allow_nudge=False):
@@ -57,7 +57,7 @@ def test_go_spawn_scores():
     t0 = time.time()
     r = run(env, go_spawn, 100)
     print(f"go_spawn: {r} ({time.time() - t0:.1f}s)")
-    assert r["falls"] == 0, "walking to their spawn should never fall"
+    assert r["falls"] == 0, "pushing to their spawn should never fall"
     assert r["points"] > 0, "walking to their spawn should score"
 
 

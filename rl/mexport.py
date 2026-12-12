@@ -64,6 +64,11 @@ def parity_cases(policy: MacroPolicy, n: int, device) -> list:
     logits = logits.view(n, 2, -1)
     w = env.info["mask"].float().view(-1, M.COUNT)
     pick = torch.multinomial(w, 1, generator=g).view(n, 2)
+    # Most cases pick PUSH / CHASE / RETREAT where allowed, so their break and build plans get checked.
+    adv = torch.tensor(M.ADVANCE, device=device)[torch.randint(0, len(M.ADVANCE), (n, 2), generator=g, device=device)]
+    adv_ok = env.info["mask"].gather(2, adv[..., None]).squeeze(2)
+    lean = torch.rand(n, 2, generator=g, device=device) < 0.6
+    pick = torch.where(adv_ok & lean, adv, pick)
     snaps = [_snapshot(env, e) for e in range(n)]
     last = env.last_option.clone()
     plan = env.planner.plan(env.m, env.info, pick)
@@ -77,6 +82,7 @@ def parity_cases(policy: MacroPolicy, n: int, device) -> list:
             "obs": [[round(v, 6) for v in row] for row in obs[e].tolist()],
             "logits": [[round(v, 4) for v in logits[e, p].tolist()] for p in (0, 1)],
             "option": pick[e].tolist(), "bits": bits[e].tolist(),
+            "plan": [[int(plan.aim[2 * e + p]), int(plan.press[2 * e + p]), *plan.target[2 * e + p].tolist()] for p in (0, 1)],
             "dyaw": [round(v, 6) for v in dyaw[e].tolist()], "dpitch": [round(v, 6) for v in dpitch[e].tolist()],
         })
     return cases
@@ -86,10 +92,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--parity", type=int, default=0, help="also write this many parity cases")
+    ap.add_argument("--file", default="ckpt.pt", help="checkpoint in the run folder (best.pt: the trainer's best)")
     a = ap.parse_args()
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     policy = MacroPolicy().to(dev)
-    ck = torch.load(RUNS / a.run / "ckpt.pt", map_location=dev, weights_only=False)
+    ck = torch.load(RUNS / a.run / a.file, map_location=dev, weights_only=False)
     policy.load_state_dict(ck["policy"])
     out = export_policy(policy)
     out["run"], out["update"] = a.run, ck["update"]
