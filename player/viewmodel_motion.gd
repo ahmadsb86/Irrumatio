@@ -5,12 +5,12 @@ extends RefCounted
 ## AnimationTree (the light swing is a clip, ViewmodelClips):
 ## - the heavy stab: the arm drives forward and up with the bat pointed ahead.
 ##   It reaches full extension almost at once (the hit lands on the click),
-##   overshoots a little for punch, and holds there until the heavy cooldown
-##   is over, so the arm is back exactly when you can swing again;
+##   overshoots a little for punch, then eases back slowly over the rest of
+##   the heavy cooldown, so it is home exactly when you can swing again;
 ## - the equip rise when switching items: the arm comes up from below the
-##   screen while the item twirls one full turn. The bat spins about the view
-##   axis (into the screen, like a wheel facing you); the build tool flips end
-##   over end about its own axis.
+##   screen while the item twirls one full turn. The bat turns about the
+##   view's left-right axis (seen from the left: clockwise, so it goes down,
+##   then forward, then up); the build tool flips about its own axis.
 ## Visual only and not synced. Owning peer only; never sends RPCs.
 
 const EQUIP_TIME := 0.34
@@ -21,15 +21,15 @@ const EQUIP_TILT := 0.45
 ## The build tool's own axis it flips about while equipping.
 const FLIP_AXIS := Vector3.RIGHT
 
-## Stab timing (seconds): out to full reach, held, then back to idle. Out +
-## hold is the heavy cooldown, so the arm returns just as the next swing is allowed.
+## Stab timing (seconds): out to full reach, a short hold, then a slow ease
+## back that ends just as the heavy cooldown does.
 const STAB_OUT := 0.07
-const STAB_BACK := 0.12
-const STAB_HOLD := AttackRules.HEAVY_COOLDOWN - STAB_OUT
+const STAB_HOLD := 0.06
+const STAB_BACK := AttackRules.HEAVY_COOLDOWN - STAB_OUT - STAB_HOLD
 ## How far the thrust overshoots full reach before settling (ease-out-back).
 const STAB_OVERSHOOT := 2.2
 ## Camera-space thrust of the whole arm at full reach: forward and up.
-const STAB_REACH := Vector3(-0.03, 0.14, -0.32)
+const STAB_REACH := Vector3(-0.02, 0.1, -0.13)
 ## Where the bat points at full reach (view space): ahead and well up, in
 ## toward the crosshair. Tuned by eye.
 const STAB_AIM := Vector3(-0.1, 0.9, -1.0)
@@ -41,7 +41,7 @@ var _rest: Transform3D
 var _equip_time := -1.0
 var _stab_time := -1.0
 var _spin_item: Node3D
-## True: _spin_item turns about the view axis; false: about FLIP_AXIS.
+## True: _spin_item turns about the view's left-right axis; false: about FLIP_AXIS.
 var _spin_on_view_axis := false
 
 
@@ -55,7 +55,7 @@ func _init(skeleton: Skeleton3D) -> void:
 
 
 ## Raise the arm into view while `spin_item` twirls a full turn, about the
-## view axis (`on_view_axis`) or its own FLIP_AXIS.
+## view's left-right axis (`on_view_axis`) or its own FLIP_AXIS.
 func play_equip(spin_item: Node3D, on_view_axis: bool) -> void:
 	_reset_spin()
 	_spin_item = spin_item
@@ -109,7 +109,7 @@ static func _stab_reach(time: float) -> float:
 	if time < STAB_OUT + STAB_HOLD:
 		return 1.0
 	var back := clampf((time - STAB_OUT - STAB_HOLD) / STAB_BACK, 0.0, 1.0)
-	return 1.0 - back * back * (3.0 - 2.0 * back)  # smoothstep back to idle
+	return (1.0 - back) * (1.0 - back)  # leaves at once, settles gently
 
 
 # The item's spin axis in its parent's frame (the hand slot), which moves
@@ -119,7 +119,7 @@ func _spin_axis() -> Vector3:
 	var parent := _spin_item.get_parent() as Node3D
 	if not _spin_on_view_axis or camera == null or parent == null:
 		return FLIP_AXIS
-	return (parent.global_basis.orthonormalized().inverse() * camera.global_basis.z).normalized()
+	return (parent.global_basis.orthonormalized().inverse() * camera.global_basis.x).normalized()
 
 
 func _reset_spin() -> void:

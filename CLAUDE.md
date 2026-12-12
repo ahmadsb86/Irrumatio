@@ -184,7 +184,7 @@ player_combat_net.gd           PlayerCombatNet, Player's base class: applying hi
 player_build_net.gd            PlayerBuildNet, Player's base class: building RPCs   [NETWORK]
                                (build requests, spawn, deletion, world snapshot)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
-player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, heavy anim, server heavy rate
+player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
@@ -294,8 +294,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
   (`attack`) is a light swing (`slice`, `LIGHT_COOLDOWN` 0.5 s), right click
-  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`heavy`, a 2x slower copy of
-  `slice` added at run time, `HEAVY_COOLDOWN` 1 s). Both call
+  (`PlayerInput.HEAVY_BUTTON`) a heavy one (a stab played by code,
+  `ViewmodelMotion`, `HEAVY_COOLDOWN` 1.6 x light = 0.8 s). `ViewmodelClips`
+  trims the wind-up off `slice` at run time, since the hit lands on the
+  click. Switching items plays an equip rise (`ViewmodelMotion`). Both call
   `perform_attack_attempt(heavy)`. A heavy hit on a player also stuns it for
   `STUN_TIME` (1 s): the server broadcasts `set_stunned`, and while
   `stun_left > 0` the player can't swing, throw or build (client gates in
