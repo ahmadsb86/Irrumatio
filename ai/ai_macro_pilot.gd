@@ -97,9 +97,12 @@ func _find_me() -> Player:
 	return node
 
 
+## The first player on the other side (host's side vs the joiners'), so with
+## several bots joined (play_vs_ai.ps1 -Bots) each goes after the host, not a teammate.
 func _opponent() -> Player:
+	var my_side := AiSenses.me_index(me)
 	for node: Node in get_tree().get_nodes_in_group("players"):
-		if node != me and node is Player:
+		if node != me and node is Player and AiSenses.me_index(node as Player) != my_side:
 			return node as Player
 	return null
 

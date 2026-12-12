@@ -1,4 +1,4 @@
-# Play against the trained bot (ai/policy.json, from python -m rl.export).
+# Play against the trained bot (ai/macro_policy.json, from python -m rl.mexport).
 #   powershell -ExecutionPolicy Bypass -File tools\play_vs_ai.ps1
 # Starts the game windowed as the host (you), then a headless second game that
 # joins it and lets the bot play that player. Close your window to end; the
@@ -6,11 +6,13 @@
 #   -NoHost       you already host in the editor or a game: only start the bot
 #   -Port N       port to host / join on (default 9999, the menu's default)
 #   -Policy PATH  another exported policy (res:// or absolute path)
+#   -Bots N       how many bots join against you (1 to 3; default 1): 1v2, 1v3
 
 param(
     [switch]$NoHost,
     [int]$Port = 9999,
-    [string]$Policy = "res://ai/policy.json"
+    [string]$Policy = "res://ai/macro_policy.json",
+    [ValidateRange(1, 3)][int]$Bots = 1
 )
 
 $project = Split-Path -Parent $PSScriptRoot
@@ -25,12 +27,16 @@ if (-not $NoHost) {
     $hostProc = Start-Process $godot -ArgumentList @("--path", "`"$project`"", "--", "--host", "--port=$Port") -PassThru
     Start-Sleep -Seconds 3
 }
-$log = Join-Path $env:TEMP "irrumatio-ai.log"
-$bot = Start-Process $godot -ArgumentList @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--ai=$Policy") `
-    -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru -NoNewWindow
-Write-Host "Bot joining on port $Port (log: $log)."
+$botProcs = @()
+for ($i = 1; $i -le $Bots; $i++) {
+    $log = Join-Path $env:TEMP ("irrumatio-ai" + $(if ($i -gt 1) { "-$i" } else { "" }) + ".log")
+    $botProcs += Start-Process $godot -ArgumentList @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--ai=$Policy") `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru -NoNewWindow
+    Write-Host "Bot $i joining on port $Port (log: $log)."
+    Start-Sleep -Milliseconds 500
+}
 if (-not $NoHost) {
     $hostProc.WaitForExit()
-    if (-not $bot.HasExited) { $bot.Kill() }
-    Write-Host "Game closed; bot stopped."
+    foreach ($b in $botProcs) { if (-not $b.HasExited) { $b.Kill() } }
+    Write-Host "Game closed; bots stopped."
 }
