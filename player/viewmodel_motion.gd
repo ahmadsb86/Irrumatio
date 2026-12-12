@@ -3,11 +3,11 @@ extends RefCounted
 
 ## First-person viewmodel moves played by code on top of the hand's
 ## AnimationTree (the light swing is a clip, ViewmodelClips):
-## - the heavy stab: the arm drives forward and up with the bat pointed ahead.
+## - the stab (the light swing): the arm drives forward and up with the bat pointed ahead.
 ##   It reaches full extension almost at once (the hit lands on the click),
 ##   curving out to the right and back on the way,
 ##   overshoots a little for punch, then eases back slowly over the rest of
-##   the heavy cooldown, so it is home exactly when you can swing again;
+##   the light cooldown, so it is home exactly when you can swing again;
 ## - the equip rise when switching items: the arm comes up from below the
 ##   screen while the item twirls one full turn. The bat turns about the
 ##   view's left-right axis (seen from the left: clockwise, so it goes down,
@@ -26,7 +26,7 @@ const FLIP_AXIS := Vector3.RIGHT
 ## back that ends just as the heavy cooldown does.
 const STAB_OUT := 0.1
 const STAB_HOLD := 0.06
-const STAB_BACK := AttackRules.HEAVY_COOLDOWN - STAB_OUT - STAB_HOLD
+const STAB_BACK := AttackRules.LIGHT_COOLDOWN - STAB_OUT - STAB_HOLD
 ## On the way out the bat curves right and back (a banana-shaped path): the
 ## most it turns right, in radians, halfway out.
 const STAB_BEND := 0.5

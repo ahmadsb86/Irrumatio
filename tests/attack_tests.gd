@@ -9,7 +9,7 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_light_swing_damages_then_breaks",
 	"test_heavy_swing_breaks_in_one_hit",
-	"test_heavy_swing_is_a_stab",
+	"test_light_swing_is_a_stab",
 	"test_switching_items_raises_the_arm",
 	"test_every_hit_stuns",
 	"test_heavy_stunned_player_cannot_hit_or_build",
@@ -75,12 +75,12 @@ func test_heavy_swing_breaks_in_one_hit() -> bool:
 	return true
 
 
-func test_heavy_swing_is_a_stab() -> bool:
+func test_light_swing_is_a_stab() -> bool:
 	var slower := is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 1.3)
 	t.check(slower, "a heavy swing recovers 1.3x as slowly")
 	var motion := t.player.held_items.motion
-	t.player.player_input._swing(true)
-	t.check(motion.is_stabbing(), "a heavy swing plays the stab")
+	t.player.player_input._swing(false)
+	t.check(motion.is_stabbing(), "a light swing plays the stab")
 	motion.tick(ViewmodelMotion.STAB_OUT)
 	t.check(is_equal_approx(motion.stab_pose.amount, 1.0), "at full reach right after the click")
 	motion.tick(ViewmodelMotion.STAB_HOLD + ViewmodelMotion.STAB_BACK + 0.01)

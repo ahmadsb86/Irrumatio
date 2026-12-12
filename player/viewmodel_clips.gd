@@ -1,7 +1,7 @@
 class_name ViewmodelClips
 extends RefCounted
 
-## Builds the hand's light swing at run time from the KayKit diagonal slice:
+## Builds the hand's heavy swing at run time from the KayKit diagonal slice:
 ## the slice's slow wind-up is cut off, so the bat is already coming through
 ## when the click lands (the hit is applied on the click itself). The hand's
 ## AnimationLibrary and state machine are resources shared by every player
@@ -9,29 +9,29 @@ extends RefCounted
 
 const LIBRARY := "RightArm"
 const SOURCE_CLIP := "Melee_1H_Attack_Slice_Diagonal"
-const LIGHT_CLIP := "LightSwing"
+const SWING_CLIP := "HeavySwing"
 ## Seconds of the source clip dropped from the front: its wind-up ends here
 ## (the arm turns fastest from 0.35 s to 0.5 s).
 const WINDUP_CUT := 0.3
-## Real seconds the trimmed swing plays over (light cooldown is 0.5 s).
-const LIGHT_SWING_TIME := 0.36
+## Real seconds the trimmed swing plays over (heavy cooldown is 0.65 s).
+const SWING_TIME := 0.5
 ## Blend from idle into the swing: short, so the first frame is already the strike.
 const INTO_SWING_BLEND := 0.04
 
 
 static func setup(anim_player: AnimationPlayer, machine: AnimationNodeStateMachine) -> void:
 	var library := anim_player.get_animation_library(LIBRARY)
-	if library.has_animation(LIGHT_CLIP):
+	if library.has_animation(SWING_CLIP):
 		return
-	library.add_animation(LIGHT_CLIP, trimmed(library.get_animation(SOURCE_CLIP), WINDUP_CUT))
-	var swing := machine.get_node(AttackRules.LIGHT_ANIM) as AnimationNodeAnimation
-	swing.animation = StringName("%s/%s" % [LIBRARY, LIGHT_CLIP])
+	library.add_animation(SWING_CLIP, trimmed(library.get_animation(SOURCE_CLIP), WINDUP_CUT))
+	var swing := machine.get_node(AttackRules.SWING_ANIM) as AnimationNodeAnimation
+	swing.animation = StringName("%s/%s" % [LIBRARY, SWING_CLIP])
 	swing.use_custom_timeline = true
-	swing.timeline_length = LIGHT_SWING_TIME
+	swing.timeline_length = SWING_TIME
 	swing.stretch_time_scale = true
 	swing.start_offset = 0.0
 	for i in machine.get_transition_count():
-		if machine.get_transition_to(i) == StringName(AttackRules.LIGHT_ANIM):
+		if machine.get_transition_to(i) == StringName(AttackRules.SWING_ANIM):
 			machine.get_transition(i).xfade_time = INTO_SWING_BLEND
 
 

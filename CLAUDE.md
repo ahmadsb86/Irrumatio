@@ -294,19 +294,19 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
-  (`attack`) is a light swing (`slice`, `LIGHT_COOLDOWN` 0.5 s), right click
-  (`PlayerInput.HEAVY_BUTTON`) a heavy one (a stab played by code,
-  `ViewmodelMotion`, `HEAVY_COOLDOWN` 1.3 x light = 0.65 s). `ViewmodelClips`
+  (`attack`) is a light swing (a stab played by code, `ViewmodelMotion`,
+  `LIGHT_COOLDOWN` 0.5 s), right click (`PlayerInput.HEAVY_BUTTON`) a heavy
+  one (`slice`, `HEAVY_COOLDOWN` 1.3 x light = 0.65 s). `ViewmodelClips`
   trims the wind-up off `slice` at run time, since the hit lands on the
   click. Switching items plays an equip rise (`ViewmodelMotion`). Both call
   `perform_attack_attempt(heavy)`. Every hit on a player stuns it for
-  `STUN_TIME` (1 s, light and heavy alike): the server broadcasts
+  `STUN_TIME` (0.5 s, light and heavy alike): the server broadcasts
   `set_stunned(seconds, heavy)`. Any stun blocks building (`_server_can_act`:
   `request_floor/ramp`); a heavy stun also blocks swings, throws and breaking
   pieces (`_server_can_hit`: `handle_hit`, `request_throw`,
   `request_deletion`). Client gates mirror these in `PlayerInput` /
   `_build_now`. While stunned the crosshair is replaced by `StunIndicator`
-  (LIGHT / HEAVY STUN ringed by ticks that go grey as it wears off). Thrown
+  (LIGHT / HEAVY ringed by ticks that go grey as it wears off). Thrown
   bat hits count as light. The server refuses heavies closer together
   than 0.8 x `HEAVY_COOLDOWN`. Damage is the same for both.
 - Teams: the host's side (peer 1) against everyone else (`SeedLayout.team_of`).
