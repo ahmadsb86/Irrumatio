@@ -1,9 +1,11 @@
 class_name SmokeCloud
 extends Node3D
 
-## A smoke cloud filling exactly one grid cell (SmokeThrow.cloud_box):
-## opaque white, so nothing behind it shows, and drawn from inside too, so a
-## camera in the cloud sees only white. It has no collision: players walk
+## A smoke cloud in one grid cell (SmokeThrow.cloud_box): a rounded, lumpy
+## puff about VISUAL_SIZE across, sitting on the cell's floor, with a
+## billowing cloud texture (smoke_cloud.gdshader). Opaque white, so nothing
+## behind it shows, and drawn from inside too, so a camera in the cloud sees
+## only white. It has no collision: players walk
 ## through it and build in it. It pops out of the grenade, holds, then
 ## shrinks away and frees itself. Every peer makes its own (player.gd
 ## pop_smoke); purely visual, never sends RPCs.
@@ -14,21 +16,11 @@ const POP_TIME := 0.25
 const SHRINK_TIME := 0.6
 ## The size it pops out from and shrinks back to (share of full).
 const START_SCALE := 0.15
-const SHADER := """
-shader_type spatial;
-render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
-
-// Slow, soft brightness swirl so the flat white box reads as smoke.
-void fragment() {
-	vec3 p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float swirl = sin(p.x * 5.0 + TIME * 0.7) * sin(p.y * 4.0 - TIME * 0.5) * sin(p.z * 5.0 + TIME * 0.6);
-	float shade = 0.94 + 0.06 * swirl;
-	ALBEDO = vec3(shade);
-	ROUGHNESS = 1.0;
-	// Glow so even its shadowed sides read white, not grey.
-	EMISSION = vec3(0.75 * shade);
-}
-"""
+## The puff's size (metres), a little under the 1 m cell so it looks natural.
+const VISUAL_SIZE := 0.9
+## Mesh subdivisions per side, so the shader can round and lump it.
+const SUBDIVISIONS := 14
+const SHADER := preload("res://player/smoke_cloud.gdshader")
 
 static var _material: ShaderMaterial
 
@@ -42,10 +34,14 @@ func pop(base: Vector3, lifetime := SmokeThrow.CLOUD_TIME) -> void:
 	_lifetime = lifetime
 	top_level = true
 	var box := SmokeThrow.cloud_box(base)
-	global_position = box.get_center()
+	# Centred over the cell, resting on its floor.
+	global_position = Vector3(box.get_center().x, box.position.y + VISUAL_SIZE * 0.5, box.get_center().z)
 	_body = MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = box.size
+	mesh.size = Vector3.ONE * VISUAL_SIZE
+	mesh.subdivide_width = SUBDIVISIONS
+	mesh.subdivide_height = SUBDIVISIONS
+	mesh.subdivide_depth = SUBDIVISIONS
 	_body.mesh = mesh
 	_body.material_override = _shared_material()
 	_body.layers = WORLD_RENDER_LAYER
@@ -77,8 +73,6 @@ func _apply_scale() -> void:
 
 static func _shared_material() -> ShaderMaterial:
 	if _material == null:
-		var shader := Shader.new()
-		shader.code = SHADER
 		_material = ShaderMaterial.new()
-		_material.shader = shader
+		_material.shader = SHADER
 	return _material

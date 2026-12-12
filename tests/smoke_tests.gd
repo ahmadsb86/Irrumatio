@@ -119,7 +119,7 @@ func test_thrown_smoke_pops_one_cell() -> bool:
 	t.check(clouds.size() == 1, "one cloud")
 	if clouds.size() == 1:
 		var centre := clouds[0].global_position
-		t.check(is_equal_approx(centre.y, -0.5), "centred half a cell above the floor (one cell tall)")
+		t.check(is_equal_approx(centre.y, -1.0 + SmokeCloud.VISUAL_SIZE * 0.5), "resting on the floor, in one cell")
 		t.check(
 			is_equal_approx(centre.x, roundf(centre.x)) and is_equal_approx(centre.z, roundf(centre.z)), "on the grid"
 		)
@@ -168,7 +168,8 @@ func test_right_click_drops_smoke_here() -> bool:
 	var clouds := _clouds()
 	t.check(clouds.size() == 1 and _thrown() == null, "a cloud at once, nothing thrown")
 	if clouds.size() == 1:
-		t.check(clouds[0].global_position.is_equal_approx(Vector3(0, -0.5, 0)), "in the cell the player stands in")
+		var expected := Vector3(0, -1.0 + SmokeCloud.VISUAL_SIZE * 0.5, 0)
+		t.check(clouds[0].global_position.is_equal_approx(expected), "in the cell the player stands in")
 	t.check(t.player.smoke_left == SmokeThrow.PER_LIFE - 1, "uses one smoke")
 	return true
 

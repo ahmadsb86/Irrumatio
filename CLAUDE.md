@@ -217,7 +217,7 @@ player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, serv
 player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
 player/smoke_throw.gd          SmokeThrow: smoke rules (count per life, launch speed, cloud cell)
 player/thrown_smoke.gd         ThrownSmoke: a flying smoke grenade on every peer; the server's copy reports the landing
-player/smoke_cloud.gd          SmokeCloud: opaque white 1x1x1 cloud, no collision (every peer, no RPC)
+player/smoke_cloud.gd          SmokeCloud: opaque white ~0.9 m puff in one cell, no collision (every peer, no RPC); look in smoke_cloud.gdshader
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
 player/hit_box_overlay.gd      HitBoxOverlay: hit box corners (red, with the crosshair, when an opponent is in reach) [owner only]
 player/knockback_vignette.gd   KnockbackVignette: red (purple after a heavy hit) screen edges while knocked back [owner only]
