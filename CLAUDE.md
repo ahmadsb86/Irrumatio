@@ -298,7 +298,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `LIGHT_COOLDOWN` 0.5 s), right click (`PlayerInput.HEAVY_BUTTON`) a heavy
   one (`slice`, `HEAVY_COOLDOWN` 1.3 x light = 0.65 s). `ViewmodelClips`
   trims the wind-up off `slice` at run time, since the hit lands on the
-  click. Switching items plays an equip rise (`ViewmodelMotion`). Both call
+  click. Switching items plays an equip rise (`ViewmodelMotion`; the bat is tossed and caught). Both call
   `perform_attack_attempt(heavy)`. Every hit on a player stuns it for
   `STUN_TIME` (0.5 s, light and heavy alike): the server broadcasts
   `set_stunned(seconds, heavy)`. Any stun blocks building (`_server_can_act`:

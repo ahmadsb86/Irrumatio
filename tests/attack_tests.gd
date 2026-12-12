@@ -93,7 +93,7 @@ func test_switching_items_raises_the_arm() -> bool:
 	var held := t.player.held_items
 	var motion := held.motion
 	held.equip(HeldItems.BAT)
-	motion.tick(ViewmodelMotion.EQUIP_TIME)  # finish any rise in progress
+	motion.tick(ViewmodelMotion.BAT_EQUIP_TIME)  # finish any rise in progress
 	held.equip(HeldItems.BAT)
 	t.check(not motion.is_equipping(), "taking out what is already held does nothing")
 	held.equip(HeldItems.BUILD)
@@ -101,6 +101,10 @@ func test_switching_items_raises_the_arm() -> bool:
 	motion.tick(ViewmodelMotion.EQUIP_TIME)
 	t.check(not motion.is_equipping(), "and the rise ends at rest")
 	held.equip(HeldItems.BAT)
+	motion.tick(ViewmodelMotion.TOSS_START + ViewmodelMotion.TOSS_FLIGHT * 0.5)
+	t.check(held._bat.position.length() > 0.1, "the bat is tossed out of the hand")
+	motion.tick(ViewmodelMotion.TOSS_FLIGHT)
+	t.check(not motion.is_equipping() and held._bat.transform == Transform3D.IDENTITY, "and caught back in it")
 	return true
 
 

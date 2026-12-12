@@ -9,9 +9,11 @@ extends RefCounted
 ##   overshoots a little for punch, then eases back slowly over the rest of
 ##   the light cooldown, so it is home exactly when you can swing again;
 ## - the equip rise when switching items: the arm comes up from below the
-##   screen while the item twirls one full turn. The bat turns about the
-##   view's left-right axis (seen from the left: clockwise, so it goes down,
-##   then forward, then up); the build tool flips about its own axis.
+##   screen. The build tool flips one turn about its own axis in the hand.
+##   The bat is tossed: partway up the hand lets go, the bat flies up and
+##   falls back on a gravity arc while turning once about the view's
+##   left-right axis (seen from the left: clockwise, so it goes down, then
+##   forward, then up) around its middle, and the hand dips as it catches it.
 ## Visual only and not synced. Owning peer only; never sends RPCs.
 
 const EQUIP_TIME := 0.42
@@ -21,6 +23,19 @@ const EQUIP_DROP := 0.3
 const EQUIP_TILT := 0.45
 ## The build tool's own axis it flips about while equipping.
 const FLIP_AXIS := Vector3.RIGHT
+## Bat toss (seconds): the hand lets go this far into the rise, the bat is in
+## the air for TOSS_FLIGHT, and it peaks TOSS_HEIGHT camera-space metres up.
+const TOSS_START := 0.18
+const TOSS_FLIGHT := 0.46
+const TOSS_HEIGHT := 0.26
+## The whole bat equip, release to catch.
+const BAT_EQUIP_TIME := TOSS_START + TOSS_FLIGHT
+## The point on the bat (its own frame) it spins around in the air: about its
+## balance point, up the barrel from the grip.
+const TOSS_PIVOT := Vector3(0.0, 0.35, 0.0)
+## How far (camera-space metres) the hand gives under the catch, and for how long.
+const CATCH_DIP := 0.035
+const CATCH_TIME := 0.14
 
 ## Stab timing (seconds): out to full reach, a short hold, then a slow ease
 ## back that ends just as the heavy cooldown does.
@@ -45,7 +60,8 @@ var _rest: Transform3D
 var _equip_time := -1.0
 var _stab_time := -1.0
 var _spin_item: Node3D
-## True: _spin_item turns about the view's left-right axis; false: about FLIP_AXIS.
+## True: _spin_item is tossed and turns about the view's left-right axis;
+## false: it flips in the hand about FLIP_AXIS.
 var _spin_on_view_axis := false
 
 
@@ -58,8 +74,9 @@ func _init(skeleton: Skeleton3D) -> void:
 	skeleton.add_child(stab_pose)
 
 
-## Raise the arm into view while `spin_item` twirls a full turn, about the
-## view's left-right axis (`on_view_axis`) or its own FLIP_AXIS.
+## Raise the arm into view while `spin_item` turns a full turn: tossed and
+## caught, about the view's left-right axis (`on_view_axis`), or flipped in
+## the hand about its own FLIP_AXIS.
 func play_equip(spin_item: Node3D, on_view_axis: bool) -> void:
 	_reset_spin()
 	_spin_item = spin_item
@@ -75,6 +92,11 @@ func is_equipping() -> bool:
 	return _equip_time >= 0.0
 
 
+## Seconds the current equip lasts.
+func equip_length() -> float:
+	return BAT_EQUIP_TIME if _spin_on_view_axis else EQUIP_TIME
+
+
 func is_stabbing() -> bool:
 	return _stab_time >= 0.0
 
@@ -82,13 +104,16 @@ func is_stabbing() -> bool:
 ## Call once per rendered frame.
 func tick(delta: float) -> void:
 	var rise := 1.0  # 0 = below the screen, 1 = at rest
+	var dip := 0.0
 	if is_equipping():
 		_equip_time += delta
 		var t := minf(_equip_time / EQUIP_TIME, 1.0)
 		rise = 1.0 - pow(1.0 - t, 3.0)  # fast out of the bottom, settling at rest
-		if _spin_item:
-			_spin_item.basis = Basis(_spin_axis(), TAU * rise)
-		if t >= 1.0:
+		if _spin_item and _spin_on_view_axis:
+			dip = _toss(_equip_time)
+		elif _spin_item:
+			_spin_item.basis = Basis(FLIP_AXIS, TAU * rise)
+		if _equip_time >= equip_length():
 			_equip_time = -1.0
 			_reset_spin()
 	var reach := 0.0
@@ -101,7 +126,7 @@ func tick(delta: float) -> void:
 			reach = 0.0
 		stab_pose.amount = minf(reach, 1.0)  # only the thrust overshoots, not the aim
 	var drop := 1.0 - rise
-	var shift := Vector3(0.0, -EQUIP_DROP * drop, 0.0) + STAB_REACH * reach
+	var shift := Vector3(0.0, -EQUIP_DROP * drop - CATCH_DIP * dip, 0.0) + STAB_REACH * reach
 	var offset := Transform3D(Basis(Vector3.RIGHT, -EQUIP_TILT * drop), shift)
 	_rig.transform = offset * _rest
 
@@ -117,17 +142,31 @@ static func _stab_reach(time: float) -> float:
 	return (1.0 - back) * (1.0 - back)  # leaves at once, settles gently
 
 
-# The item's spin axis in its parent's frame (the hand slot), which moves
-# with the hand, so it is worked out again each frame.
-func _spin_axis() -> Vector3:
+# Places the tossed bat `time` seconds into its equip; returns how far (0..1)
+# the hand is giving under the catch. Before TOSS_START it sits in the hand.
+# In the air its height is a parabola (constant pull down, so it slows to the
+# peak and speeds back into the hand) and it turns at a steady rate.
+func _toss(time: float) -> float:
 	var camera := _spin_item.get_viewport().get_camera_3d()
 	var parent := _spin_item.get_parent() as Node3D
-	if not _spin_on_view_axis or camera == null or parent == null:
-		return FLIP_AXIS
-	return (parent.global_basis.orthonormalized().inverse() * camera.global_basis.x).normalized()
+	if camera == null or parent == null:
+		return 0.0
+	var air := clampf((time - TOSS_START) / TOSS_FLIGHT, 0.0, 1.0)
+	# View axes in the hand slot's frame, which moves with the hand.
+	var to_local := parent.global_basis.inverse()
+	var axis := (to_local * camera.global_basis.x).normalized()
+	var up := to_local * camera.global_basis.y
+	var spin := Basis(axis, TAU * air)
+	var height := TOSS_HEIGHT * 4.0 * air * (1.0 - air)
+	_spin_item.basis = spin
+	_spin_item.position = up * height + TOSS_PIVOT - spin * TOSS_PIVOT
+	var since_catch := time - BAT_EQUIP_TIME + CATCH_TIME
+	if since_catch <= 0.0:
+		return 0.0
+	return sin(PI * minf(since_catch / CATCH_TIME, 1.0))
 
 
 func _reset_spin() -> void:
 	if _spin_item:
-		_spin_item.basis = Basis.IDENTITY
+		_spin_item.transform = Transform3D.IDENTITY
 	_spin_item = null
