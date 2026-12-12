@@ -13,8 +13,12 @@ extends RefCounted
 
 const FLOOR := PlacementRules.FLOOR
 const RAMP := PlacementRules.RAMP
-## Seconds on the ground before building works. A bhop touches the ground for a
-## single physics frame, so this blocks building mid-bhop but not after a landing.
+## Building needs the ground (and GROUND_TIME_TO_BUILD on it) only while this
+## is true. Off for now: players build mid-air too.
+const BUILD_NEEDS_GROUND := false
+## Seconds on the ground before building works (when BUILD_NEEDS_GROUND). A
+## bhop touches the ground for a single physics frame, so this blocks building
+## mid-bhop but not after a landing.
 const GROUND_TIME_TO_BUILD := 0.15
 ## While a build button is held, the next piece needs the player to have moved
 ## this far (metres) or turned this much (degrees) since the last piece. Without
@@ -57,7 +61,7 @@ func placement_to_build(kind: String) -> Dictionary:
 
 ## Where `kind` would go right now, without changing the selected piece.
 func placement_for(kind: String) -> Dictionary:
-	if not player.is_on_floor() or grounded_time < GROUND_TIME_TO_BUILD:
+	if BUILD_NEEDS_GROUND and (not player.is_on_floor() or grounded_time < GROUND_TIME_TO_BUILD):
 		return {}  # no building while airborne or mid-bhop
 	var origin := build_ray.global_position
 	var full := build_ray.to_global(build_ray.target_position) - origin
