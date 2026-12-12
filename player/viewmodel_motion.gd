@@ -30,7 +30,9 @@ const FLIP_AXIS := Vector3.RIGHT
 const TOSS_START := 0.06
 const TOSS_FLIGHT := 0.24
 const TOSS_HEIGHT := 0.22
-const TOSS_APEX := 0.42
+const TOSS_APEX := 0.5
+## Power of the fall's curve: above 2 it keeps speeding up into the catch.
+const TOSS_FALL_POWER := 3.0
 ## The whole bat equip, release to catch.
 const BAT_EQUIP_TIME := TOSS_START + TOSS_FLIGHT
 ## The point on the bat (its own frame) it spins around in the air: about its
@@ -38,7 +40,7 @@ const BAT_EQUIP_TIME := TOSS_START + TOSS_FLIGHT
 const TOSS_PIVOT := Vector3(0.0, 0.35, 0.0)
 ## How far (camera-space metres) the hand gives under the catch, and for how long.
 const CATCH_DIP := 0.035
-const CATCH_TIME := 0.14
+const CATCH_TIME := 0.1
 
 ## Stab timing (seconds): out to full reach, a short hold, then a slow ease
 ## back that ends just as the heavy cooldown does.
@@ -151,8 +153,8 @@ static func _stab_reach(time: float) -> float:
 
 # Places the tossed bat `time` seconds into its equip; returns how far (0..1)
 # the hand is giving under the catch. Before TOSS_START it sits in the hand.
-# In the air its height follows two parabolas meeting at the peak (constant
-# pull down each way, heavier on the fall), measured from where the hand let
+# In the air its height rises on a parabola and falls on a steeper curve that
+# keeps accelerating into the catch, measured from where the hand let
 # go, so the hand still rising under it doesn't carry it; it turns at a
 # steady rate.
 func _toss(time: float) -> float:
@@ -191,7 +193,7 @@ static func _toss_height(air: float) -> float:
 		var up := 1.0 - air / TOSS_APEX
 		return TOSS_HEIGHT * (1.0 - up * up)
 	var down := (air - TOSS_APEX) / (1.0 - TOSS_APEX)
-	return TOSS_HEIGHT * (1.0 - down * down)
+	return TOSS_HEIGHT * (1.0 - pow(down, TOSS_FALL_POWER))
 
 
 # How far (0..1) below rest the rising arm is `time` seconds into an equip.
