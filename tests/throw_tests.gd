@@ -178,8 +178,8 @@ func test_charge_resets_on_respawn() -> bool:
 	t.check(t.player.player_input.charge() < 0.0, "still not charging after the respawn (F not pressed again)")
 	t.player.player_input.handle(_throw_key(true))
 	t.player.player_input.tick(0.3)
-	t.player.set_stunned(0.5)
-	t.check(t.player.player_input.charge() < 0.0, "a stun drops the charge too")
+	t.player.set_stunned(0.5, true)
+	t.check(t.player.player_input.charge() < 0.0, "a heavy stun drops the charge too")
 	t.player.player_input.handle(_throw_key(false))
 	t.check(_thrown_bat() == null, "nothing is thrown")
 	return true

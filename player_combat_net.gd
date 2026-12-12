@@ -15,10 +15,12 @@ var health := PlayerHealth.new()
 var has_bat := true
 ## Server: true from a death / score / fall until the respawn countdown ends.
 var respawn_pending := false
-## Every peer: seconds left of a stun (no swings, throws or builds). The
-## server starts it when a heavy hit lands (set_stunned); its own copy is the
-## one that refuses requests.
+## Every peer: seconds left of a stun. Every hit stuns (set_stunned): any
+## stun blocks building; a heavy one also blocks swings and throws. The
+## server's copy is the one that refuses requests.
 var stun_left := 0.0
+## Every peer: the current stun came from a heavy hit.
+var stun_heavy := false
 ## Server: Time.get_ticks_msec() of this player's last heavy swing it accepted.
 var _last_heavy_ms := -1000000
 
@@ -34,8 +36,19 @@ func is_stunned() -> bool:
 	return stun_left > 0.0
 
 
+## A heavy hit's stun: no swings or throws either.
+func is_heavy_stunned() -> bool:
+	return is_stunned() and stun_heavy
+
+
+## Server: building is refused during any stun.
 func _server_can_act() -> bool:
 	return not is_stunned()
+
+
+## Server: swings, throws and breaking pieces are refused only in a heavy stun.
+func _server_can_hit() -> bool:
+	return not is_heavy_stunned()
 
 
 func _server_take_heavy() -> bool:
@@ -59,20 +72,20 @@ func _server_apply_hit(target: PlayerCombatNet, knockback_vector: Vector3, damag
 	if SlamRule.slams(target.global_position, push, BuildWorld.of(get_tree()).registry):
 		damage += SlamRule.SLAM_DAMAGE  # a build blocks the knockback: slammed into it
 	target.receive_knockback_rpc.rpc_id(owner_peer, push)
-	if heavy:
-		target.set_stunned.rpc(AttackRules.STUN_TIME)
+	target.set_stunned.rpc(AttackRules.STUN_TIME, heavy)  # every hit stuns; heavy ones also stop hitting
 	target._take_hit_damage(damage)
 	play_hit_effects.rpc(target.global_position)
 
 
-## Every peer: this player is stunned for `seconds` (a heavy hit landed on it).
+## Every peer: this player is stunned for `seconds` by a hit (`heavy` or light).
 @rpc("authority", "call_local", "reliable")
-func set_stunned(seconds: float) -> void:
+func set_stunned(seconds: float, heavy: bool) -> void:
 	stun_left = seconds
+	stun_heavy = heavy
 	_on_stunned()
 
 
-## The owning peer drops a throw it was charging (Player overrides this).
+## The owning peer drops a throw it was charging in a heavy stun (Player overrides this).
 func _on_stunned() -> void:
 	pass
 

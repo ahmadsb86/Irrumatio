@@ -135,7 +135,7 @@ func _input(event: InputEvent) -> void:
 func _build_now(kind: String) -> void:
 	held_items.equip(HeldItems.BUILD)
 	if is_stunned():
-		return  # a heavy hit stunned us: no building for a moment
+		return  # any hit stuns: no building for a moment
 	var p := build_controller.placement_to_build(kind)
 	if p.is_empty():
 		return
@@ -165,7 +165,7 @@ func perform_attack_attempt(heavy: bool) -> void:
 
 @rpc("any_peer", "call_local")
 func handle_hit(target_path: NodePath, knockback_vector: Vector3, heavy: bool) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_act():
+	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_hit():
 		return
 	if heavy and not _server_take_heavy():
 		return
@@ -194,7 +194,7 @@ func _throw_bat(charge: float) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_throw(origin: Vector3, direction: Vector3, charge: float) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me() or not has_bat or not _server_can_act():
+	if not multiplayer.is_server() or not _sender_owns_me() or not has_bat or not _server_can_hit():
 		return
 	if not is_finite(charge) or not BatThrow.server_direction_ok(direction, sync_rotation):
 		return
@@ -321,5 +321,5 @@ func _on_knocked_back() -> void:
 
 
 func _on_stunned() -> void:
-	if player_input:
+	if player_input and is_heavy_stunned():
 		player_input.cancel_charge()

@@ -155,9 +155,9 @@ expensive kind of bug in this project, so:
   1. `summer_play {mode: offscreen, instance: tN}`.
   2. `summer_runtime_call /root/Main _on_host_pressed`.
   3. The player is `/root/Main/1`.
-  4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3, light attack = 1, heavy attack = 2). Throw = key F (70), pressed
-     then released. Keys use `type: key`.
+  4. Send raw `InputEventMouseButton` events for build/attack (ramp = button 8,
+     swap bat / build tool = 3, light attack = 1, heavy attack = 2). Floor =
+     key C (67). Throw = key F (70), pressed then released. Keys use `type: key`.
 
 ## Architecture
 
@@ -190,7 +190,8 @@ player/player_input.gd         PlayerInput: mouse look, item keys, build/attack 
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_score.gd         PlayerScore: pure rule for standing on the opponent's spawn floor
-player/hud/match_hud.gd        MatchHud: team scores, builds left, respawn countdown, STUNNED [owner only]
+player/hud/match_hud.gd        MatchHud: team scores, builds left, respawn countdown  [owner only]
+player/hud/stun_indicator.gd   StunIndicator: centre stun ring + light/heavy label    [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/slam_rule.gd            SlamRule: slam check at the hit (exact copy of sim/combat.py slams)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
@@ -295,15 +296,18 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
   (`attack`) is a light swing (`slice`, `LIGHT_COOLDOWN` 0.5 s), right click
   (`PlayerInput.HEAVY_BUTTON`) a heavy one (a stab played by code,
-  `ViewmodelMotion`, `HEAVY_COOLDOWN` 1.6 x light = 0.8 s). `ViewmodelClips`
+  `ViewmodelMotion`, `HEAVY_COOLDOWN` 1.3 x light = 0.65 s). `ViewmodelClips`
   trims the wind-up off `slice` at run time, since the hit lands on the
   click. Switching items plays an equip rise (`ViewmodelMotion`). Both call
-  `perform_attack_attempt(heavy)`. A heavy hit on a player also stuns it for
-  `STUN_TIME` (1 s): the server broadcasts `set_stunned`, and while
-  `stun_left > 0` the player can't swing, throw or build (client gates in
-  `PlayerInput` / `_build_now`; the server refuses `handle_hit`,
-  `request_throw`, `request_floor/ramp`, `request_deletion`). The owner sees
-  "STUNNED" under the crosshair. The server refuses heavies closer together
+  `perform_attack_attempt(heavy)`. Every hit on a player stuns it for
+  `STUN_TIME` (1 s, light and heavy alike): the server broadcasts
+  `set_stunned(seconds, heavy)`. Any stun blocks building (`_server_can_act`:
+  `request_floor/ramp`); a heavy stun also blocks swings, throws and breaking
+  pieces (`_server_can_hit`: `handle_hit`, `request_throw`,
+  `request_deletion`). Client gates mirror these in `PlayerInput` /
+  `_build_now`. While stunned the crosshair is replaced by `StunIndicator`
+  (LIGHT / HEAVY STUN ringed by ticks that go grey as it wears off). Thrown
+  bat hits count as light. The server refuses heavies closer together
   than 0.8 x `HEAVY_COOLDOWN`. Damage is the same for both.
 - Teams: the host's side (peer 1) against everyone else (`SeedLayout.team_of`).
   Teammates are never hit: rays pass through them (`MeleeHitArea.find_target`),

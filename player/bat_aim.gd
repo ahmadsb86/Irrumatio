@@ -13,6 +13,9 @@ const SLOT_BONE := "handslot.r"
 
 ## View-space direction the item points at amount 1 (-Z is into the screen).
 var aim := Vector3(0.0, 0.0, -1.0)
+## Extra turn of `aim` to the right on screen (radians, about the view's up
+## axis), so a stab can curve on its way out.
+var bend := 0.0
 ## 0..1
 var amount := 0.0
 
@@ -27,7 +30,7 @@ func _process_modification() -> void:
 		return
 	var view_to_skeleton := skeleton.global_basis.orthonormalized().inverse() * _view_basis(skeleton)
 	var pointing := skeleton.get_bone_global_pose(slot).basis.orthonormalized().y
-	var target := (view_to_skeleton * aim).normalized()
+	var target := (view_to_skeleton * (Basis(Vector3.UP, -bend) * aim)).normalized()
 	var arc := Quaternion(pointing.normalized(), target)  # shortest turn, in skeleton space
 	var angle := arc.get_angle() * amount
 	if is_zero_approx(angle):

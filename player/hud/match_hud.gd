@@ -17,16 +17,12 @@ const COUNTDOWN_GAP := 18.0
 ## A digit's height as a share of the font size, so the digit itself (not the
 ## label's box, which has room for descenders) is what gets centred.
 const DIGIT_HEIGHT := 0.7
-## "STUNNED" sits this far (pixels) under the screen's centre while stunned.
-const STUN_OFFSET := 46.0
-const STUN_SIZE := 14
 
 var _panel: PanelContainer
 var _score: Label
 var _builds: Label
 var _countdown_title: Label
 var _countdown_number: Label
-var _stunned: Label
 
 
 func _init() -> void:
@@ -60,10 +56,6 @@ func _ready() -> void:
 	_countdown_number.add_theme_constant_override("outline_size", COUNTDOWN_OUTLINE)
 	_countdown_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_countdown_number)
-	_stunned = HudStyle.label(STUN_SIZE, HudStyle.WARN, HudStyle.SEMIBOLD, COUNTDOWN_TITLE_SPACING)
-	_stunned.text = "STUNNED"
-	_stunned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_stunned)
 
 
 ## Call once per frame.
@@ -79,10 +71,6 @@ func update(me: Player) -> void:
 	var left := BuildWorld.of(get_tree()).quota_left(str(me.name).to_int())
 	_builds.text = "BUILD POINTS  %d / %d" % [left, BuildWorld.player_share()]
 	_builds.add_theme_color_override("font_color", HudStyle.DANGER if left == 0 else HudStyle.TEXT_DIM)
-	_stunned.visible = me.is_stunned()
-	if _stunned.visible:
-		_stunned.size = _stunned.get_combined_minimum_size()
-		_stunned.position = Vector2((size.x - _stunned.size.x) * 0.5, size.y * 0.5 + STUN_OFFSET)
 	var waiting := me.movement.respawn_left > 0.0
 	_countdown_title.visible = waiting
 	_countdown_number.visible = waiting

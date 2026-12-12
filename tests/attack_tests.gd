@@ -11,8 +11,9 @@ const TESTS: Array[String] = [
 	"test_heavy_swing_breaks_in_one_hit",
 	"test_heavy_swing_is_a_stab",
 	"test_switching_items_raises_the_arm",
-	"test_heavy_hit_stuns",
-	"test_stunned_player_cannot_hit_or_build",
+	"test_every_hit_stuns",
+	"test_heavy_stunned_player_cannot_hit_or_build",
+	"test_light_stunned_player_can_hit_but_not_build",
 	"test_server_limits_heavy_rate",
 	"test_teammates_are_never_hit",
 	"test_scoreboard_adds_up_teams",
@@ -75,8 +76,8 @@ func test_heavy_swing_breaks_in_one_hit() -> bool:
 
 
 func test_heavy_swing_is_a_stab() -> bool:
-	var slower := is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 1.6)
-	t.check(slower, "a heavy swing recovers 1.6x as slowly")
+	var slower := is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 1.3)
+	t.check(slower, "a heavy swing recovers 1.3x as slowly")
 	var motion := t.player.held_items.motion
 	t.player.player_input._swing(true)
 	t.check(motion.is_stabbing(), "a heavy swing plays the stab")
@@ -103,24 +104,27 @@ func test_switching_items_raises_the_arm() -> bool:
 	return true
 
 
-func test_heavy_hit_stuns() -> bool:
+func test_every_hit_stuns() -> bool:
 	var other := _player("2", Vector3(0, STAND_Y, -1.0))
 	await _aim(0.0)
 	t.player.perform_attack_attempt(false)
 	t.check(other.health.current < PlayerHealth.MAX_HEALTH, "a light hit lands")
-	t.check(not other.is_stunned(), "a light hit doesn't stun")
+	t.check(is_equal_approx(other.stun_left, AttackRules.STUN_TIME), "a light hit stuns")
+	t.check(not other.is_heavy_stunned(), "lightly")
+	other._tick_stun(0.5)
 	t.player.perform_attack_attempt(true)
-	t.check(is_equal_approx(other.stun_left, AttackRules.STUN_TIME), "a heavy hit stuns")
+	t.check(is_equal_approx(other.stun_left, AttackRules.STUN_TIME), "a heavy hit stuns for as long")
+	t.check(other.is_heavy_stunned(), "heavily")
 	other._tick_stun(AttackRules.STUN_TIME + 0.01)
 	t.check(not other.is_stunned(), "the stun wears off")
 	other.free()
 	return true
 
 
-func test_stunned_player_cannot_hit_or_build() -> bool:
+func test_heavy_stunned_player_cannot_hit_or_build() -> bool:
 	var other := _player("2", Vector3(0, STAND_Y, -1.0))
 	await _aim(0.0)
-	t.player.set_stunned(AttackRules.STUN_TIME)
+	t.player.set_stunned(AttackRules.STUN_TIME, true)
 	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, -5), false)
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "the server refuses a stunned hit")
 	t.player.request_floor.rpc_id(1, Vector3(1, -1, -1))
@@ -130,6 +134,19 @@ func test_stunned_player_cannot_hit_or_build() -> bool:
 	t.player._tick_stun(AttackRules.STUN_TIME)
 	t.player.request_floor.rpc_id(1, Vector3(1, -1, -1))
 	t.check(BuildWorld.of(t).has_piece(Vector3(1, -1, -1)), "building works again after the stun")
+	other.free()
+	return true
+
+
+func test_light_stunned_player_can_hit_but_not_build() -> bool:
+	var other := _player("2", Vector3(0, STAND_Y, -1.0))
+	await _aim(0.0)
+	t.player.set_stunned(AttackRules.STUN_TIME, false)
+	t.player.request_floor.rpc_id(1, Vector3(1, -1, -1))
+	t.check(not BuildWorld.of(t).has_piece(Vector3(1, -1, -1)), "the server refuses a light-stunned build")
+	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, -5), false)
+	t.check(other.health.current < PlayerHealth.MAX_HEALTH, "but a light-stunned player can still hit")
+	t.player._tick_stun(AttackRules.STUN_TIME)
 	other.free()
 	return true
 

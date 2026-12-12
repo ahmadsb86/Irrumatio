@@ -2,10 +2,11 @@ class_name AttackRules
 extends RefCounted
 
 ## Light and heavy swings. Left click is a light swing, right click a heavy
-## one. A heavy swing (a stab, ViewmodelMotion) takes 1.6x as long to recover, breaks
-## a build in one hit and stuns the player it lands on; a light swing needs
-## two hits on a build (the first tints it, BuildFx.mark_damaged). A stunned
-## player can't swing, throw or build for STUN_TIME. Pure rules, used by the
+## one. A heavy swing (a stab, ViewmodelMotion) takes 1.3x as long to recover
+## and breaks a build in one hit; a light swing needs two hits on a build (the
+## first tints it, BuildFx.mark_damaged). Every hit stuns its target for
+## STUN_TIME: a light stun stops building, a heavy stun also stops swinging
+## and throwing. Pure rules, used by the
 ## owning peer (cooldowns) and the server (stun, heavy rate check); player.gd
 ## does the networking. Never sends RPCs.
 ##
@@ -13,9 +14,9 @@ extends RefCounted
 
 const LIGHT_COOLDOWN := 0.5
 ## A heavy swing's recovery, as a multiple of the light one's.
-const HEAVY_COOLDOWN_SCALE := 1.6
+const HEAVY_COOLDOWN_SCALE := 1.3
 const HEAVY_COOLDOWN := LIGHT_COOLDOWN * HEAVY_COOLDOWN_SCALE
-## Seconds a heavy hit stuns its target.
+## Seconds any hit stuns its target (light and heavy alike).
 const STUN_TIME := 1.0
 ## Server: heavy swings closer together than this share of HEAVY_COOLDOWN are
 ## refused (network jitter can bunch two honest swings a little).

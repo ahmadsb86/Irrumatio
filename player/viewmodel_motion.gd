@@ -5,6 +5,7 @@ extends RefCounted
 ## AnimationTree (the light swing is a clip, ViewmodelClips):
 ## - the heavy stab: the arm drives forward and up with the bat pointed ahead.
 ##   It reaches full extension almost at once (the hit lands on the click),
+##   curving out to the right and back on the way,
 ##   overshoots a little for punch, then eases back slowly over the rest of
 ##   the heavy cooldown, so it is home exactly when you can swing again;
 ## - the equip rise when switching items: the arm comes up from below the
@@ -13,7 +14,7 @@ extends RefCounted
 ##   then forward, then up); the build tool flips about its own axis.
 ## Visual only and not synced. Owning peer only; never sends RPCs.
 
-const EQUIP_TIME := 0.34
+const EQUIP_TIME := 0.42
 ## Camera-space metres the arm starts below its rest, and how far it starts
 ## pitched down (radians), so it swings up into view rather than sliding.
 const EQUIP_DROP := 0.3
@@ -23,9 +24,12 @@ const FLIP_AXIS := Vector3.RIGHT
 
 ## Stab timing (seconds): out to full reach, a short hold, then a slow ease
 ## back that ends just as the heavy cooldown does.
-const STAB_OUT := 0.07
+const STAB_OUT := 0.1
 const STAB_HOLD := 0.06
 const STAB_BACK := AttackRules.HEAVY_COOLDOWN - STAB_OUT - STAB_HOLD
+## On the way out the bat curves right and back (a banana-shaped path): the
+## most it turns right, in radians, halfway out.
+const STAB_BEND := 0.5
 ## How far the thrust overshoots full reach before settling (ease-out-back).
 const STAB_OVERSHOOT := 2.2
 ## Camera-space thrust of the whole arm at full reach: forward and up.
@@ -91,6 +95,7 @@ func tick(delta: float) -> void:
 	if is_stabbing():
 		_stab_time += delta
 		reach = _stab_reach(_stab_time)
+		stab_pose.bend = STAB_BEND * sin(PI * minf(_stab_time / STAB_OUT, 1.0))
 		if _stab_time >= STAB_OUT + STAB_HOLD + STAB_BACK:
 			_stab_time = -1.0
 			reach = 0.0

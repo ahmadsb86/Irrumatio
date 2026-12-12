@@ -3,8 +3,9 @@ extends RefCounted
 
 ## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
-## speedometer, score and build quota, hit markers / damage numbers / hit direction and the combat
-## feed, and the black wipe on death. Owning peer only; it only reads state and never sends RPCs.
+## speedometer, score and build quota, hit markers / damage numbers / hit
+## direction, the combat feed, the stun ring (in place of the crosshair), and
+## the black wipe on death. Owning peer only; it only reads state and never sends RPCs.
 
 var player: Player
 var debug_hud: DebugHud
@@ -17,6 +18,7 @@ var speedometer: Speedometer
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
 var match_hud: MatchHud
+var stun_indicator: StunIndicator
 var death_wipe: DeathWipe
 var crosshair: Control
 var combat_watcher := CombatWatcher.new()
@@ -44,6 +46,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
 	hud.add_child(combat_feed)
+	stun_indicator = StunIndicator.new()
+	hud.add_child(stun_indicator)
 	death_wipe = DeathWipe.new()
 	hud.add_child(death_wipe)  # covers the HUD below it
 	match_hud = MatchHud.new()
@@ -63,6 +67,8 @@ func update(delta: float) -> void:
 	hit_box_overlay.set_in_range(swinging and MeleeHitArea.find_target(player) != null, delta)
 	# The crosshair turns red with the corners (white at heat 0).
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
+	crosshair.visible = not player.is_stunned()  # the stun ring takes its place
+	stun_indicator.update(player)
 	hotbar.update(player.held_items.equipped, player.held_items.has_bat)
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)

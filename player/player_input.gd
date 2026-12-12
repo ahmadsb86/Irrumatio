@@ -7,7 +7,8 @@ extends RefCounted
 ## perform_attack_attempt, _throw_bat). With the bat (or fists) out, the
 ## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules).
 ## Holding THROW_KEY charges a throw (it takes the bat out; the arm draws
-## back); releasing it throws. A stunned player can't swing, throw or build.
+## back); releasing it throws. Any stun stops building; a heavy stun also
+## stops swinging and throwing. The swap_item button toggles bat / build tool.
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9
@@ -63,10 +64,12 @@ func handle(event: InputEvent) -> void:
 		and (mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP or mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN)
 	):
 		held_items.toggle()
-	if not held_items.can_throw() or player.is_stunned():
-		cancel_charge()  # switched away from the bat, or stunned
+	if event.is_action_pressed("swap_item"):
+		held_items.toggle()
+	if not held_items.can_throw() or player.is_heavy_stunned():
+		cancel_charge()  # switched away from the bat, or heavy-stunned
 	if key and key.keycode == THROW_KEY and not key.echo:
-		if key.pressed and held_items.has_bat and not player.is_stunned():
+		if key.pressed and held_items.has_bat and not player.is_heavy_stunned():
 			held_items.equip(HeldItems.BAT)
 			_charge_time = 0.0
 		elif not key.pressed:
@@ -121,7 +124,7 @@ func _release_throw() -> void:
 
 
 func _try_swing(heavy: bool) -> void:
-	if _can_attack and not is_charging() and not player.is_stunned():
+	if _can_attack and not is_charging() and not player.is_heavy_stunned():
 		_swing(heavy)
 
 

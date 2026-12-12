@@ -21,8 +21,13 @@ var building_registry: Dictionary:
 var particle_scene: PackedScene = preload("res://HitParticles.tscn")
 
 
-## Server: false while this player may not act (Player: while stunned).
+## Server: false while this player may not build (Player: while stunned).
 func _server_can_act() -> bool:
+	return true
+
+
+## Server: false while this player may not swing or break pieces (Player: in a heavy stun).
+func _server_can_hit() -> bool:
 	return true
 
 
@@ -92,7 +97,7 @@ func spawn_ramp(pos: Vector3, dir: Vector3) -> void:
 # second hit (AttackRules).
 @rpc("any_peer", "call_local")
 func request_deletion(cell: Vector3, heavy: bool) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_act():
+	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_hit():
 		return
 	if heavy and not _server_take_heavy():
 		return
