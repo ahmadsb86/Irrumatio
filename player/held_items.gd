@@ -75,4 +75,9 @@ func _show(item: String) -> void:
 
 
 func _play_equip() -> void:
-	motion.play_equip(_bat if _bat.visible else null)  # only the bat twirls
+	if _bat.visible:
+		motion.play_equip(_bat, true)
+	elif _build_tool.visible:
+		motion.play_equip(_build_tool, false)
+	else:
+		motion.play_equip(null, false)  # fists: just the rise

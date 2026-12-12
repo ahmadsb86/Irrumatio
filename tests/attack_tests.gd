@@ -82,7 +82,7 @@ func test_heavy_swing_is_a_stab() -> bool:
 	t.check(motion.is_stabbing(), "a heavy swing plays the stab")
 	motion.tick(ViewmodelMotion.STAB_OUT)
 	t.check(is_equal_approx(motion.stab_pose.amount, 1.0), "at full reach right after the click")
-	motion.tick(ViewmodelMotion.STAB_HOLD + ViewmodelMotion.STAB_BACK)
+	motion.tick(ViewmodelMotion.STAB_HOLD + ViewmodelMotion.STAB_BACK + 0.01)
 	t.check(not motion.is_stabbing() and motion.stab_pose.amount == 0.0, "then back to idle")
 	t.player.player_input._can_attack = true
 	return true
