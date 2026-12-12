@@ -33,6 +33,10 @@ class Rewards:
     progress: float = 0.5  # for walking the whole bridge
     build_used: float = 0.2
     build_cap: int = 10  # build bonuses per round
+    # Zero-sum potentials (never faded): change in (my progress - theirs) along the
+    # bridge, deaths' jumps back to spawn included, and in (my build points - theirs).
+    race: float = 0.0  # for a whole bridge's lead
+    quota_lead: float = 0.0  # for a 45-point lead
 
 
 # Start kinds and their chances early / late in training (the trainer blends them).
@@ -62,6 +66,7 @@ class Env:
         self.shaping = 1.0
         self.suicide = self.r.suicide_early
         self.late = 0.0  # 0..1: blends START_EARLY into START_LATE
+        self.start_probs: list | None = None  # fixed start-kind chances, in place of the blend
         self.start_round(torch.ones(envs, dtype=torch.bool, device=self.device))
 
     # --- rounds -----------------------------------------------------------------
@@ -79,7 +84,8 @@ class Env:
         self.last_hit[mask] = -(10**9)
         self.build_bonus[mask] = 0
         self.last_action[mask] = 0
-        probs = torch.tensor([e + (l - e) * self.late for e, l in zip(START_EARLY, START_LATE)], device=self.device)
+        mix = self.start_probs or [e + (l - e) * self.late for e, l in zip(START_EARLY, START_LATE)]
+        probs = torch.tensor(mix, device=self.device)
         kind = torch.multinomial(probs, self.E, replacement=True, generator=self.g)
         self.start_kind = torch.where(mask, kind, self.start_kind)
         self._gaps(mask & (kind == GAPS))
@@ -87,6 +93,7 @@ class Env:
         self._random_pieces(mask & (kind == RANDOM_PIECES))
         self.stood[mask] = False
         self.seen_seq = m.world.seq.clone()
+        self.last_quota = m.world.quota.float().clone()
 
     def _gaps(self, mask: torch.Tensor) -> None:
         """1 to 4 missing line floors, never the spawn floors."""
@@ -170,6 +177,12 @@ class Env:
         progress = torch.where(moving, dx, 0.0) * (r.progress / S.LAST_X)
         used = self._builds_stood_on()
         reward = reward + self.shaping * (progress + r.build_used * f(used))
+        if r.race or r.quota_lead:
+            lead = (dx - flip(dx)) * (r.race / S.LAST_X)
+            q = f(m.world.quota)
+            dq = q - self.last_quota
+            reward = reward + lead + (dq - flip(dq)) * (r.quota_lead / C.PLAYER_SHARE)
+        self.last_quota = f(m.world.quota).clone()
         info = {
             "hits": d["hits"], "slams": d["slams"], "kills": flip(d["deaths"]), "ring_outs": flip(ring.long()),
             "suicides": suicide.long(), "builds_used": used.long(), "progress": progress,
