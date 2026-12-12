@@ -24,10 +24,13 @@ const EQUIP_TILT := 0.45
 ## The build tool's own axis it flips about while equipping.
 const FLIP_AXIS := Vector3.RIGHT
 ## Bat toss (seconds): the hand lets go this far into the rise, the bat is in
-## the air for TOSS_FLIGHT, and it peaks TOSS_HEIGHT camera-space metres up.
-const TOSS_START := 0.18
-const TOSS_FLIGHT := 0.46
-const TOSS_HEIGHT := 0.26
+## the air for TOSS_FLIGHT, and it peaks TOSS_HEIGHT camera-space metres up,
+## TOSS_APEX of the way through the flight. The fall is shorter than the rise
+## (stronger pull down), so it drops back into the hand snappily.
+const TOSS_START := 0.06
+const TOSS_FLIGHT := 0.24
+const TOSS_HEIGHT := 0.22
+const TOSS_APEX := 0.42
 ## The whole bat equip, release to catch.
 const BAT_EQUIP_TIME := TOSS_START + TOSS_FLIGHT
 ## The point on the bat (its own frame) it spins around in the air: about its
@@ -94,7 +97,7 @@ func is_equipping() -> bool:
 
 ## Seconds the current equip lasts.
 func equip_length() -> float:
-	return BAT_EQUIP_TIME if _spin_on_view_axis else EQUIP_TIME
+	return maxf(BAT_EQUIP_TIME + CATCH_TIME * 0.5, EQUIP_TIME) if _spin_on_view_axis else EQUIP_TIME
 
 
 func is_stabbing() -> bool:
@@ -107,10 +110,14 @@ func tick(delta: float) -> void:
 	var dip := 0.0
 	if is_equipping():
 		_equip_time += delta
-		var t := minf(_equip_time / EQUIP_TIME, 1.0)
-		rise = 1.0 - pow(1.0 - t, 3.0)  # fast out of the bottom, settling at rest
-		if _spin_item and _spin_on_view_axis:
+		rise = 1.0 - _drop(_equip_time)  # fast out of the bottom, settling at rest
+		if _spin_item and _spin_on_view_axis and _equip_time >= BAT_EQUIP_TIME:
+			_reset_spin()  # caught: back in the hand
+			dip = _catch_dip(_equip_time)
+		elif _spin_item and _spin_on_view_axis:
 			dip = _toss(_equip_time)
+		elif _spin_on_view_axis:
+			dip = _catch_dip(_equip_time)
 		elif _spin_item:
 			_spin_item.basis = Basis(FLIP_AXIS, TAU * rise)
 		if _equip_time >= equip_length():
@@ -144,8 +151,10 @@ static func _stab_reach(time: float) -> float:
 
 # Places the tossed bat `time` seconds into its equip; returns how far (0..1)
 # the hand is giving under the catch. Before TOSS_START it sits in the hand.
-# In the air its height is a parabola (constant pull down, so it slows to the
-# peak and speeds back into the hand) and it turns at a steady rate.
+# In the air its height follows two parabolas meeting at the peak (constant
+# pull down each way, heavier on the fall), measured from where the hand let
+# go, so the hand still rising under it doesn't carry it; it turns at a
+# steady rate.
 func _toss(time: float) -> float:
 	var camera := _spin_item.get_viewport().get_camera_3d()
 	var parent := _spin_item.get_parent() as Node3D
@@ -157,13 +166,37 @@ func _toss(time: float) -> float:
 	var axis := (to_local * camera.global_basis.x).normalized()
 	var up := to_local * camera.global_basis.y
 	var spin := Basis(axis, TAU * air)
-	var height := TOSS_HEIGHT * 4.0 * air * (1.0 - air)
+	# The hand rises `lift` while the bat is up; the bat's own path (a parabola
+	# plus a steady climb, so still one gravity arc) ends back in the hand.
+	var lift := EQUIP_DROP * (_drop(TOSS_START) - _drop(BAT_EQUIP_TIME))
+	var hand_rise := EQUIP_DROP * (_drop(TOSS_START) - _drop(time))
+	var height := _toss_height(air) + lift * air - hand_rise
 	_spin_item.basis = spin
 	_spin_item.position = up * height + TOSS_PIVOT - spin * TOSS_PIVOT
-	var since_catch := time - BAT_EQUIP_TIME + CATCH_TIME
-	if since_catch <= 0.0:
+	return _catch_dip(time)
+
+
+# 0..1 the hand gives under the catch `time` seconds into a bat equip: a
+# short dip centred on the moment the bat lands.
+static func _catch_dip(time: float) -> float:
+	var since := time - BAT_EQUIP_TIME + CATCH_TIME * 0.5
+	if since <= 0.0 or since >= CATCH_TIME:
 		return 0.0
-	return sin(PI * minf(since_catch / CATCH_TIME, 1.0))
+	return sin(PI * since / CATCH_TIME)
+
+
+# 0..1 the bat has risen at `air` (0..1) through its flight.
+static func _toss_height(air: float) -> float:
+	if air < TOSS_APEX:
+		var up := 1.0 - air / TOSS_APEX
+		return TOSS_HEIGHT * (1.0 - up * up)
+	var down := (air - TOSS_APEX) / (1.0 - TOSS_APEX)
+	return TOSS_HEIGHT * (1.0 - down * down)
+
+
+# How far (0..1) below rest the rising arm is `time` seconds into an equip.
+static func _drop(time: float) -> float:
+	return pow(1.0 - minf(time / EQUIP_TIME, 1.0), 3.0)
 
 
 func _reset_spin() -> void:

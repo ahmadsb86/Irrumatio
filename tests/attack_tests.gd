@@ -93,7 +93,7 @@ func test_switching_items_raises_the_arm() -> bool:
 	var held := t.player.held_items
 	var motion := held.motion
 	held.equip(HeldItems.BAT)
-	motion.tick(ViewmodelMotion.BAT_EQUIP_TIME)  # finish any rise in progress
+	motion.tick(motion.equip_length())  # finish any rise in progress
 	held.equip(HeldItems.BAT)
 	t.check(not motion.is_equipping(), "taking out what is already held does nothing")
 	held.equip(HeldItems.BUILD)
