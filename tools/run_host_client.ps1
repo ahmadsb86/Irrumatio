@@ -9,7 +9,7 @@
 param(
     [switch]$Smoke,
     [int]$Port = 9876,
-    [int]$Seconds = 8
+    [int]$Seconds = 11
 )
 
 $project = Split-Path -Parent $PSScriptRoot
@@ -96,6 +96,16 @@ if ($hostText -match "host saw the client's thrown bat: true" -and $hostText -ma
     Write-Host "the host saw the client's bat fly and was hit (health $($Matches[1]))" -ForegroundColor Green
 } else {
     Write-Host "the host did not see or feel the client's thrown bat" -ForegroundColor Red
+    $ok = $false
+}
+$hostClouds = [regex]::Match($hostText, "\[net\] host clouds: (.*)")
+$clientClouds = [regex]::Match($clientText, "\[net\] client clouds: (.*) \(smokes left (\d+)\)")
+if ($clientClouds.Success -and $hostClouds.Success -and $clientClouds.Groups[1].Value -ne "" -and
+    ($clientClouds.Groups[1].Value.Split(";").Count -eq 2) -and
+    $clientClouds.Groups[1].Value.Trim() -eq $hostClouds.Groups[1].Value.Trim() -and $clientClouds.Groups[2].Value -eq "0") {
+    Write-Host "both peers see the client's two smoke clouds in the same cells ($($hostClouds.Groups[1].Value.Trim()))" -ForegroundColor Green
+} else {
+    Write-Host "smoke clouds differ or are missing: host [$($hostClouds.Groups[1].Value)], client [$($clientClouds.Groups[1].Value)]" -ForegroundColor Red
     $ok = $false
 }
 Write-Host "Logs: $logDir"

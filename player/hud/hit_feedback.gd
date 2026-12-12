@@ -3,8 +3,8 @@ extends Control
 
 ## Combat feedback round the crosshair: a hit marker when your hit lands (red
 ## and bigger for a knockout), damage numbers that float up from the player
-## you hit, and a red arc pointing where a hit on you came from. Owning peer
-## only; fed by CombatWatcher's signals.
+## you hit, and an arc pointing where a hit on you came from (red, purple
+## for a heavy hit). Owning peer only; fed by CombatWatcher's signals.
 
 const MARKER_GAP := 6.0
 const MARKER_LENGTH := 7.0
@@ -36,17 +36,21 @@ const ARC_WIDTH := 3.0
 const ARC_TIME := 1.2
 
 var camera: Camera3D
+## The local player: its stun_heavy (set with the hit, before the health
+## drop arrives) tells whether a hit on it was heavy.
+var me: Player
 var _marker_age := INF
 var _marker_time := MARKER_TIME
 var _marker_kill := false
 ## Each: {pos: Vector3, text: String, color: Color, big: bool, age: float}
 var _numbers: Array[Dictionary] = []
-## Each: {from: Vector3, age: float}
+## Each: {from: Vector3, age: float, heavy: bool}
 var _arcs: Array[Dictionary] = []
 
 
-func _init(p_camera: Camera3D) -> void:
-	camera = p_camera
+func _init(p_me: Player) -> void:
+	me = p_me
+	camera = p_me.camera
 	name = "HitFeedback"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -66,7 +70,7 @@ func on_opponent_down(_target: Player, _fell: bool, mine: bool) -> void:
 
 
 func on_self_hurt(_amount: float, from: Vector3) -> void:
-	_arcs.append({"from": from, "age": 0.0})
+	_arcs.append({"from": from, "age": 0.0, "heavy": me.stun_heavy})
 
 
 func update(delta: float) -> void:
@@ -143,6 +147,6 @@ func _draw_arc(centre: Vector2, a: Dictionary) -> void:
 	# 0 = straight ahead (top of the screen), growing clockwise.
 	var angle := atan2(local.x, -local.z) - PI * 0.5
 	var t: float = a.age / ARC_TIME
-	var color := Color(HudStyle.DANGER, 0.85 * (1.0 - t))
+	var color := Color(StunIndicator.stun_color(a.heavy), 0.85 * (1.0 - t))
 	var radius := ARC_RADIUS + 12.0 * t
 	draw_arc(centre, radius, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, 24, color, ARC_WIDTH, true)

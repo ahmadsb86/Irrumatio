@@ -2,7 +2,8 @@ class_name Hotbar
 extends Control
 
 ## Item slots at the bottom of the screen: 1 = bat (or fists once it is
-## thrown), 2 = build tool. Flat slots with grey silhouette icons of the held
+## thrown), 2 = build tool, 3 = smoke grenades (with how many are left).
+## Flat slots with grey silhouette icons of the held
 ## models (rendered once by IconRenderer); the held slot lifts and turns mint,
 ## and a small label above the bar names it on every change. Owning peer only.
 
@@ -11,6 +12,9 @@ const ICON_SIZE := 128
 const ICON_RECT := Rect2(22, 3, 62, 46)
 ## The build tool is drawn smaller than the bat, so it doesn't read as long.
 const BUILD_ICON_RECT := Rect2(29, 8, 48, 36)
+## The grenade is small and round: drawn smaller still.
+const SMOKE_ICON_RECT := Rect2(34, 10, 38, 32)
+const SLOT_NAMES: Array[String] = ["BAT", "BUILD", "SMOKE"]
 const GAP := 6
 const BOTTOM_MARGIN := 22.0
 const LIFT := 5.0
@@ -23,15 +27,18 @@ const TOP_LINE := 2
 
 const BAT_MODEL := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_MODEL := preload("res://Items/BuildToolItem.tscn")
+const SMOKE_MODEL := preload("res://Items/SmokeItem.tscn")
 
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
 var _names: Array[Label] = []
 var _thrown_tag: Label
+var _smoke_count: Label
 var _toast: Label
 var _toast_tween: Tween
 var _bat_icon: Texture2D
 var _build_icon: Texture2D
+var _smoke_icon: Texture2D
 var _selected := -1
 var _shown_key := ""
 
@@ -45,12 +52,16 @@ func _init() -> void:
 func _ready() -> void:
 	_bat_icon = IconRenderer.render(self, BAT_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
 	_build_icon = IconRenderer.render(self, BUILD_TOOL_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
-	for i in 2:
+	_smoke_icon = IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 0.0)
+	for i in SLOT_NAMES.size():
 		_add_slot(i)
 	_thrown_tag = HudStyle.caps(9, HudStyle.DANGER)
 	_thrown_tag.text = "THROWN"
 	_thrown_tag.position = Vector2(SLOT_SIZE.x - 54, 4)
 	_slots[0].add_child(_thrown_tag)
+	_smoke_count = HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
+	_smoke_count.position = Vector2(SLOT_SIZE.x - 26, 3)
+	_slots[2].add_child(_smoke_count)
 	_toast = HudStyle.caps(12, HudStyle.TEXT)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
@@ -59,10 +70,11 @@ func _ready() -> void:
 	_layout()
 
 
-## Call once per frame with the held item and whether the bat is still in hand.
-func update(equipped: String, has_bat: bool) -> void:
-	var selected := 0 if equipped == HeldItems.BAT else 1
-	var key := "%s|%s" % [equipped, has_bat]
+## Call once per frame with the held item, whether the bat is still in hand
+## and how many smoke grenades are left.
+func update(equipped: String, has_bat: bool, smoke_left: int) -> void:
+	var selected := maxi(HeldItems.ORDER.find(equipped), 0)
+	var key := "%s|%s|%d" % [equipped, has_bat, smoke_left]
 	if key == _shown_key:
 		return
 	var first := _shown_key.is_empty()
@@ -70,6 +82,8 @@ func update(equipped: String, has_bat: bool) -> void:
 	_icons[0].modulate = Color.WHITE if has_bat else FISTS_TINT
 	_thrown_tag.visible = not has_bat
 	_names[0].text = "BAT" if has_bat else "FISTS"
+	_smoke_count.text = "x%d" % smoke_left
+	_icons[2].modulate = Color.WHITE if smoke_left > 0 else FISTS_TINT
 	if selected != _selected:
 		_selected = selected
 		for i in _slots.size():
@@ -90,17 +104,18 @@ func _add_slot(index: int) -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.material = HudStyle.icon_material()
-	var rect := ICON_RECT if index == 0 else BUILD_ICON_RECT
-	icon.position = rect.position
-	icon.size = rect.size
-	icon.texture = _bat_icon if index == 0 else _build_icon
+	var rects: Array[Rect2] = [ICON_RECT, BUILD_ICON_RECT, SMOKE_ICON_RECT]
+	var textures: Array[Texture2D] = [_bat_icon, _build_icon, _smoke_icon]
+	icon.position = rects[index].position
+	icon.size = rects[index].size
+	icon.texture = textures[index]
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
 	number.text = str(index + 1)
 	number.position = Vector2(7, 3)
 	slot.add_child(number)
 	var item_name := HudStyle.caps(9)
-	item_name.text = "BAT" if index == 0 else "BUILD"
+	item_name.text = SLOT_NAMES[index]
 	item_name.position = Vector2(7, SLOT_SIZE.y - 16)
 	slot.add_child(item_name)
 	_slots.append(slot)
@@ -142,7 +157,7 @@ func _slot_box(on: bool) -> StyleBoxFlat:
 func _toast_text(selected: int, has_bat: bool) -> String:
 	if selected == 0:
 		return "BAT" if has_bat else "FISTS  ·  BAT THROWN"
-	return "BUILD"
+	return SLOT_NAMES[selected]
 
 
 func _show_toast(text: String) -> void:

@@ -42,7 +42,7 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hotbar)
 	speedometer = Speedometer.new()
 	hud.add_child(speedometer)
-	hit_feedback = HitFeedback.new(player.camera)
+	hit_feedback = HitFeedback.new(player)
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
 	hud.add_child(combat_feed)
@@ -59,7 +59,7 @@ func _init(p_player: Player) -> void:
 ## Call once per rendered frame.
 func update(delta: float) -> void:
 	debug_hud.update(delta, player.get_tree())
-	knockback_vignette.update(delta, player.movement.knocked_back)
+	knockback_vignette.update(delta, player.movement.knocked_back, player.stun_heavy)
 	health_bar.update(player.health.current, delta)
 	charge_bar.update(player.player_input.charge())
 	var swinging := player.held_items.equipped == HeldItems.BAT
@@ -67,9 +67,9 @@ func update(delta: float) -> void:
 	hit_box_overlay.set_in_range(swinging and MeleeHitArea.find_target(player) != null, delta)
 	# The crosshair turns red with the corners (white at heat 0).
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
-	crosshair.visible = not player.is_stunned()  # the stun ring takes its place
-	stun_indicator.update(player)
-	hotbar.update(player.held_items.equipped, player.held_items.has_bat)
+	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
+	var items := player.held_items
+	hotbar.update(items.equipped, items.has_bat, items.smoke_left)
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)

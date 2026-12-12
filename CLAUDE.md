@@ -155,9 +155,12 @@ expensive kind of bug in this project, so:
   1. `summer_play {mode: offscreen, instance: tN}`.
   2. `summer_runtime_call /root/Main _on_host_pressed`.
   3. The player is `/root/Main/1`.
-  4. Send raw `InputEventMouseButton` events for build/attack (ramp = button 8,
-     swap bat / build tool = 3, light attack = 1, heavy attack = 2). Floor =
-     key C (67). Throw = key F (70), pressed then released. Keys use `type: key`.
+  4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
+     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / 3 pick
+     bat / build tool / smoke. Bat throw = key F (70), pressed then released;
+     with the smoke out, button 1 held then released throws it and button 2
+     drops it on your cell. Keys use `type: key`. (`type: action` events don't
+     reach `_input`: use raw events.)
 
 ## Architecture
 
@@ -183,6 +186,8 @@ player_combat_net.gd           PlayerCombatNet, Player's base class: applying hi
                                (teams, knockback, slams, stun), health, knockback RPC
 player_build_net.gd            PlayerBuildNet, Player's base class: building RPCs   [NETWORK]
                                (build requests, spawn, deletion, world snapshot)
+player_smoke_net.gd            PlayerSmokeNet, Player's base class: smoke RPCs       [NETWORK]
+                               (request_smoke / request_smoke_here, spawn_thrown_smoke, drop_smoke, pop_smoke)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
@@ -191,7 +196,7 @@ player/player_animation.gd     PlayerAnimation: body animation state, remote smo
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_score.gd         PlayerScore: pure rule for standing on the opponent's spawn floor
 player/hud/match_hud.gd        MatchHud: team scores, builds left, respawn countdown  [owner only]
-player/hud/stun_indicator.gd   StunIndicator: centre stun ring + light/heavy label    [owner only]
+player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purple heavy, fades in/out [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/slam_rule.gd            SlamRule: slam check at the hit (exact copy of sim/combat.py slams)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
@@ -199,7 +204,7 @@ player/charge_bar.gd           ChargeBar: throw charge under the crosshair while
 player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
-player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build tool) + toast    [owner only]
+player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build tool, smoke x N) + toast [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
@@ -210,9 +215,12 @@ player/held_items.gd           HeldItems: bat (or fists) + build tool in the vie
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
 player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
+player/smoke_throw.gd          SmokeThrow: smoke rules (count per life, launch speed, cloud cell)
+player/thrown_smoke.gd         ThrownSmoke: a flying smoke grenade on every peer; the server's copy reports the landing
+player/smoke_cloud.gd          SmokeCloud: opaque white 1x1x1 cloud, no collision (every peer, no RPC)
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
 player/hit_box_overlay.gd      HitBoxOverlay: hit box corners (red, with the crosshair, when an opponent is in reach) [owner only]
-player/knockback_vignette.gd   KnockbackVignette: red screen edges while knocked back [owner only]
+player/knockback_vignette.gd   KnockbackVignette: red (purple after a heavy hit) screen edges while knocked back [owner only]
 player/debug_knockback.gd      DebugKnockback: K pushes you back (debug builds, no RPC) [owner only]
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
@@ -233,6 +241,7 @@ tests/health_tests.gd          Health, knockback scaling, slams (SlamRule), deat
 tests/quota_tests.gd           Build points: 45 each of 90, height costs, refunds, no leaks
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
+tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
                                players in one offline process (owns both), per-tick state recording
@@ -289,7 +298,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - While the build tool is held, `BuildPreview` outlines the last piece type at
   exactly the spot a press would build. Building works mid-air for now
   (`BuildController.BUILD_NEEDS_GROUND` is false; set it true to need the
-  ground and `GROUND_TIME_TO_BUILD` on it again). Floor/ramp keys build instantly; primary click with the build tool builds the
+  ground and `GROUND_TIME_TO_BUILD` on it again). Floor/ramp buttons (mouse 8 / middle) build instantly; primary click with the build tool builds the
   last piece type. Press **P** to print the current registry (to update `SeedLayout`).
 
 ### Combat
@@ -306,7 +315,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   pieces (`_server_can_hit`: `handle_hit`, `request_throw`,
   `request_deletion`). Client gates mirror these in `PlayerInput` /
   `_build_now`. While stunned the crosshair is replaced by `StunIndicator`
-  (LIGHT / HEAVY ringed by ticks that go grey as it wears off). Thrown
+  (a ring of ticks, red for light and purple for heavy, that go grey as it
+  wears off; it fades and grows in, and fades and shrinks out). After a heavy
+  hit the hit-direction arc and knockback vignette are purple too
+  (`HudStyle.HEAVY`, read from `stun_heavy`). Thrown
   bat hits count as light. The server refuses heavies closer together
   than 0.8 x `HEAVY_COOLDOWN`. Damage is the same for both.
 - Teams: the host's side (peer 1) against everyone else (`SeedLayout.team_of`).
@@ -356,6 +368,18 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   knockback the way the bat flew). In the world the bat is drawn at
   `ThrownBat.MODEL_SCALE` (a third of the held model) and vanishes
   `LINGER_TIME` (0.1 s) after it stops.
+- Smoke (slot 3, `SmokeThrow.PER_LIFE` = 2 per life, refilled on respawn):
+  with the smoke out, holding left click charges like the bat throw and
+  releasing throws a grenade (`request_smoke`; same arm wind-up and `slice`);
+  right click drops one on the cell you stand in (`request_smoke_here`, the
+  server uses its synced position). F always throws the bat. The server
+  checks sender, heavy stun, count and direction; every peer flies the same
+  `ThrownSmoke`, and the server's copy decides the landing cell
+  (`SmokeThrow.landing_cell`) and broadcasts `pop_smoke`. The cloud
+  (`SmokeCloud`) fills exactly that one 1x1x1 cell (the space over the floor
+  at that cell) for `CLOUD_TIME` (8 s), is opaque white from inside and out,
+  and has no collision, so it blocks sight only, not movement, building or
+  hits.
 - Fists: after a throw `has_bat` is false (server + owning peer) until the
   next respawn. Swings play `punch` and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
@@ -405,7 +429,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 
 ### Gotchas
 - Movement reads raw keycodes. The only input actions are `attack`, `floor`,
-  `ramp` and `ui_accept`.
+  `ramp` and `ui_accept`. Building is on mouse buttons only: floor = mouse
+  button 8, ramp = middle mouse (the replay driver and bot press the same).
 - Animation state syncs by node name only, so new states must exist in the
   `StateMachine` on all peers.
 - Below y = -10 the player respawns at (0, 1, 0), at full health with the bat
@@ -421,6 +446,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Match gaps: a client joining late sees scores at 0 until the next point, and the
   join snapshot carries no piece owners (those pieces use nobody's quota); a
   third player would share the client's spawn end.
+- Smoke gaps: a client joining late doesn't see clouds already up. The smoke
+  doesn't stop melee targeting, so the hit-box corners still turn red at an
+  opponent inside a cloud.
 - Throw gaps: a client joining late doesn't see bats already in flight. A
   client's copy of a bat can pass through a player for a moment before the
   server's `end_thrown_bat` puts it back where it hit.
@@ -432,4 +460,5 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   client joins) and client, then fails if their worlds differ. `--smoke-hit`
   has the host hit the client's player and fails if the client isn't knocked back;
   then the client throws its bat at the host, and the run fails unless the host
-  sees the bat and takes the hit and the client ends up with fists.
+  sees the bat and takes the hit and the client ends up with fists. Then the
+  client throws a smoke and drops one; both peers must list the same clouds.

@@ -6,9 +6,12 @@ extends RefCounted
 ## swinging and throwing go through player.gd (_build_now,
 ## perform_attack_attempt, _throw_bat). With the bat (or fists) out, the
 ## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules).
-## Holding THROW_KEY charges a throw (it takes the bat out; the arm draws
-## back); releasing it throws. Any stun stops building; a heavy stun also
-## stops swinging and throwing. The swap_item button toggles bat / build tool.
+## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
+## draws back); releasing it throws. With the smoke out, holding the attack
+## button charges a smoke throw the same way, and HEAVY_BUTTON drops one on
+## the cell the player stands in. Any stun stops building; a heavy stun also
+## stops swinging and throwing. Building is on mouse buttons only (the floor
+## and ramp actions); 1 / 2 / 3 and the mouse wheel switch items.
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9
@@ -22,6 +25,8 @@ var last_attack_ms := -1
 var _can_attack := true
 ## Seconds the throw button has been held; negative while not charging.
 var _charge_time := -1.0
+## The item being charged (HeldItems.BAT or SMOKE).
+var _charge_item := HeldItems.BAT
 
 
 func _init(p_player: Player) -> void:
@@ -51,29 +56,27 @@ func handle(event: InputEvent) -> void:
 		BuildWorld.of(player.get_tree()).print_layout()
 	DebugKnockback.handle_input(event, player)  # DEBUG: K knocks you back; strip with player/debug_knockback.gd
 
-	# Item switching: 1 = bat, 2 = build tool, mouse wheel toggles.
+	# Item switching: 1 = bat, 2 = build tool, 3 = smoke, mouse wheel cycles.
 	var held_items := player.held_items
 	if key and key.is_pressed() and not key.echo:
-		if key.keycode == KEY_1:
-			held_items.equip(HeldItems.BAT)
-		elif key.keycode == KEY_2:
-			held_items.equip(HeldItems.BUILD)
-	if (
-		mouse_button
-		and mouse_button.pressed
-		and (mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP or mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-	):
-		held_items.toggle()
-	if event.is_action_pressed("swap_item"):
-		held_items.toggle()
-	if not held_items.can_throw() or player.is_heavy_stunned():
-		cancel_charge()  # switched away from the bat, or heavy-stunned
+		var slot := key.keycode - KEY_1
+		if slot >= 0 and slot < HeldItems.ORDER.size():
+			held_items.equip(HeldItems.ORDER[slot])
+	if mouse_button and mouse_button.pressed:
+		if mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			held_items.cycle(1)
+		elif mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
+			held_items.cycle(-1)
+	if held_items.equipped != _charge_item or not held_items.can_throw() or player.is_heavy_stunned():
+		cancel_charge()  # switched away from what was charging, or heavy-stunned
 	if key and key.keycode == THROW_KEY and not key.echo:
-		if key.pressed and held_items.has_bat and not player.is_heavy_stunned():
+		if key.pressed and held_items.has_bat and not is_charging():
 			held_items.equip(HeldItems.BAT)
-			_charge_time = 0.0
-		elif not key.pressed:
+			_start_charge(HeldItems.BAT)
+		elif not key.pressed and _charge_item == HeldItems.BAT:
 			_release_throw()
+	if _charge_item == HeldItems.SMOKE and event.is_action_released("attack"):
+		_release_throw()
 
 	# Floor / ramp buttons: switch to the build tool and build right away.
 	if event.is_action_pressed("floor"):
@@ -83,11 +86,16 @@ func handle(event: InputEvent) -> void:
 	elif event.is_action_pressed("attack"):
 		if held_items.equipped == HeldItems.BUILD:
 			player._build_now(player.build_controller.last_build)  # primary click builds the selected piece
+		elif held_items.equipped == HeldItems.SMOKE:
+			_start_charge(HeldItems.SMOKE)  # hold to charge, release to throw
 		else:
 			_try_swing(false)
 	elif mouse_button and mouse_button.pressed and mouse_button.button_index == HEAVY_BUTTON:
 		if held_items.equipped == HeldItems.BAT:
 			_try_swing(true)
+		elif held_items.equipped == HeldItems.SMOKE and held_items.can_throw() and not is_charging():
+			if not player.is_heavy_stunned():
+				player._drop_smoke()  # a cloud on the cell you stand in
 
 
 ## Call every frame (owning peer only): grows the charge and draws the arm back.
@@ -108,6 +116,14 @@ func charge() -> float:
 	return BatThrow.charge_fraction(_charge_time) if is_charging() else -1.0
 
 
+## Starts charging a throw of `item`, if it can be thrown now.
+func _start_charge(item: String) -> void:
+	if is_charging() or player.is_heavy_stunned() or not player.held_items.can_throw():
+		return
+	_charge_item = item
+	_charge_time = 0.0
+
+
 ## Drops a throw being charged (switching away, a stun, a respawn).
 func cancel_charge() -> void:
 	_charge_time = -1.0
@@ -120,7 +136,10 @@ func _release_throw() -> void:
 	cancel_charge()
 	last_attack_ms = Time.get_ticks_msec()
 	player.hand_cam_playback.travel(AttackRules.SWING_ANIM)  # the arm whips forward
-	player._throw_bat(power)
+	if _charge_item == HeldItems.SMOKE:
+		player._throw_smoke(power)
+	else:
+		player._throw_bat(power)
 
 
 func _try_swing(heavy: bool) -> void:

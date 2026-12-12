@@ -2,10 +2,13 @@ class_name KnockbackVignette
 extends TextureRect
 
 ## Subtle red vignette round the screen edges while the player is flying from
-## a knockback (PlayerMovement.knocked_back). It replaces the speed FOV kick,
-## which is held still during a knockback. Owning peer only.
+## a knockback (PlayerMovement.knocked_back), purple when the hit was heavy.
+## It replaces the speed FOV kick, which is held still during a knockback.
+## Owning peer only.
 
-const COLOR := Color(0.85, 0.0, 0.0)
+## The gradient is white; `modulate` gives it its colour.
+const LIGHT_COLOR := Color(0.85, 0.0, 0.0)
+const HEAVY_COLOR := Color(0.5, 0.1, 0.95)
 ## Strongest edge opacity, at the screen corners.
 const MAX_ALPHA := 0.45
 ## Share of the centre-to-corner distance that stays fully clear.
@@ -23,7 +26,9 @@ func _init() -> void:
 	stretch_mode = TextureRect.STRETCH_SCALE
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, CLEAR_SHARE, 1.0])
-	gradient.colors = PackedColorArray([Color(COLOR, 0.0), Color(COLOR, 0.0), Color(COLOR, MAX_ALPHA)])
+	gradient.colors = PackedColorArray(
+		[Color(Color.WHITE, 0.0), Color(Color.WHITE, 0.0), Color(Color.WHITE, MAX_ALPHA)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = gradient
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -32,13 +37,16 @@ func _init() -> void:
 	tex.width = TEXTURE_SIZE
 	tex.height = TEXTURE_SIZE
 	texture = tex
-	modulate.a = 0.0
+	modulate = Color(LIGHT_COLOR, 0.0)
 	visible = false
 
 
 ## Call once per rendered frame: fades in while knocked back, out after.
-func update(delta: float, knocked_back: bool) -> void:
+## `heavy`: the last hit taken was heavy (Player.stun_heavy, which arrives with
+## the knockback and stays until the next hit, so the colour holds as it fades).
+func update(delta: float, knocked_back: bool, heavy: bool) -> void:
 	var target := 1.0 if knocked_back else 0.0
 	var speed := FADE_IN_SPEED if knocked_back else FADE_OUT_SPEED
-	modulate.a = move_toward(modulate.a, target, speed * delta)
-	visible = modulate.a > 0.0
+	var alpha := move_toward(modulate.a, target, speed * delta)
+	modulate = Color(HEAVY_COLOR if heavy else LIGHT_COLOR, alpha)
+	visible = alpha > 0.0

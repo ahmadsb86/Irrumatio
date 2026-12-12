@@ -1,10 +1,11 @@
 class_name Player
-extends PlayerCombatNet
+extends PlayerSmokeNet
 
 ## The player. Owns the network-facing parts: authority setup, the synced
 ## state, swing and throw requests, respawns and scoring. Applying hits,
 ## health and stuns live in its base class PlayerCombatNet
-## (player_combat_net.gd), and the building RPCs in PlayerBuildNet
+## (player_combat_net.gd), the smoke grenade in PlayerSmokeNet
+## (player_smoke_net.gd), and the building RPCs in PlayerBuildNet
 ## (player_build_net.gd), all on this same node. Local-only behaviour lives in
 ## components (player/, building/) that never send or receive RPCs; see
 ## CLAUDE.md's file list.
@@ -249,6 +250,7 @@ func _server_respawn(restart := false) -> void:
 	var round_id := _respawn_round
 	health.reset()
 	has_bat = true
+	refill_smoke()
 	set_health.rpc(health.current)
 	var owner_peer := synchronizer.get_multiplayer_authority()
 	# To every peer: the owner freezes and counts down, the others hide the body.
@@ -302,6 +304,7 @@ func respawn_rpc() -> void:
 	has_bat = true
 	if held_items:
 		held_items.set_has_bat(true)
+	refill_smoke()
 	if player_input:
 		player_input.cancel_charge()
 
@@ -318,6 +321,18 @@ func report_fell() -> void:
 
 func _on_knocked_back() -> void:
 	movement.start_knockback()  # local only: lets the push carry before input takes over again
+
+
+func _server_yaw() -> float:
+	return sync_rotation
+
+
+func _server_position() -> Vector3:
+	return sync_position
+
+
+func _held_items_or_null() -> HeldItems:
+	return held_items
 
 
 func _on_stunned() -> void:

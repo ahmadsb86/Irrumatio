@@ -1,25 +1,35 @@
 class_name HeldItems
 extends RefCounted
 
-## The bat and build tool shown in the first-person hand (the HUD arm rig).
+## The bat, build tool and smoke grenade shown in the first-person hand (the
+## HUD arm rig).
 ## Local only, and not synced: other players don't see what you hold yet.
 ## After the bat is thrown the BAT slot is bare fists until the player
-## respawns (has_bat), and ArmWindup draws the arm back while a throw charges.
+## respawns (has_bat); the SMOKE slot is empty once its grenades are thrown
+## (smoke_left), until the respawn. ArmWindup draws the arm back while a
+## throw charges.
 ## Switching items raises the arm into view (ViewmodelMotion).
 
 const BAT := "bat"
 const BUILD := "build"
+const SMOKE := "smoke"
+## Slot order: keys 1, 2, 3 and the mouse wheel's cycle.
+const ORDER: Array[String] = [BAT, BUILD, SMOKE]
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
+const SMOKE_SCENE := preload("res://Items/SmokeItem.tscn")
 
 var equipped: String = BAT
 ## False from throwing the bat until respawning: the BAT slot is fists.
 var has_bat := true
+## Smoke grenades left this life (the server keeps the real count).
+var smoke_left := SmokeThrow.PER_LIFE
 var windup: ArmWindup
 var motion: ViewmodelMotion
 var _bat: Node3D
 var _build_tool: Node3D
+var _smoke: Node3D
 
 
 func _init(skeleton: Skeleton3D) -> void:
@@ -32,8 +42,10 @@ func _init(skeleton: Skeleton3D) -> void:
 	skeleton.add_child(slot)
 	_bat = BAT_SCENE.instantiate()
 	_build_tool = BUILD_TOOL_SCENE.instantiate()
+	_smoke = SMOKE_SCENE.instantiate()
 	slot.add_child(_bat)
 	slot.add_child(_build_tool)
+	slot.add_child(_smoke)
 	_show(equipped)
 	motion = ViewmodelMotion.new(skeleton)
 
@@ -51,8 +63,10 @@ func equip(item: String) -> void:
 	_play_equip()
 
 
-func toggle() -> void:
-	equip(BUILD if equipped == BAT else BAT)
+## The next item in ORDER (`step` 1) or the one before (-1), wrapping round.
+func cycle(step: int) -> void:
+	var at := ORDER.find(equipped)
+	equip(ORDER[posmod(at + step, ORDER.size())])
 
 
 func set_has_bat(value: bool) -> void:
@@ -63,15 +77,25 @@ func set_has_bat(value: bool) -> void:
 		_play_equip()  # the bat comes back on respawn
 
 
-## True when a right-click can start charging a throw.
+## Sets the smoke grenades left (a throw, or a respawn refilling them).
+func set_smoke_left(value: int) -> void:
+	var regained := value > 0 and smoke_left <= 0
+	smoke_left = value
+	_show(equipped)
+	if regained and equipped == SMOKE:
+		_play_equip()
+
+
+## True when the held item can be thrown now: the bat, or a smoke grenade.
 func can_throw() -> bool:
-	return equipped == BAT and has_bat
+	return (equipped == BAT and has_bat) or (equipped == SMOKE and smoke_left > 0)
 
 
 func _show(item: String) -> void:
 	equipped = item
 	_bat.visible = item == BAT and has_bat
 	_build_tool.visible = item == BUILD
+	_smoke.visible = item == SMOKE and smoke_left > 0
 
 
 func _play_equip() -> void:
@@ -79,5 +103,7 @@ func _play_equip() -> void:
 		motion.play_equip(_bat, true)
 	elif _build_tool.visible:
 		motion.play_equip(_build_tool, false)
+	elif _smoke.visible:
+		motion.play_equip(_smoke, false)
 	else:
 		motion.play_equip(null, false)  # fists: just the rise

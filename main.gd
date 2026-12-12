@@ -14,7 +14,9 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #   --smoke-hit          the host swings the bat at the client's player, and the
 #                        client reports whether the knockback and damage reached it;
 #                        then the client throws its bat at the host, and both report
-#                        seeing the bat and the hit
+#                        seeing the bat and the hit; then the client throws a smoke at
+#                        the floor and drops one where it stands, and both list the
+#                        clouds they see
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
 #   --ai=POLICY          with --join: the trained policy plays this client's player
@@ -121,6 +123,26 @@ func _smoke_throw_at_host(me: Player) -> void:
 		await get_tree().physics_frame
 		saw_bat = saw_bat or me.has_node("ThrownBat")
 	print("[net] client sees its thrown bat: %s, fists: %s" % [saw_bat, not me.held_items.has_bat])
+	# Back on the line, facing along it, so both smokes land on floors.
+	me.global_position = SeedLayout.line_cell(SeedLayout.LINE_LENGTH - 4) + Vector3.UP * 0.4
+	me.velocity = Vector3.ZERO
+	me.rotation.y = PI * 0.5
+	me.camera.rotation.x = -1.2  # at the floor just ahead
+	await get_tree().create_timer(0.4).timeout  # let the server see where we stand
+	me._throw_smoke(0.0)
+	await get_tree().create_timer(1.0).timeout
+	me._drop_smoke()
+	await get_tree().create_timer(0.8).timeout
+	print("[net] client clouds: %s (smokes left %d)" % [_smoke_clouds(), me.held_items.smoke_left])
+
+
+## Every smoke cloud this peer shows, as its cells, sorted (for the smoke run).
+func _smoke_clouds() -> String:
+	var cells: Array[String] = []
+	for cloud: Node in find_children("SmokeCloud*", "Node3D", true, false):
+		cells.append(str(((cloud as Node3D).global_position + Vector3.DOWN * 0.5).round()))
+	cells.sort()
+	return ";".join(cells)
 
 
 # The host reports seeing the client's bat and being hit by it.
@@ -134,6 +156,8 @@ func _smoke_watch_throw(me: Player) -> void:
 		if me.health.current < start_health:
 			print("[net] host saw the client's thrown bat: %s" % saw_bat)
 			print("[net] host was hit by the thrown bat, health %d" % me.health.current)
+			await get_tree().create_timer(3.5).timeout  # the client's smokes come next
+			print("[net] host clouds: %s" % _smoke_clouds())
 			return
 
 
