@@ -72,7 +72,8 @@ func _ready() -> void:
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
 		player_input = PlayerInput.new(self)
 		var machine := (hand_cam_tree.tree_root as AnimationNodeBlendTree).get_node("StateMachine")
-		AttackRules.add_heavy_animation(machine as AnimationNodeStateMachine)
+		var hand_player := hand_cam_tree.get_node(hand_cam_tree.anim_player) as AnimationPlayer
+		ViewmodelClips.setup(hand_player, machine as AnimationNodeStateMachine)
 	else:
 		presence = RemotePresence.new(self)
 

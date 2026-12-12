@@ -93,6 +93,7 @@ func tick(delta: float) -> void:
 		_charge_time += delta
 	var drawn := maxf(charge(), 0.0)
 	player.held_items.windup.amount = 1.0 - pow(1.0 - drawn, 2.0)  # quick at first, settling at full
+	player.held_items.tick(delta)
 
 
 func is_charging() -> bool:
@@ -115,7 +116,7 @@ func _release_throw() -> void:
 	var power := BatThrow.charge_fraction(_charge_time)
 	cancel_charge()
 	last_attack_ms = Time.get_ticks_msec()
-	player.hand_cam_playback.travel("slice")  # the arm whips forward
+	player.hand_cam_playback.travel(AttackRules.LIGHT_ANIM)  # the arm whips forward
 	player._throw_bat(power)
 
 
@@ -126,7 +127,10 @@ func _try_swing(heavy: bool) -> void:
 
 func _swing(heavy: bool) -> void:
 	# Fists reuse the bat swing; HeldItems already hides the bat once it is thrown.
-	player.hand_cam_playback.travel(AttackRules.HEAVY_ANIM if heavy else AttackRules.LIGHT_ANIM)
+	if heavy:
+		player.held_items.motion.play_stab()
+	else:
+		player.hand_cam_playback.travel(AttackRules.LIGHT_ANIM)
 	_can_attack = false
 	last_attack_ms = Time.get_ticks_msec()
 	player.perform_attack_attempt(heavy)

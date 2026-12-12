@@ -9,7 +9,8 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_light_swing_damages_then_breaks",
 	"test_heavy_swing_breaks_in_one_hit",
-	"test_heavy_swing_animation_is_twice_as_long",
+	"test_heavy_swing_is_a_stab",
+	"test_switching_items_raises_the_arm",
 	"test_heavy_hit_stuns",
 	"test_stunned_player_cannot_hit_or_build",
 	"test_server_limits_heavy_rate",
@@ -73,18 +74,32 @@ func test_heavy_swing_breaks_in_one_hit() -> bool:
 	return true
 
 
-func test_heavy_swing_animation_is_twice_as_long() -> bool:
-	var tree := t.player.hand_cam_tree.tree_root as AnimationNodeBlendTree
-	var machine := tree.get_node("StateMachine") as AnimationNodeStateMachine
-	t.check(machine.has_node(AttackRules.HEAVY_ANIM), "the heavy swing state exists")
-	var light := machine.get_node(AttackRules.LIGHT_ANIM) as AnimationNodeAnimation
-	var heavy := machine.get_node(AttackRules.HEAVY_ANIM) as AnimationNodeAnimation
-	t.check(is_equal_approx(heavy.timeline_length, light.timeline_length * 2.0), "and lasts twice as long")
-	t.check(is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 2.0), "so does its cooldown")
+func test_heavy_swing_is_a_stab() -> bool:
+	var twice := is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 2.0)
+	t.check(twice, "a heavy swing recovers twice as slowly")
+	var motion := t.player.held_items.motion
 	t.player.player_input._swing(true)
-	await t.process_frame
-	await t.process_frame
-	t.check_eq(t.player.hand_cam_playback.get_current_node(), &"heavy", "a heavy swing plays it")
+	t.check(motion.is_stabbing(), "a heavy swing plays the stab")
+	motion.tick(ViewmodelMotion.STAB_OUT)
+	t.check(is_equal_approx(motion.stab_pose.amount, 1.0), "at full reach right after the click")
+	motion.tick(ViewmodelMotion.STAB_HOLD + ViewmodelMotion.STAB_BACK)
+	t.check(not motion.is_stabbing() and motion.stab_pose.amount == 0.0, "then back to idle")
+	t.player.player_input._can_attack = true
+	return true
+
+
+func test_switching_items_raises_the_arm() -> bool:
+	var held := t.player.held_items
+	var motion := held.motion
+	held.equip(HeldItems.BAT)
+	motion.tick(ViewmodelMotion.EQUIP_TIME)  # finish any rise in progress
+	held.equip(HeldItems.BAT)
+	t.check(not motion.is_equipping(), "taking out what is already held does nothing")
+	held.equip(HeldItems.BUILD)
+	t.check(motion.is_equipping(), "switching items raises the arm")
+	motion.tick(ViewmodelMotion.EQUIP_TIME)
+	t.check(not motion.is_equipping(), "and the rise ends at rest")
+	held.equip(HeldItems.BAT)
 	return true
 
 
