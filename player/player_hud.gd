@@ -64,7 +64,7 @@ func update(delta: float) -> void:
 	# The crosshair turns red with the corners (white at heat 0).
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
 	hotbar.update(player.held_items.equipped, player.held_items.has_bat)
-	speedometer.update(delta, player.velocity, player.movement.bhop_count)
+	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
 	match_hud.update(player)

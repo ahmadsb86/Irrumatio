@@ -3,8 +3,10 @@ extends Control
 
 ## Bottom, right of the hotbar: horizontal speed as a number and a thin bar
 ## (white, amber at FAST, red at VERY_FAST, the old readout's thresholds) and
-## a bunny-hop streak that flashes mint on every new hop. Owning peer only; it
-## only reads the player's velocity and PlayerMovement.bhop_count.
+## a bunny-hop streak that flashes mint on every new hop. The speed is how
+## fast the body really moved (PlayerMovement.measured_speed), not its velocity,
+## which stays high while running into a wall. Owning peer only; it only reads
+## PlayerMovement.
 
 const PANEL_SIZE := Vector2(150, 58)
 const BOTTOM_MARGIN := 22.0
@@ -50,8 +52,8 @@ func _ready() -> void:
 
 
 ## Call once per frame.
-func update(delta: float, velocity: Vector3, bhop_count: int) -> void:
-	var target := Vector2(velocity.x, velocity.z).length()
+func update(delta: float, measured_speed: float, bhop_count: int) -> void:
+	var target := measured_speed
 	_speed = lerpf(_speed, target, 1.0 - exp(-SMOOTHING * delta))
 	if bhop_count > _bhops:
 		_flash = FLASH_TIME

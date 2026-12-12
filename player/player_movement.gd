@@ -37,6 +37,10 @@ const FOV_LERP_SPEED := 8.0
 
 ## Seconds left of the respawn countdown (owning peer); movement is frozen until 0.
 var respawn_left := 0.0
+## Horizontal speed (m/s) the body really moved at in the last physics step:
+## its change of position, not the velocity it asked for, so pushing into a
+## wall or a build reads as standing still (the HUD's Speedometer shows it).
+var measured_speed := 0.0
 var body: CharacterBody3D
 ## Held keys: the real keyboard, or a replay's script (PlayerKeys).
 var keys := PlayerKeys.new()
@@ -77,6 +81,7 @@ func physics_step(delta: float) -> void:
 	if respawn_left > 0.0:
 		respawn_left -= delta
 		body.velocity = Vector3.ZERO
+		measured_speed = 0.0
 		return
 	var basis := body.global_transform.basis
 
@@ -181,7 +186,10 @@ func physics_step(delta: float) -> void:
 		body.velocity.y -= GRAVITY * delta
 
 	prev_h_speed = Vector2(body.velocity.x, body.velocity.z).length()
+	var before := body.global_position
 	body.move_and_slide()
+	var moved := body.global_position - before
+	measured_speed = Vector2(moved.x, moved.z).length() / delta
 
 	if knocked_back and not _slam_seen:
 		_find_slam()
