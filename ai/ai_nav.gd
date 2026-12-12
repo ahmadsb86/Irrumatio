@@ -52,8 +52,10 @@ func has_any(c: Vector3i) -> bool:
 	return cells.has(c)
 
 
+## A floor a body can stand on: a ramp in the cell above fills that space
+## (its wedge rises from this floor's level), so such a floor is no node.
 func is_floor(c: Vector3i) -> bool:
-	return cells.has(c) and int(cells[c][0]) == AiObs.KIND_FLOOR
+	return cells.has(c) and int(cells[c][0]) == AiObs.KIND_FLOOR and not is_ramp(c + UP)
 
 
 func is_ramp(c: Vector3i) -> bool:

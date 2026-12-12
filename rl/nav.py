@@ -60,9 +60,11 @@ class Grid:
         g = torch.zeros(self.B, 5 * size + 1, dtype=torch.bool, device=dev)
         g.scatter_(1, flat, True)
         g = g[:, : 5 * size].view(self.B, 5, NX, NY, NZ)
-        self.floor = g[:, 0]
         self.ramp = g[:, 1:]
-        self.any = self.floor | self.ramp.any(1)
+        self.any = g[:, 0] | self.ramp.any(1)
+        # A ramp in the cell above a floor fills the space a body would stand in
+        # (its wedge rises from that floor's level), so that floor is no node.
+        self.floor = g[:, 0] & ~shift(self.ramp.any(1), 0, -1, 0)
 
     def index(self, cells: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Window index (B, 3) of world cells (B, 3), and whether it is inside."""
