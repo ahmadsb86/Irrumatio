@@ -17,7 +17,7 @@ const NAME_GAP := 22.0
 const RIPPLE_SCALE := 1.7
 const POP_TIME := 0.3
 const RIPPLE_TIME := 0.6
-const HOLD_TIME := 1.6
+const HOLD_TIME := 2.4
 const FADE_TIME := 0.4
 
 var _scale := 1.0

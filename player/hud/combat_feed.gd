@@ -8,7 +8,7 @@ extends Control
 ## signals.
 
 const MAX_LINES := 5
-const LINE_TIME := 5.0
+const LINE_TIME := 7.0
 const FADE_TIME := 0.5
 const SLIDE_TIME := 0.25
 const SLIDE_FROM := 80.0
