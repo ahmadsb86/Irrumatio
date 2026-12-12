@@ -38,7 +38,7 @@ func test_server_ignores_requests_through_other_players() -> bool:
 	var target := Vector3(0, -1, 2)
 	other.request_floor.rpc_id(1, target)
 	t.check(not t.player.is_buildable_at_location(target), "build through another player's node refused")
-	other.request_deletion.rpc_id(1, Vector3(0, -1, 1))
+	t.break_piece(other, Vector3(0, -1, 1))
 	t.check(t.player.is_buildable_at_location(Vector3(0, -1, 1)), "deletion through another player's node refused")
 	other.queue_free()
 	return true
@@ -46,7 +46,7 @@ func test_server_ignores_requests_through_other_players() -> bool:
 
 func test_deletion_by_cell() -> bool:
 	var cell := Vector3(0, -1, 1)
-	t.player.request_deletion.rpc_id(1, cell)
+	t.break_piece(t.player, cell)
 	t.check(not t.player.is_buildable_at_location(cell), "piece removed from the registry")
 	t.check(BuildWorld.of(t).piece_at(cell) == null, "piece node removed")
 	t.player.request_floor.rpc_id(1, cell)  # same cell again, same frame

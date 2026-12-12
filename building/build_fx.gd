@@ -8,6 +8,7 @@ extends RefCounted
 ##             glow that fades.
 ##   break_up: a copy of a removed piece's meshes shrinks, drops and spins away
 ##             (the real piece is already gone).
+##   mark_damaged: a piece one light hit from breaking turns a pinker purple.
 
 const POP_TIME := 0.17
 const POP_FROM := 0.35
@@ -16,6 +17,8 @@ const GLOW_TIME := 0.27
 const BREAK_TIME := 0.19
 const BREAK_DROP := 0.35
 const BREAK_SPIN := 0.6
+## Multiplies the purple texture of a damaged piece: a pinker, slightly darker purple.
+const DAMAGED_TINT := Color(1.0, 0.62, 0.78)
 
 
 static func pop_in(piece: Node3D) -> void:
@@ -54,6 +57,20 @@ static func break_up(piece: Node3D) -> void:
 	tween.tween_property(debris, "position:y", debris.position.y - BREAK_DROP, BREAK_TIME)
 	tween.tween_property(debris, "rotation:y", debris.rotation.y + BREAK_SPIN, BREAK_TIME)
 	tween.chain().tween_callback(debris.queue_free)
+
+
+## The piece's meshes take a tinted copy of their material (spawn floors are never damaged).
+static func mark_damaged(piece: Node3D) -> void:
+	for geometry in _meshes(piece):
+		var mesh := geometry as MeshInstance3D
+		if mesh == null:
+			continue
+		var mat := mesh.get_active_material(0) as StandardMaterial3D
+		if mat == null:
+			continue
+		var tinted := mat.duplicate() as StandardMaterial3D
+		tinted.albedo_color = mat.albedo_color * DAMAGED_TINT
+		mesh.material_override = tinted
 
 
 static func _meshes(piece: Node3D) -> Array[GeometryInstance3D]:

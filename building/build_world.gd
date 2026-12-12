@@ -34,6 +34,8 @@ var registry: Dictionary = {}
 ## the starting line (also when rebuilt, which is free) and a join snapshot's
 ## pieces have no owner, so breaking them gives nothing.
 var owners: Dictionary = {}
+## Cells of pieces a light swing has hit once: the next hit breaks them.
+var damaged: Dictionary = {}
 ## peer id -> build points left (see quota_left).
 var balances: Dictionary = {}
 ## Points not yet handed to a player: each player's share is taken from here
@@ -120,6 +122,19 @@ func piece_at(cell: Vector3) -> Node3D:
 	return get_node_or_null(_piece_name(cell_of(cell))) as Node3D
 
 
+func is_damaged(cell: Vector3) -> bool:
+	return damaged.has(cell_of(cell))
+
+
+## A light swing hit this piece: it breaks on the next hit (and looks it).
+func mark_damaged(cell: Vector3) -> void:
+	var node := piece_at(cell)
+	if node == null:
+		return
+	damaged[cell_of(cell)] = true
+	BuildFx.mark_damaged(node)
+
+
 ## Adds the piece unless its cell is taken. Returns true when it was added.
 func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	cell = cell_of(cell)
@@ -158,6 +173,7 @@ func remove_piece(cell: Vector3) -> bool:
 		return false
 	registry.erase(cell)
 	owners.erase(cell)
+	damaged.erase(cell)
 	var node := piece_at(cell)
 	if node:
 		if not _quiet:

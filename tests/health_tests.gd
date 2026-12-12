@@ -53,11 +53,11 @@ func test_five_hits_kill_and_respawn() -> bool:
 	var pushes: Array[float] = []
 	for i in 4:
 		other.velocity = Vector3.ZERO
-		t.player.perform_attack_attempt()
+		t.player.perform_attack_attempt(false)
 		pushes.append(other.velocity.length())
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH - 4 * PlayerHealth.HIT_DAMAGE), "4 hits")
 	t.check(pushes[3] > pushes[0] * 1.3, "knockback grows as health drops")
-	t.player.perform_attack_attempt()
+	t.player.perform_attack_attempt(false)
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "the 5th hit kills: back to full")
 	t.check(other.respawn_pending, "the killed player waits out the respawn countdown")
 	other.global_position = Vector3(5, 3, 5)
@@ -74,11 +74,11 @@ func test_hit_into_a_build_slams() -> bool:
 	var world := BuildWorld.of(t)
 	world.apply_snapshot(SeedLayout.pieces())  # open ground: only the line under everyone
 	var push := Vector3(0, 0.5, -1).normalized() * MeleeHitArea.KNOCKBACK_STRENGTH
-	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE)
+	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE, false)
 	var plain := PlayerHealth.MAX_HEALTH - PlayerHealth.HIT_DAMAGE
 	t.check(is_equal_approx(other.health.current, plain), "nothing in the way: just the hit")
 	world.add_piece(Vector3(0, 0, -2), BuildWorld.ramp_type(Vector3(0, 0, -1)))
-	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE)
+	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE, false)
 	var slammed := plain - PlayerHealth.HIT_DAMAGE - SlamRule.SLAM_DAMAGE
 	t.check(is_equal_approx(other.health.current, slammed), "a build in the way: hit + slam")
 	other.free()
@@ -104,10 +104,10 @@ func test_dead_player_disappears_for_others() -> bool:
 	t.check(other.collision_layer == 0, "and can't be bumped into or hit")
 	t.check(is_equal_approx(other.movement.respawn_left, 0.0), "only its owner freezes and counts down")
 	other.sync_position = Vector3(5, 3, 5)  # still where it died
-	other._tick_remote_respawn(PlayerHealth.RESPAWN_DELAY + 0.1)
+	other.presence.tick(PlayerHealth.RESPAWN_DELAY + 0.1)
 	t.check(not other.body_mesh.visible, "stays hidden until it is back at spawn")
 	other.sync_position = SeedLayout.spawn_position(2)
-	other._tick_remote_respawn(0.02)
+	other.presence.tick(0.02)
 	t.check(other.body_mesh.visible, "shows again at its spawn")
 	t.check(other.collision_layer == layer, "with its collision back")
 	other.free()

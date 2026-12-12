@@ -13,7 +13,9 @@ const TESTS: Array[String] = [
 	"test_thrown_bat_hits_like_a_swing",
 	"test_fists_deal_less_damage",
 	"test_a_landed_bat_vanishes_at_once",
-	"test_holding_right_click_draws_the_arm_back_then_throws",
+	"test_holding_f_draws_the_arm_back_then_throws",
+	"test_right_click_no_longer_throws",
+	"test_charge_resets_on_respawn",
 	"test_falling_respawns_at_full_health_with_the_bat",
 ]
 
@@ -106,7 +108,7 @@ func test_fists_deal_less_damage() -> bool:
 	var other := _opponent(Vector3(0, STAND_Y, -0.7))
 	await _aim(-0.8)
 	t.player.has_bat = false  # as after a throw (server's copy)
-	t.player.perform_attack_attempt()
+	t.player.perform_attack_attempt(false)
 	t.check(other.movement.knockback_timer > 0.0, "fists still knock back")
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH - PlayerHealth.FIST_DAMAGE), "fist damage")
 	other.free()
@@ -127,23 +129,59 @@ func test_a_landed_bat_vanishes_at_once() -> bool:
 	return true
 
 
-func test_holding_right_click_draws_the_arm_back_then_throws() -> bool:
+func _throw_key(pressed: bool) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = PlayerInput.THROW_KEY
+	key.pressed = pressed
+	return key
+
+
+func test_holding_f_draws_the_arm_back_then_throws() -> bool:
 	await _aim(0.0)
-	var press := InputEventMouseButton.new()
-	press.button_index = PlayerInput.THROW_BUTTON
-	press.pressed = true
-	t.player.player_input.handle(press)
+	t.player.held_items.equip(HeldItems.BUILD)
+	t.player.player_input.handle(_throw_key(true))
+	t.check(t.player.held_items.equipped == HeldItems.BAT, "F takes the bat out")
 	t.player.player_input.tick(BatThrow.MAX_CHARGE_TIME)
 	t.check(t.player.held_items.windup.amount > 0.99, "a full charge draws the arm all the way back")
 	t.check(is_equal_approx(t.player.player_input.charge(), 1.0), "the charge bar is full")
-	var release := press.duplicate() as InputEventMouseButton
-	release.pressed = false
-	t.player.player_input.handle(release)
+	t.player.player_input.handle(_throw_key(false))
 	t.player.player_input.tick(0.0)
 	t.check(is_zero_approx(t.player.held_items.windup.amount), "the arm comes forward on release")
 	t.check(_thrown_bat() != null, "releasing throws the bat")
 	t.check(t.player.player_input.charge() < 0.0, "the charge bar hides after the throw")
 	t.check(not t.player.held_items.has_bat and not t.player.held_items.can_throw(), "fists in hand")
+	return true
+
+
+func test_right_click_no_longer_throws() -> bool:
+	await _aim(0.0)
+	var press := InputEventMouseButton.new()
+	press.button_index = PlayerInput.HEAVY_BUTTON
+	press.pressed = true
+	t.player.player_input.handle(press)
+	t.player.player_input.tick(0.5)
+	t.check(t.player.player_input.charge() < 0.0, "right click does not charge a throw")
+	t.check(t.player.held_items.has_bat, "and keeps the bat")
+	return true
+
+
+# A throw being charged is dropped by a respawn countdown (and a stun).
+func test_charge_resets_on_respawn() -> bool:
+	await _aim(0.0)
+	t.player.player_input.handle(_throw_key(true))
+	t.player.player_input.tick(0.6)
+	t.check(t.player.player_input.charge() > 0.5, "charging")
+	t.player.respawn_countdown(0.2)
+	t.check(t.player.player_input.charge() < 0.0, "the countdown drops the charge")
+	t.player.respawn_rpc()
+	t.player.player_input.tick(0.5)
+	t.check(t.player.player_input.charge() < 0.0, "still not charging after the respawn (F not pressed again)")
+	t.player.player_input.handle(_throw_key(true))
+	t.player.player_input.tick(0.3)
+	t.player.set_stunned(0.5)
+	t.check(t.player.player_input.charge() < 0.0, "a stun drops the charge too")
+	t.player.player_input.handle(_throw_key(false))
+	t.check(_thrown_bat() == null, "nothing is thrown")
 	return true
 
 

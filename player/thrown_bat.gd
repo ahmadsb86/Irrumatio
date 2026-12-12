@@ -98,13 +98,13 @@ func rest_at(pos: Vector3) -> void:
 
 
 ## The player nearest `from` whose body the segment from -> to passes
-## through, never the thrower, or null.
+## through, never the thrower or a teammate of it, or null.
 static func first_player_hit(from: Vector3, to: Vector3, thrower: Player, players: Array[Node]) -> Player:
 	var best: Player = null
 	var best_dist := INF
 	for node: Node in players:
 		var p := node as Player
-		if p == null or p == thrower:
+		if p == null or p == thrower or MeleeHitArea.is_teammate(p, thrower):
 			continue
 		var bottom := p.global_position + Vector3.UP * BODY_BOTTOM
 		var top := p.global_position + Vector3.UP * BODY_TOP

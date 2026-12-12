@@ -38,6 +38,12 @@ const RAY_MASK := 4 | 8
 const BREAK_RANGE := 1.8
 ## Built pieces only (bit 8), like the build ray.
 const BREAK_MASK := 8
+## A player's body axis, from its origin (metres): about the model's feet to
+## its head (the collision cylinder spans -0.38..0.22).
+const CORE_BOTTOM := -0.3
+const CORE_TOP := 0.2
+## Teammates a single ray may pass through before giving up.
+const MAX_TEAMMATES_SKIPPED := 3
 
 
 ## The grid cell of the built piece a swing breaks, or null. Only used when
@@ -57,7 +63,8 @@ static func screen_box(viewport_size: Vector2) -> Rect2:
 	return Rect2(viewport_size * 0.5 - box_px * 0.5, box_px)
 
 
-## The opponent this swing hits, or null.
+## The opponent this swing hits, or null. Teammates are never hit, and rays
+## pass through them (players pass through each other anyway).
 static func find_target(attacker: Player) -> Player:
 	var camera := attacker.camera
 	var box := screen_box(camera.get_viewport().get_visible_rect().size)
@@ -67,18 +74,58 @@ static func find_target(attacker: Player) -> Player:
 	for point in ray_points(box):
 		var from := camera.project_ray_origin(point)
 		var to := from + camera.project_ray_normal(point) * RANGE
-		var query := PhysicsRayQueryParameters3D.create(from, to, RAY_MASK, [attacker.get_rid()])
-		# Players pass through each other: an opponent standing inside you is hit.
-		query.hit_from_inside = true
-		var hit := space.intersect_ray(query)
+		var exclude: Array[RID] = [attacker.get_rid()]
+		var hit := _first_opponent_hit(space, from, to, attacker, exclude)
 		var other := hit.get("collider") as Player
 		if other == null:
 			continue  # missed, or stopped by a built piece
 		var dist := from.distance_to(hit.position)
-		if dist < best_dist:
+		if dist < best_dist and core_visible(space, from, other, hit.position):
 			best = other
 			best_dist = dist
 	return best
+
+
+# The ray's first hit that is not a teammate (teammates are skipped, re-casting past them).
+static func _first_opponent_hit(
+	space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, attacker: Player, exclude: Array[RID]
+) -> Dictionary:
+	for i in MAX_TEAMMATES_SKIPPED + 1:
+		var query := PhysicsRayQueryParameters3D.create(from, to, RAY_MASK, exclude)
+		# Players pass through each other: an opponent standing inside you is hit.
+		query.hit_from_inside = true
+		var hit := space.intersect_ray(query)
+		var other := hit.get("collider") as Player
+		if other == null or not is_teammate(attacker, other):
+			return hit
+		exclude.append(other.get_rid())
+	return {}
+
+
+static func is_teammate(a: Node, b: Node) -> bool:
+	return SeedLayout.same_team(str(a.name).to_int(), str(b.name).to_int())
+
+
+## True when nothing built stands between `eye` and the target's body axis at
+## the height a ray touched it. The collision cylinder is wider than the
+## model, so its edge can poke out beside a ramp while the body is hidden
+## behind it: such a touch alone is not a hit.
+static func core_visible(space: PhysicsDirectSpaceState3D, eye: Vector3, target: Node3D, touched: Vector3) -> bool:
+	var base := target.global_position
+	var y := clampf(touched.y, base.y + CORE_BOTTOM, base.y + CORE_TOP)
+	var core := Vector3(base.x, y, base.z)
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, core, BREAK_MASK)).is_empty()
+
+
+## Server: the attacker can see some of the target's body axis (feet, middle
+## or head) past the builds. Checked on the server's (lagging) copies, so any
+## one of the three heights is enough.
+static func server_sight_ok(space: PhysicsDirectSpaceState3D, eye: Vector3, target: Node3D) -> bool:
+	for share: float in [0.0, 0.5, 1.0]:
+		var y := lerpf(CORE_BOTTOM, CORE_TOP, share)
+		if core_visible(space, eye, target, target.global_position + Vector3.UP * y):
+			return true
+	return false
 
 
 ## Screen points the rays pass through: an evenly spaced grid over the box.

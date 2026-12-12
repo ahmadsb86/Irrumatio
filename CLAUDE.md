@@ -156,7 +156,8 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main _on_host_pressed`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3, attack = 1; throw = 2, pressed then released). Keys use `type: key`.
+     ramp = 3, light attack = 1, heavy attack = 2). Throw = key F (70), pressed
+     then released. Keys use `type: key`.
 
 ## Architecture
 
@@ -176,16 +177,20 @@ expensive kind of bug in this project, so:
 
 ```
 Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawning   [NETWORK]
-player.tscn / player.gd        Player root: authority setup, synced state, combat RPCs [NETWORK]
-                               (hits, throws, knockback, health, slams, respawn)
+player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
+                               requests, respawns (restarted by a point), scoring
+player_combat_net.gd           PlayerCombatNet, Player's base class: applying hits     [NETWORK]
+                               (teams, knockback, slams, stun), health, knockback RPC
 player_build_net.gd            PlayerBuildNet, Player's base class: building RPCs   [NETWORK]
                                (build requests, spawn, deletion, world snapshot)
-player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV   [owner only]
+player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
+player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, heavy anim, server heavy rate
+player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/player_score.gd         PlayerScore: pure rule for standing on the opponent's spawn floor
-player/hud/match_hud.gd        MatchHud: score, builds left, respawn countdown [owner only]
+player/hud/match_hud.gd        MatchHud: team scores, builds left, respawn countdown, STUNNED [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/slam_rule.gd            SlamRule: slam check at the hit (exact copy of sim/combat.py slams)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
@@ -194,7 +199,7 @@ player/debug_hud.gd            DebugHud: top-left FPS / ping / player count     
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build tool) + toast    [owner only]
-player/hud/speedometer.gd      Speedometer: speed bar + bhop streak                  [owner only]
+player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
 player/hud/combat_feed.gd      CombatFeed: top-right feed (knockouts, falls, joins)  [owner only]
@@ -225,7 +230,8 @@ tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. cro
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, slams (SlamRule), death + respawn
 tests/quota_tests.gd           Build points: 45 each of 90, height costs, refunds, no leaks
-tests/throw_tests.gd           Bat throw, thrown-bat hits, fists, fall respawn
+tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
+tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
                                players in one offline process (owns both), per-tick state recording
@@ -273,23 +279,46 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
 - Deletion: swinging the bat at a buildable (`MeleeHitArea.find_piece_cell`, a
   crosshair ray `BREAK_RANGE` long, longer than the build ray; player hits keep
-  `RANGE`) sends `request_deletion(cell)`. The
-  server checks sender and reach, then `delete_piece(cell)` broadcasts.
+  `RANGE`) sends `request_deletion(cell, heavy)`. The server checks sender,
+  stun, the heavy rate and reach. A heavy swing, or a light one on a piece
+  already damaged, breaks it (`delete_piece(cell)` broadcasts); a first light
+  hit broadcasts `damage_piece(cell)` instead, which tints the piece a pinker
+  purple (`BuildWorld.damaged`, `BuildFx.mark_damaged`). A join snapshot does
+  not carry the damaged state.
 - While the build tool is held, `BuildPreview` outlines the last piece type at
-  exactly the spot a press would build. No building while airborne or until the player has stood on the ground for 0.15 s (`GROUND_TIME_TO_BUILD`)
-  (`placement_for` requires `is_on_floor()`). Floor/ramp keys build instantly; primary click with the build tool builds the
+  exactly the spot a press would build. Building works mid-air for now
+  (`BuildController.BUILD_NEEDS_GROUND` is false; set it true to need the
+  ground and `GROUND_TIME_TO_BUILD` on it again). Floor/ramp keys build instantly; primary click with the build tool builds the
   last piece type. Press **P** to print the current registry (to update `SeedLayout`).
 
 ### Combat
-- With the bat, `attack` plays `slice` and calls `perform_attack_attempt()`:
+- Light and heavy swings (`AttackRules`): with the bat (or fists), left click
+  (`attack`) is a light swing (`slice`, `LIGHT_COOLDOWN` 0.5 s), right click
+  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`heavy`, a 2x slower copy of
+  `slice` added at run time, `HEAVY_COOLDOWN` 1 s). Both call
+  `perform_attack_attempt(heavy)`. A heavy hit on a player also stuns it for
+  `STUN_TIME` (1 s): the server broadcasts `set_stunned`, and while
+  `stun_left > 0` the player can't swing, throw or build (client gates in
+  `PlayerInput` / `_build_now`; the server refuses `handle_hit`,
+  `request_throw`, `request_floor/ramp`, `request_deletion`). The owner sees
+  "STUNNED" under the crosshair. The server refuses heavies closer together
+  than 0.8 x `HEAVY_COOLDOWN`. Damage is the same for both.
+- Teams: the host's side (peer 1) against everyone else (`SeedLayout.team_of`).
+  Teammates are never hit: rays pass through them (`MeleeHitArea.find_target`),
+  thrown bats skip them, and `_server_apply_hit` ignores them.
+- The swing:
   - `MeleeHitArea.find_target` casts a grid of rays (`RAY_GRID`) from the
     camera through the centre-screen rectangle (`BOX_SIZE`, a fraction of
     screen height), each `RANGE` long. A ray stops at the first player or
-    built piece; the nearest opponent any ray reaches is hit.
+    built piece; the nearest opponent any ray reaches is hit, if the line
+    from the camera to its body axis at that height is clear of builds
+    (`core_visible`: the collision cylinder is wider than the model, and its
+    edge used to poke out beside a ramp while the body was behind it).
     `HitBoxOverlay` draws that rectangle's corners while the bat is held.
   - A player hit sends `handle_hit`; the server checks the sender, reach and
     that the attacker faces the target (`MeleeHitArea.server_facing_ok`, yaw
-    within `SERVER_MAX_HIT_ANGLE_DEG`),
+    within `SERVER_MAX_HIT_ANGLE_DEG`), that some of the target's body axis is
+    visible past builds (`server_sight_ok`),
     caps the knockback at `KNOCKBACK_STRENGTH`, and sends
     `receive_knockback_rpc` to the target's OWNING peer (its synchronizer's
     authority; the player node's own authority is always 1).
@@ -307,7 +336,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `slam_cell`) is retired and scores nothing; removing that RPC awaits approval.
   The server broadcasts `set_health`; at 0 it resets health and sends
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
-- Throwing (right mouse, `PlayerInput.THROW_BUTTON`, bat held): holding charges
+- Throwing (hold F, `PlayerInput.THROW_KEY`; it takes the bat out): holding charges
   for up to `BatThrow.MAX_CHARGE_TIME` while `ArmWindup` (a `SkeletonModifier3D`
   on the hand skeleton, turning bones about view-space axes) swings the arm up
   and back while `ChargeBar` fills; releasing plays `slice` and calls
@@ -336,10 +365,12 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   server (`player.gd::_server_check_score`) gives a point when a player's synced
   position stands on the opponent's spawn floor (`PlayerScore`), shares it with
   `set_points`, and respawns the scorer. Every respawn (death, fall, score)
-  waits `PlayerHealth.RESPAWN_DELAY` (3 s): the server broadcasts `respawn_countdown`
-  (the owner freezes, `DeathWipe` covers and `MatchHud` counts down; every other
+  waits `PlayerHealth.RESPAWN_DELAY` (3 s); a point restarts every player's
+  countdown, including ones already running, so everyone comes back together
+  (`_server_respawn(true)`, `_respawn_round`). The server broadcasts `respawn_countdown`
+  (the owner freezes, drops any throw charge, `DeathWipe` covers and `MatchHud` counts down; every other
   peer hides the body and its collision until its synced position is back at its
-  spawn, `SPAWN_NEAR` / `SHOW_TIMEOUT`), then sends `respawn_rpc` to the owner.
+  spawn, `RemotePresence`), then sends `respawn_rpc` to the owner.
   The server ignores hits on a player waiting to respawn.
 - Build points: the game has `BuildWorld.BUILD_POOL` (90); each of the two
   players starts with half (45, `player_share`; a third player gets 0). A build
@@ -349,7 +380,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   its cost, so you can go above 45 but points held plus the cost of builds
   standing never pass 90. The server refuses builds you can't pay for. The
   starting line is never owned, even when rebuilt (free), so it gives nothing.
-  Spawn floors can't be broken. `MatchHud` shows your points. The sim copies
+  Spawn floors can't be broken. `MatchHud` shows your points, and the score
+  as team totals (yours : theirs, by `SeedLayout.team_of`). The sim copies
   this (`sim/world.py build_cost`).
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each

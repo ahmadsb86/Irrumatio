@@ -41,6 +41,16 @@ static func opponent_spawn_cell(peer_id: int) -> Vector3:
 	return spawn_cell(HOST_PEER if peer_id != HOST_PEER else HOST_PEER + 1)
 
 
+## The side a peer plays on: 0 for the host's end, 1 for everyone else's
+## (with more than two players the joiners share the far end as a team).
+static func team_of(peer_id: int) -> int:
+	return 0 if peer_id == HOST_PEER else 1
+
+
+static func same_team(peer_a: int, peer_b: int) -> bool:
+	return team_of(peer_a) == team_of(peer_b)
+
+
 static func is_spawn_cell(cell: Vector3) -> bool:
 	return cell == line_cell(0) or cell == line_cell(LINE_LENGTH - 1)
 

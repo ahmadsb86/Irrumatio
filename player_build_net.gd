@@ -21,6 +21,17 @@ var building_registry: Dictionary:
 var particle_scene: PackedScene = preload("res://HitParticles.tscn")
 
 
+## Server: false while this player may not act (Player: while stunned).
+func _server_can_act() -> bool:
+	return true
+
+
+## Server: true when a heavy swing is allowed now; it then counts as swung
+## (Player: refuses heavies faster than their cooldown).
+func _server_take_heavy() -> bool:
+	return true
+
+
 func is_buildable_at_location(target_pos: Vector3) -> bool:
 	return BuildWorld.of(get_tree()).has_piece(target_pos)
 
@@ -45,7 +56,7 @@ func _quota_ok(cell: Vector3) -> bool:
 
 @rpc("any_peer", "call_local")
 func request_floor(pos: Vector3) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
+	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_act():
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
@@ -58,7 +69,7 @@ func request_floor(pos: Vector3) -> void:
 
 @rpc("any_peer", "call_local")
 func request_ramp(pos: Vector3, dir: Vector3) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
+	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_act():
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
@@ -76,16 +87,35 @@ func spawn_ramp(pos: Vector3, dir: Vector3) -> void:
 	BuildWorld.of(get_tree()).add_piece(pos, BuildWorld.ramp_type(dir), str(name).to_int())
 
 
-# Pieces are addressed by grid cell, which is the same on every peer.
+# Pieces are addressed by grid cell, which is the same on every peer. A heavy
+# swing breaks the piece; a light one damages it first and breaks it on the
+# second hit (AttackRules).
 @rpc("any_peer", "call_local")
-func request_deletion(cell: Vector3) -> void:
-	if not multiplayer.is_server() or not _sender_owns_me():
+func request_deletion(cell: Vector3, heavy: bool) -> void:
+	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_act():
 		return
-	var piece := BuildWorld.of(get_tree()).piece_at(cell)
-	if SeedLayout.is_spawn_cell(BuildWorld.cell_of(cell)):
+	if heavy and not _server_take_heavy():
+		return
+	cell = BuildWorld.cell_of(cell)
+	var world := BuildWorld.of(get_tree())
+	var piece := world.piece_at(cell)
+	if SeedLayout.is_spawn_cell(cell):
 		return  # the spawn floors are what the match is played on
-	if piece and global_position.distance_to(piece.global_position) <= SERVER_REACH + BUILD_REACH_SLACK:
-		delete_piece.rpc(BuildWorld.cell_of(cell))
+	if piece == null or global_position.distance_to(piece.global_position) > SERVER_REACH + BUILD_REACH_SLACK:
+		return
+	if heavy or world.is_damaged(cell):
+		delete_piece.rpc(cell)
+	else:
+		damage_piece.rpc(cell)
+
+
+@rpc("authority", "call_local", "reliable")
+func damage_piece(cell: Vector3) -> void:
+	var world := BuildWorld.of(get_tree())
+	var piece := world.piece_at(cell)
+	if piece:
+		play_hit_effects(piece.global_position)
+	world.mark_damaged(cell)
 
 
 @rpc("authority", "call_local", "reliable")

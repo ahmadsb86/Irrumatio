@@ -25,8 +25,8 @@ const TESTS: Array[String] = [
 	"test_ramp_yaw_matches_spawn",
 	"test_floor_placement_looking_ahead",
 	"test_ramp_placement_looking_down",
-	"test_no_building_in_the_air",
-	"test_no_building_right_after_landing",
+	"test_building_in_the_air",
+	"test_building_right_after_landing",
 	"test_preview_follows_build_tool",
 	"test_holding_build_builds_each_new_cell_once",
 ]
@@ -59,6 +59,9 @@ func _initialize() -> void:
 	var throw_tests := ThrowTests.new(self)
 	for t: String in ThrowTests.TESTS:
 		suites[t] = throw_tests
+	var attack_tests := AttackTests.new(self)
+	for t: String in AttackTests.TESTS:
+		suites[t] = attack_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]
@@ -89,6 +92,13 @@ func check_eq(actual: Variant, expected: Variant, label: String) -> void:
 	else:
 		failed += 1
 		push_error("FAIL %s: expected %s, got %s" % [label, expected, actual])
+
+
+## Breaks a piece with one request, as a heavy swing does (skipping the
+## server's heavy cooldown, so tests can break several in a row).
+func break_piece(p: Player, cell: Vector3) -> void:
+	p._last_heavy_ms = -1000000
+	p.request_deletion.rpc_id(1, cell, true)
 
 
 func _clear_world() -> void:
@@ -189,7 +199,7 @@ func test_server_rejects_out_of_reach_deletion() -> bool:
 			break
 	check(far_piece != null, "found a far piece")
 	if far_piece:
-		player.request_deletion.rpc_id(1, BuildWorld.piece_cell(far_piece))
+		break_piece(player, BuildWorld.piece_cell(far_piece))
 		await process_frame
 		check(is_instance_valid(far_piece) and not far_piece.is_queued_for_deletion(), "far deletion ignored")
 	return true
@@ -247,24 +257,24 @@ func test_preview_follows_build_tool() -> bool:
 	return true
 
 
-func test_no_building_in_the_air() -> bool:
-	player.global_position = Vector3(0, 6, 0)
-	player.velocity = Vector3.ZERO
-	await _look(-0.5, 0.0)
+# Mid-air building is on for now (BuildController.BUILD_NEEDS_GROUND).
+func test_building_in_the_air() -> bool:
+	await _stand_at_edge()
+	await _look(-0.4, 0.0)
+	player.global_position.y += 0.5
+	player.velocity = Vector3(0, 2, 0)
+	await _physics_frames(2)
+	await _look(-0.4, 0.0)
 	check(not player.is_on_floor(), "player is airborne")
-	check(player.build_controller.placement_to_build(BuildController.FLOOR).is_empty(), "no floor mid-air")
-	check(player.build_controller.placement_to_build(BuildController.RAMP).is_empty(), "no ramp mid-air")
+	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "a floor can be built mid-air")
 	return true
 
 
-func test_no_building_right_after_landing() -> bool:
+func test_building_right_after_landing() -> bool:
 	await _stand_at_edge()
 	await _look(-0.4, 0.0)
-	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "can build after standing")
 	player.build_controller.grounded_time = 0.0  # as if this frame were a bhop landing
-	check(player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "no build on the landing frame")
-	await _physics_frames(ceili(BuildController.GROUND_TIME_TO_BUILD * Engine.physics_ticks_per_second) + 1)
-	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "build works after the wait")
+	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "builds on the landing frame")
 	return true
 
 

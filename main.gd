@@ -69,10 +69,10 @@ func _smoke_build(is_host: bool) -> void:
 		return
 	if is_host:
 		me.request_floor.rpc_id(1, Vector3(0, -1, 1))
-		me.request_deletion.rpc_id(1, Vector3(1, -1, 0))
+		me.request_deletion.rpc_id(1, Vector3(1, -1, 0), true)
 	else:
 		me.request_floor.rpc_id(1, Vector3(22, -1, 1))
-		me.request_deletion.rpc_id(1, Vector3(19, -1, 0))
+		me.request_deletion.rpc_id(1, Vector3(19, -1, 0), true)
 
 
 # The players spawn at opposite ends of the line, so the host first walks up
@@ -91,7 +91,7 @@ func _smoke_hit(is_host: bool) -> void:
 		await get_tree().create_timer(0.3).timeout  # let the server see where we stand
 		var target := MeleeHitArea.find_target(me)
 		print("[net] host swings at %s" % (target.name if target else "nobody"))
-		me.perform_attack_attempt()
+		me.perform_attack_attempt(false)
 		_smoke_watch_throw(me)
 		return
 	for i in 600:

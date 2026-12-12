@@ -104,12 +104,12 @@ func test_server_rejects_hit_behind_the_attacker() -> bool:
 	var other := _opponent(Vector3(0, STAND_Y, 1.0))  # behind: the player faces -Z
 	other.synchronizer.set_multiplayer_authority(1)
 	await _aim(0.0)
-	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, 5))
+	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, 5), false)
 	t.check(other.movement.knockback_timer == 0.0, "no knockback for a target behind")
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "no damage for a target behind")
 	other.global_position = Vector3(0, STAND_Y, -1.0)  # now in front
 	await _aim(0.0)
-	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, -5))
+	t.player.handle_hit.rpc_id(1, other.get_path(), Vector3(0, 1, -5), false)
 	t.check(other.movement.knockback_timer > 0.0, "a target in front is still hit")
 	other.free()
 	return true
@@ -122,7 +122,7 @@ func test_hitting_a_player_knocks_back_and_keeps_builds() -> bool:
 	await _aim(-0.8)
 	t.check(t.player.build_ray.is_colliding(), "the bat is also aimed at a piece")
 	var piece_cell: Variant = BuildWorld.piece_cell(t.player.build_ray.get_collider())
-	t.player.perform_attack_attempt()
+	t.player.perform_attack_attempt(false)
 	t.check(other.movement.knockback_timer > 0.0, "hit player is knocked back")
 	t.check(other.velocity.length() > 1.0, "knockback changes the hit player's velocity")
 	t.check(piece_cell != null and BuildWorld.of(t).has_piece(piece_cell), "the piece behind is not broken")
