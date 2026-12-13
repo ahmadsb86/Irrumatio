@@ -1,35 +1,40 @@
 class_name HeldItems
 extends RefCounted
 
-## The bat, build tool and smoke grenade shown in the first-person hand (the
-## HUD arm rig).
+## The bat, build tool, smoke grenade and impulse grenade shown in the
+## first-person hand (the HUD arm rig).
 ## Local only, and not synced: other players don't see what you hold yet.
 ## After the bat is thrown the BAT slot is bare fists until the player
-## respawns (has_bat); the SMOKE slot is empty once its grenades are thrown
-## (smoke_left), until the respawn. ArmWindup draws the arm back while a
+## respawns (has_bat); the SMOKE and IMPULSE slots are empty once their
+## grenades are thrown (smoke_left, impulse_left), until the respawn. ArmWindup draws the arm back while a
 ## throw charges.
 ## Switching items raises the arm into view (ViewmodelMotion).
 
 const BAT := "bat"
 const BUILD := "build"
 const SMOKE := "smoke"
-## Slot order: keys 1, 2, 3 and the mouse wheel's cycle.
-const ORDER: Array[String] = [BAT, BUILD, SMOKE]
+const IMPULSE := "impulse"
+## Slot order: keys 1, 2, 3, 4 and the mouse wheel's cycle.
+const ORDER: Array[String] = [BAT, BUILD, SMOKE, IMPULSE]
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
 const SMOKE_SCENE := preload("res://Items/SmokeItem.tscn")
+const IMPULSE_SCENE := preload("res://Items/ImpulseItem.tscn")
 
 var equipped: String = BAT
 ## False from throwing the bat until respawning: the BAT slot is fists.
 var has_bat := true
 ## Smoke grenades left this life (the server keeps the real count).
 var smoke_left := SmokeThrow.PER_LIFE
+## Impulse grenades left this life (the server keeps the real count).
+var impulse_left := ImpulseThrow.PER_LIFE
 var windup: ArmWindup
 var motion: ViewmodelMotion
 var _bat: Node3D
 var _build_tool: Node3D
 var _smoke: Node3D
+var _impulse: Node3D
 
 
 func _init(skeleton: Skeleton3D) -> void:
@@ -43,9 +48,11 @@ func _init(skeleton: Skeleton3D) -> void:
 	_bat = BAT_SCENE.instantiate()
 	_build_tool = BUILD_TOOL_SCENE.instantiate()
 	_smoke = SMOKE_SCENE.instantiate()
+	_impulse = IMPULSE_SCENE.instantiate()
 	slot.add_child(_bat)
 	slot.add_child(_build_tool)
 	slot.add_child(_smoke)
+	slot.add_child(_impulse)
 	_show(equipped)
 	motion = ViewmodelMotion.new(skeleton)
 
@@ -86,9 +93,22 @@ func set_smoke_left(value: int) -> void:
 		_play_equip()
 
 
-## True when the held item can be thrown now: the bat, or a smoke grenade.
+## Sets the impulse grenades left (a throw, or a respawn refilling them).
+func set_impulse_left(value: int) -> void:
+	var regained := value > 0 and impulse_left <= 0
+	impulse_left = value
+	_show(equipped)
+	if regained and equipped == IMPULSE:
+		_play_equip()
+
+
+## True when the held item can be thrown now: the bat, or a grenade.
 func can_throw() -> bool:
-	return (equipped == BAT and has_bat) or (equipped == SMOKE and smoke_left > 0)
+	if equipped == BAT:
+		return has_bat
+	if equipped == SMOKE:
+		return smoke_left > 0
+	return equipped == IMPULSE and impulse_left > 0
 
 
 func _show(item: String) -> void:
@@ -96,6 +116,7 @@ func _show(item: String) -> void:
 	_bat.visible = item == BAT and has_bat
 	_build_tool.visible = item == BUILD
 	_smoke.visible = item == SMOKE and smoke_left > 0
+	_impulse.visible = item == IMPULSE and impulse_left > 0
 
 
 func _play_equip() -> void:
@@ -105,5 +126,7 @@ func _play_equip() -> void:
 		motion.play_equip(_build_tool, false)
 	elif _smoke.visible:
 		motion.play_equip(_smoke, false)
+	elif _impulse.visible:
+		motion.play_equip(_impulse, false)
 	else:
 		motion.play_equip(null, false)  # fists: just the rise

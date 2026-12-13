@@ -1,16 +1,16 @@
-// SmokeCloud's look: a rounded, lumpy, opaque white puff about 0.9 m across.
-// The box mesh (subdivided) is pulled onto a rounded box, then pushed in and
-// out by slowly drifting noise, staying inside its 1 m cell. The
-// surface is shaded with billowing noise like a cloud. Drawn from both sides
+// SmokeCloud's look: a rounded, lumpy, opaque white puff (SmokeCloud sets its
+// size). The box mesh (subdivided) is pulled onto a rounded box, then pushed
+// in and out by slowly drifting noise. The surface is cartoon-shaded: big,
+// smooth-edged blobs in a few flat steps of grey on white, not soft patches. Drawn from both sides
 // so a camera inside sees only white.
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 
 // Half the puff's size (mesh space), how round its corners are, and how far
 // the lumps rise and sink (metres).
-uniform float half_size = 0.44;
-uniform float corner_radius = 0.2;
-uniform float lump_depth = 0.05;
+uniform float half_size = 0.59;
+uniform float corner_radius = 0.28;
+uniform float lump_depth = 0.06;
 uniform float drift_speed = 0.15;
 
 varying vec3 noise_pos;
@@ -52,14 +52,22 @@ void vertex() {
 	float lump = fbm(rounded * 4.0 + seed + drift);
 	VERTEX = rounded + out_dir * lump_depth * (lump * 2.0 - 1.0);
 	NORMAL = out_dir;
-	noise_pos = rounded * 6.0 + seed + drift * 1.5;
+	noise_pos = rounded * 3.0 + seed + drift;
 }
 
+// Grey steps from lightest (white) to darkest, and where the blobs start.
+const float STEP_SHADES[3] = float[](1.0, 0.9, 0.8);
+const float STEP_EDGES[2] = float[](0.44, 0.6);
+
 void fragment() {
-	float billow = fbm(noise_pos);
-	float shade = mix(0.82, 1.0, smoothstep(0.25, 0.75, billow));
+	// Two smooth octaves only: big round shapes, no fine grain.
+	float blob = value_noise(noise_pos) * 0.7 + value_noise(noise_pos * 2.0 + 3.1) * 0.3;
+	float soft = fwidth(blob) * 1.5;  // just enough to keep the outlines clean
+	float shade = STEP_SHADES[0];
+	shade = mix(shade, STEP_SHADES[1], smoothstep(STEP_EDGES[0] - soft, STEP_EDGES[0] + soft, blob));
+	shade = mix(shade, STEP_SHADES[2], smoothstep(STEP_EDGES[1] - soft, STEP_EDGES[1] + soft, blob));
 	ALBEDO = vec3(shade);
 	ROUGHNESS = 1.0;
-	// Glow so its shadowed side stays a soft grey-white, not dark.
-	EMISSION = vec3(0.6 * shade);
+	// Glow strongly so lighting barely shades it: the flat grey steps carry the look.
+	EMISSION = vec3(0.75 * shade);
 }

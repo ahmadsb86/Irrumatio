@@ -7,11 +7,11 @@ extends RefCounted
 ## perform_attack_attempt, _throw_bat). With the bat (or fists) out, the
 ## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules).
 ## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
-## draws back); releasing it throws. With the smoke out, holding the attack
-## button charges a smoke throw the same way, and HEAVY_BUTTON drops one on
-## the cell the player stands in. Any stun stops building; a heavy stun also
+## draws back); releasing it throws. With a grenade out (smoke or impulse),
+## holding the attack button charges its throw the same way; with the smoke,
+## HEAVY_BUTTON drops one on the cell the player stands in. Any stun stops building; a heavy stun also
 ## stops swinging and throwing. Building is on mouse buttons only (the floor
-## and ramp actions); 1 / 2 / 3 and the mouse wheel switch items.
+## and ramp actions); 1 / 2 / 3 / 4 and the mouse wheel switch items.
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9
@@ -75,7 +75,7 @@ func handle(event: InputEvent) -> void:
 			_start_charge(HeldItems.BAT)
 		elif not key.pressed and _charge_item == HeldItems.BAT:
 			_release_throw()
-	if _charge_item == HeldItems.SMOKE and event.is_action_released("attack"):
+	if _charge_item != HeldItems.BAT and event.is_action_released("attack"):
 		_release_throw()
 
 	# Floor / ramp buttons: switch to the build tool and build right away.
@@ -86,8 +86,8 @@ func handle(event: InputEvent) -> void:
 	elif event.is_action_pressed("attack"):
 		if held_items.equipped == HeldItems.BUILD:
 			player._build_now(player.build_controller.last_build)  # primary click builds the selected piece
-		elif held_items.equipped == HeldItems.SMOKE:
-			_start_charge(HeldItems.SMOKE)  # hold to charge, release to throw
+		elif held_items.equipped == HeldItems.SMOKE or held_items.equipped == HeldItems.IMPULSE:
+			_start_charge(held_items.equipped)  # hold to charge, release to throw
 		else:
 			_try_swing(false)
 	elif mouse_button and mouse_button.pressed and mouse_button.button_index == HEAVY_BUTTON:
@@ -138,6 +138,8 @@ func _release_throw() -> void:
 	player.hand_cam_playback.travel(AttackRules.SWING_ANIM)  # the arm whips forward
 	if _charge_item == HeldItems.SMOKE:
 		player._throw_smoke(power)
+	elif _charge_item == HeldItems.IMPULSE:
+		player._throw_impulse(power)
 	else:
 		player._throw_bat(power)
 

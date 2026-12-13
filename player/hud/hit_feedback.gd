@@ -4,7 +4,7 @@ extends Control
 ## Combat feedback round the crosshair: a hit marker when your hit lands (red
 ## and bigger for a knockout), damage numbers that float up from the player
 ## you hit, and an arc pointing where a hit on you came from (red, purple
-## for a heavy hit). Owning peer only; fed by CombatWatcher's signals.
+## for a heavy hit, blue for an impulse grenade's push). Owning peer only; fed by CombatWatcher's signals.
 
 const MARKER_GAP := 6.0
 const MARKER_LENGTH := 7.0
@@ -39,12 +39,14 @@ var camera: Camera3D
 ## The local player: its stun_heavy (set with the hit, before the health
 ## drop arrives) tells whether a hit on it was heavy.
 var me: Player
+## Time.get_ticks_msec() of the last impulse push on this player; -1 before any.
+var last_impulse_ms := -1
 var _marker_age := INF
 var _marker_time := MARKER_TIME
 var _marker_kill := false
 ## Each: {pos: Vector3, text: String, color: Color, big: bool, age: float}
 var _numbers: Array[Dictionary] = []
-## Each: {from: Vector3, age: float, heavy: bool}
+## Each: {from: Vector3, age: float, color: Color}
 var _arcs: Array[Dictionary] = []
 
 
@@ -70,7 +72,13 @@ func on_opponent_down(_target: Player, _fell: bool, mine: bool) -> void:
 
 
 func on_self_hurt(_amount: float, from: Vector3) -> void:
-	_arcs.append({"from": from, "age": 0.0, "heavy": me.stun_heavy})
+	_arcs.append({"from": from, "age": 0.0, "color": StunIndicator.stun_color(me.stun_heavy)})
+
+
+## An impulse grenade that went off at `from` pushed this player (no damage).
+func on_impulse(from: Vector3) -> void:
+	last_impulse_ms = Time.get_ticks_msec()
+	_arcs.append({"from": from, "age": 0.0, "color": HudStyle.IMPULSE})
 
 
 func update(delta: float) -> void:
@@ -147,6 +155,6 @@ func _draw_arc(centre: Vector2, a: Dictionary) -> void:
 	# 0 = straight ahead (top of the screen), growing clockwise.
 	var angle := atan2(local.x, -local.z) - PI * 0.5
 	var t: float = a.age / ARC_TIME
-	var color := Color(StunIndicator.stun_color(a.heavy), 0.85 * (1.0 - t))
+	var color := Color(a.color as Color, 0.85 * (1.0 - t))
 	var radius := ARC_RADIUS + 12.0 * t
 	draw_arc(centre, radius, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, 24, color, ARC_WIDTH, true)

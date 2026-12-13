@@ -108,6 +108,16 @@ func request_deletion(cell: Vector3, heavy: bool) -> void:
 		return  # the spawn floors are what the match is played on
 	if piece == null or global_position.distance_to(piece.global_position) > SERVER_REACH + BUILD_REACH_SLACK:
 		return
+	_server_hit_piece(cell, heavy)
+
+
+## Server only: a hit on the piece at `cell` (a swing, or a thrown bat as a
+## light hit). Heavy, or light on a damaged piece, breaks it; a first light
+## hit damages it. The spawn floors are never hit.
+func _server_hit_piece(cell: Vector3, heavy: bool) -> void:
+	var world := BuildWorld.of(get_tree())
+	if SeedLayout.is_spawn_cell(cell) or not world.has_piece(cell):
+		return
 	if heavy or world.is_damaged(cell):
 		delete_piece.rpc(cell)
 	else:

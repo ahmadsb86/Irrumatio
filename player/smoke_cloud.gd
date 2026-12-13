@@ -1,9 +1,9 @@
 class_name SmokeCloud
 extends Node3D
 
-## A smoke cloud in one grid cell (SmokeThrow.cloud_box): a rounded, lumpy
-## puff about VISUAL_SIZE across, sitting on the cell's floor, with a
-## billowing cloud texture (smoke_cloud.gdshader). Opaque white, so nothing
+## A smoke cloud over one grid cell (SmokeThrow.cloud_box): a rounded, lumpy
+## puff VISUAL_SIZE across, a bit bigger than the cell, sitting on the cell's
+## floor, cartoon-shaded with flat grey blobs (smoke_cloud.gdshader). Opaque white, so nothing
 ## behind it shows, and drawn from inside too, so a camera in the cloud sees
 ## only white. It has no collision: players walk
 ## through it and build in it. It pops out of the grenade, holds, then
@@ -16,8 +16,8 @@ const POP_TIME := 0.25
 const SHRINK_TIME := 0.6
 ## The size it pops out from and shrinks back to (share of full).
 const START_SCALE := 0.15
-## The puff's size (metres), a little under the 1 m cell so it looks natural.
-const VISUAL_SIZE := 0.9
+## The puff's size (metres): 1.2x the 1 m cell, so it spills over its edges.
+const VISUAL_SIZE := 1.2
 ## Mesh subdivisions per side, so the shader can round and lump it.
 const SUBDIVISIONS := 14
 const SHADER := preload("res://player/smoke_cloud.gdshader")

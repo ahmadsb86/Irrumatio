@@ -9,7 +9,7 @@
 param(
     [switch]$Smoke,
     [int]$Port = 9876,
-    [int]$Seconds = 11
+    [int]$Seconds = 20
 )
 
 $project = Split-Path -Parent $PSScriptRoot
@@ -106,6 +106,13 @@ if ($clientClouds.Success -and $hostClouds.Success -and $clientClouds.Groups[1].
     Write-Host "both peers see the client's two smoke clouds in the same cells ($($hostClouds.Groups[1].Value.Trim()))" -ForegroundColor Green
 } else {
     Write-Host "smoke clouds differ or are missing: host [$($hostClouds.Groups[1].Value)], client [$($clientClouds.Groups[1].Value)]" -ForegroundColor Red
+    $ok = $false
+}
+$blast = [regex]::Match($hostText, "\[net\] host was blasted by the impulse grenade, health (\d+) -> (\d+)")
+if ($blast.Success -and $blast.Groups[1].Value -eq $blast.Groups[2].Value) {
+    Write-Host "the client's impulse grenade blasted the host without damage (health $($blast.Groups[2].Value))" -ForegroundColor Green
+} else {
+    Write-Host "the host was not blasted by the client's impulse grenade, or lost health" -ForegroundColor Red
     $ok = $false
 }
 Write-Host "Logs: $logDir"

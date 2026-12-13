@@ -12,6 +12,8 @@ extends Node3D
 signal hit_player(target: Player, velocity: Vector3, pos: Vector3)
 ## Server: the bat stopped against the world, or fell out of the arena.
 signal landed(pos: Vector3)
+## Server: the bat stopped against this built piece (grid cell), at `pos`.
+signal hit_piece(cell: Vector3, pos: Vector3)
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 ## Built pieces (bit 8) and any other static world (bits 1, 2); not players.
@@ -83,7 +85,11 @@ func _physics_process(delta: float) -> void:
 	if not wall.is_empty() or end.y < PlayerMovement.RESPAWN_Y or _age > MAX_FLIGHT_TIME:
 		flying = false
 		if _checks_players:
-			landed.emit(end)
+			var cell: Variant = BuildWorld.piece_cell(wall.get("collider") as Node)
+			if cell != null:
+				hit_piece.emit(cell, end)
+			else:
+				landed.emit(end)
 
 
 ## Every peer: the server says the bat stops here. It shows there for a

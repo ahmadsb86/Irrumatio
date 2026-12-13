@@ -7,6 +7,9 @@ extends RefCounted
 ## direction, the combat feed, the stun ring (in place of the crosshair), and
 ## the black wipe on death. Owning peer only; it only reads state and never sends RPCs.
 
+## How long (ms) after an impulse push the knockback vignette stays blue.
+const IMPULSE_VIGNETTE_MS := 700
+
 var player: Player
 var debug_hud: DebugHud
 var hit_box_overlay: HitBoxOverlay
@@ -59,7 +62,7 @@ func _init(p_player: Player) -> void:
 ## Call once per rendered frame.
 func update(delta: float) -> void:
 	debug_hud.update(delta, player.get_tree())
-	knockback_vignette.update(delta, player.movement.knocked_back, player.stun_heavy)
+	knockback_vignette.update(delta, player.movement.knocked_back, _vignette_color())
 	health_bar.update(player.health.current, delta)
 	charge_bar.update(player.player_input.charge())
 	var swinging := player.held_items.equipped == HeldItems.BAT
@@ -69,12 +72,22 @@ func update(delta: float) -> void:
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
 	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
 	var items := player.held_items
-	hotbar.update(items.equipped, items.has_bat, items.smoke_left)
+	hotbar.update(items.equipped, items.has_bat, items.smoke_left, items.impulse_left)
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
 	match_hud.update(player)
 	death_wipe.update(delta, player.global_position, player.movement.respawn_left > 0.0)
+
+
+## Blue just after an impulse push (it arrives with the knockback), else
+## purple after a heavy hit, else red. stun_heavy and the impulse time both
+## stay until the next push, so the colour holds as the vignette fades.
+func _vignette_color() -> Color:
+	var since_impulse := Time.get_ticks_msec() - hit_feedback.last_impulse_ms
+	if hit_feedback.last_impulse_ms >= 0 and since_impulse < IMPULSE_VIGNETTE_MS:
+		return KnockbackVignette.IMPULSE_COLOR
+	return KnockbackVignette.HEAVY_COLOR if player.stun_heavy else KnockbackVignette.LIGHT_COLOR
 
 
 func _connect_combat_events() -> void:

@@ -10,8 +10,8 @@ extends Control
 
 const PANEL_SIZE := Vector2(150, 58)
 const BOTTOM_MARGIN := 22.0
-## Left edge, right of the centre: just past the hotbar's three slots.
-const RIGHT_OF_CENTRE := Hotbar.SLOT_SIZE.x * 1.5 + Hotbar.GAP * 2.0
+## Left edge, right of the centre: just past the hotbar's slots.
+const RIGHT_OF_CENTRE := (Hotbar.SLOT_SIZE.x + Hotbar.GAP) * Hotbar.SLOT_COUNT * 0.5 + Hotbar.GAP
 const BAR_MAX_SPEED := 12.0
 const FAST := 3.5
 const VERY_FAST := 7.0

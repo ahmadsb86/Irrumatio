@@ -156,10 +156,10 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main _on_host_pressed`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / 3 pick
-     bat / build tool / smoke. Bat throw = key F (70), pressed then released;
-     with the smoke out, button 1 held then released throws it and button 2
-     drops it on your cell. Keys use `type: key`. (`type: action` events don't
+     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / 3 / 4
+     pick bat / build tool / smoke / impulse. Bat throw = key F (70), pressed
+     then released; with a grenade out, button 1 held then released throws it,
+     and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
 
 ## Architecture
@@ -188,6 +188,8 @@ player_build_net.gd            PlayerBuildNet, Player's base class: building RPC
                                (build requests, spawn, deletion, world snapshot)
 player_smoke_net.gd            PlayerSmokeNet, Player's base class: smoke RPCs       [NETWORK]
                                (request_smoke / request_smoke_here, spawn_thrown_smoke, drop_smoke, pop_smoke)
+player_impulse_net.gd          PlayerImpulseNet, Player's base class: impulse RPCs   [NETWORK]
+                               (request_impulse, spawn_thrown_impulse, impulse_blast)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
@@ -217,7 +219,9 @@ player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, serv
 player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
 player/smoke_throw.gd          SmokeThrow: smoke rules (count per life, launch speed, cloud cell)
 player/thrown_smoke.gd         ThrownSmoke: a flying smoke grenade on every peer; the server's copy reports the landing
-player/smoke_cloud.gd          SmokeCloud: opaque white ~0.9 m puff in one cell, no collision (every peer, no RPC); look in smoke_cloud.gdshader
+player/impulse_throw.gd        ImpulseThrow: impulse rules (count per life, blast radius, push)
+player/impulse_blast.gd        ImpulseBlast: the blue flash where an impulse grenade goes off (every peer)
+player/smoke_cloud.gd          SmokeCloud: opaque white 1.2 m cartoon puff on one cell, no collision (every peer, no RPC); look in smoke_cloud.gdshader
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
 player/hit_box_overlay.gd      HitBoxOverlay: hit box corners (red, with the crosshair, when an opponent is in reach) [owner only]
 player/knockback_vignette.gd   KnockbackVignette: red (purple after a heavy hit) screen edges while knocked back [owner only]
@@ -241,6 +245,7 @@ tests/health_tests.gd          Health, knockback scaling, slams (SlamRule), deat
 tests/quota_tests.gd           Build points: 45 each of 90, height costs, refunds, no leaks
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
+tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
@@ -365,7 +370,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   flies the same parabola (`ThrownBat`, child `ThrownBat` of the thrower);
   only the server's copy checks players and ends it with `end_thrown_bat`. A
   player hit goes through `_server_apply_hit` like a swing (`HIT_DAMAGE`,
-  knockback the way the bat flew). In the world the bat is drawn at
+  knockback the way the bat flew). A build piece hit counts as a light swing
+  on it (`_server_hit_piece`: damages it, or breaks it if already damaged). In the world the bat is drawn at
   `ThrownBat.MODEL_SCALE` (a third of the held model) and vanishes
   `LINGER_TIME` (0.1 s) after it stops.
 - Smoke (slot 3, `SmokeThrow.PER_LIFE` = 2 per life, refilled on respawn):
@@ -376,10 +382,19 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   checks sender, heavy stun, count and direction; every peer flies the same
   `ThrownSmoke`, and the server's copy decides the landing cell
   (`SmokeThrow.landing_cell`) and broadcasts `pop_smoke`. The cloud
-  (`SmokeCloud`) fills exactly that one 1x1x1 cell (the space over the floor
-  at that cell) for `CLOUD_TIME` (8 s), is opaque white from inside and out,
-  and has no collision, so it blocks sight only, not movement, building or
-  hits.
+  (`SmokeCloud`) sits on that one cell (the space over the floor at that cell),
+  drawn `VISUAL_SIZE` (1.2 m) so it spills a little past the cell, for
+  `CLOUD_TIME` (8 s). It is opaque white from inside and out with flat, curved
+  grey shapes in a few shades (cartoon, not realistic), and has no collision,
+  so it blocks sight only, not movement, building or hits.
+- Impulse grenade (slot 4, `ImpulseThrow.PER_LIFE` = 2 per life, refilled on
+  respawn): thrown like the smoke (left click hold/release, same strength;
+  right click does nothing). Where the server's copy lands it pushes every
+  player within `ImpulseThrow.RADIUS` (1 m), thrower and teammates included,
+  `STRENGTH` (2x a bat hit) away from the blast and up, through
+  `receive_knockback_rpc`. No damage and no stun. Every peer shows the blue
+  `ImpulseBlast`; a pushed player sees a blue arc toward the blast
+  (`HitFeedback.on_impulse`) and a blue knockback vignette.
 - Fists: after a throw `has_bat` is false (server + owning peer) until the
   next respawn. Swings play `punch` and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
@@ -462,3 +477,5 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   then the client throws its bat at the host, and the run fails unless the host
   sees the bat and takes the hit and the client ends up with fists. Then the
   client throws a smoke and drops one; both peers must list the same clouds.
+  Last, both meet at line floor 10 and the client throws an impulse grenade at
+  the host's feet: the host must be pushed and keep its health.

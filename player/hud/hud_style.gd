@@ -12,6 +12,8 @@ const TEXT_DIM := Color(0.93, 0.94, 0.92, 0.55)
 const DANGER := Color(1.0, 0.28, 0.34)
 ## Heavy hits (stun ring, hit direction, knockback vignette) use purple instead of red.
 const HEAVY := Color(0.68, 0.32, 1.0)
+## An impulse grenade's push (hit direction arc).
+const IMPULSE := Color(0.3, 0.7, 1.0)
 const WARN := Color(0.96, 0.8, 0.45)
 const GOOD := ACCENT
 ## Pure black in a glass-material item marks "glass here" (see GLASS_SHADER);

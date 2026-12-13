@@ -1,11 +1,12 @@
 class_name ThrownSmoke
 extends Node3D
 
-## A thrown smoke grenade: a little sphere on a parabola. Every peer flies its
+## A thrown grenade (smoke or impulse; the model is passed in): a little
+## sphere on a parabola. Every peer flies its
 ## own copy from the same launch (player.gd spawn_thrown_smoke), so nothing is
 ## synced per frame. Every copy stops where it meets the world and waits
 ## there; only the server's copy reports where (landed), and player.gd pops
-## the cloud on every peer (pop_smoke). It flies through players. Never sends RPCs.
+## the cloud or sets off the blast on every peer (pop_smoke, impulse_blast). It flies through players. Never sends RPCs.
 
 ## Server: the grenade stopped at `pos` while flying at `velocity`, or fell
 ## out of the arena (pos below PlayerMovement.RESPAWN_Y).
@@ -32,14 +33,15 @@ var _ball: Node3D
 
 
 ## Every peer: start flying from `origin`. `reports` only on the server.
-func launch(origin: Vector3, velocity: Vector3, reports: bool) -> void:
+## `model` is the held item's scene, shrunk for the world.
+func launch(origin: Vector3, velocity: Vector3, reports: bool, model_scene: PackedScene = SMOKE_SCENE) -> void:
 	_reports = reports
 	_velocity = velocity
 	top_level = true
 	global_position = origin
 	_ball = Node3D.new()
 	add_child(_ball)
-	var model := SMOKE_SCENE.instantiate() as Node3D
+	var model := model_scene.instantiate() as Node3D
 	model.scale = Vector3.ONE * MODEL_SCALE
 	model.position = Vector3.DOWN * MODEL_MIDDLE * MODEL_SCALE
 	_ball.add_child(model)

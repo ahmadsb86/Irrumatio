@@ -2,13 +2,15 @@ class_name KnockbackVignette
 extends TextureRect
 
 ## Subtle red vignette round the screen edges while the player is flying from
-## a knockback (PlayerMovement.knocked_back), purple when the hit was heavy.
+## a knockback (PlayerMovement.knocked_back): purple when the hit was heavy,
+## blue for an impulse grenade's push (PlayerHud picks the colour).
 ## It replaces the speed FOV kick, which is held still during a knockback.
 ## Owning peer only.
 
 ## The gradient is white; `modulate` gives it its colour.
 const LIGHT_COLOR := Color(0.85, 0.0, 0.0)
 const HEAVY_COLOR := Color(0.5, 0.1, 0.95)
+const IMPULSE_COLOR := Color(0.15, 0.55, 1.0)
 ## Strongest edge opacity, at the screen corners.
 const MAX_ALPHA := 0.45
 ## Share of the centre-to-corner distance that stays fully clear.
@@ -41,12 +43,11 @@ func _init() -> void:
 	visible = false
 
 
-## Call once per rendered frame: fades in while knocked back, out after.
-## `heavy`: the last hit taken was heavy (Player.stun_heavy, which arrives with
-## the knockback and stays until the next hit, so the colour holds as it fades).
-func update(delta: float, knocked_back: bool, heavy: bool) -> void:
+## Call once per rendered frame: fades in while knocked back, out after, in
+## `color` (one of the *_COLOR constants, for what pushed the player last).
+func update(delta: float, knocked_back: bool, color: Color) -> void:
 	var target := 1.0 if knocked_back else 0.0
 	var speed := FADE_IN_SPEED if knocked_back else FADE_OUT_SPEED
 	var alpha := move_toward(modulate.a, target, speed * delta)
-	modulate = Color(HEAVY_COLOR if heavy else LIGHT_COLOR, alpha)
+	modulate = Color(color, alpha)
 	visible = alpha > 0.0

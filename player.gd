@@ -1,11 +1,11 @@
 class_name Player
-extends PlayerSmokeNet
+extends PlayerImpulseNet
 
 ## The player. Owns the network-facing parts: authority setup, the synced
 ## state, swing and throw requests, respawns and scoring. Applying hits,
 ## health and stuns live in its base class PlayerCombatNet
-## (player_combat_net.gd), the smoke grenade in PlayerSmokeNet
-## (player_smoke_net.gd), and the building RPCs in PlayerBuildNet
+## (player_combat_net.gd), the grenades in PlayerSmokeNet and PlayerImpulseNet
+## (player_smoke_net.gd, player_impulse_net.gd), and the building RPCs in PlayerBuildNet
 ## (player_build_net.gd), all on this same node. Local-only behaviour lives in
 ## components (player/, building/) that never send or receive RPCs; see
 ## CLAUDE.md's file list.
@@ -218,12 +218,19 @@ func spawn_thrown_bat(origin: Vector3, velocity: Vector3) -> void:
 	if multiplayer.is_server():
 		bat.hit_player.connect(_on_thrown_bat_hit)
 		bat.landed.connect(func(pos: Vector3) -> void: end_thrown_bat.rpc(pos))
+		bat.hit_piece.connect(_on_thrown_bat_hit_piece)
 
 
 ## Server only: a thrown bat hits like a swing (same damage and knockback path).
 func _on_thrown_bat_hit(target: Player, bat_velocity: Vector3, pos: Vector3) -> void:
 	end_thrown_bat.rpc(pos)
 	_server_apply_hit(target, BatThrow.knockback_for(bat_velocity), PlayerHealth.HIT_DAMAGE, false)
+
+
+## Server only: a thrown bat counts as a light hit on the piece it struck.
+func _on_thrown_bat_hit_piece(cell: Vector3, pos: Vector3) -> void:
+	end_thrown_bat.rpc(pos)
+	_server_hit_piece(cell, false)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -251,6 +258,7 @@ func _server_respawn(restart := false) -> void:
 	health.reset()
 	has_bat = true
 	refill_smoke()
+	refill_impulse()
 	set_health.rpc(health.current)
 	var owner_peer := synchronizer.get_multiplayer_authority()
 	# To every peer: the owner freezes and counts down, the others hide the body.
@@ -305,6 +313,7 @@ func respawn_rpc() -> void:
 	if held_items:
 		held_items.set_has_bat(true)
 	refill_smoke()
+	refill_impulse()
 	if player_input:
 		player_input.cancel_charge()
 
@@ -333,6 +342,14 @@ func _server_position() -> Vector3:
 
 func _held_items_or_null() -> HeldItems:
 	return held_items
+
+
+## The blue arc on this peer's own HUD if the blast reached its player.
+func _on_impulse_blast(pos: Vector3) -> void:
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		var p := node as Player
+		if p.player_hud and ImpulseThrow.push_for(pos, p.global_position) != Vector3.ZERO:
+			p.player_hud.hit_feedback.on_impulse(pos)
 
 
 func _on_stunned() -> void:

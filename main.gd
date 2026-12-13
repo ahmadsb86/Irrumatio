@@ -16,7 +16,8 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        then the client throws its bat at the host, and both report
 #                        seeing the bat and the hit; then the client throws a smoke at
 #                        the floor and drops one where it stands, and both list the
-#                        clouds they see
+#                        clouds they see; last the client throws an impulse grenade at
+#                        the host's feet, and the host reports being blasted unhurt
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
 #   --ai=POLICY          with --join: the trained policy plays this client's player
@@ -134,6 +135,17 @@ func _smoke_throw_at_host(me: Player) -> void:
 	me._drop_smoke()
 	await get_tree().create_timer(0.8).timeout
 	print("[net] client clouds: %s (smokes left %d)" % [_smoke_clouds(), me.held_items.smoke_left])
+	while me.movement.respawn_left > 0.0:
+		await get_tree().physics_frame  # earlier steps may have dropped us off the line
+	await get_tree().create_timer(IMPULSE_SETTLE).timeout  # the host settles on its floor; respawn grace
+	# On the line just past the host's floor, facing it, at the floor between us.
+	me.global_position = SeedLayout.line_cell(IMPULSE_FLOOR) + Vector3(0.9, 0.4, 0)
+	me.velocity = Vector3.ZERO
+	me.rotation.y = PI * 0.5
+	me.camera.rotation.x = -1.3
+	await get_tree().create_timer(0.4).timeout  # let the server see where we stand
+	me._throw_impulse(0.0)
+	print("[net] client threw an impulse grenade")
 
 
 ## Every smoke cloud this peer shows, as its cells, sorted (for the smoke run).
@@ -158,6 +170,29 @@ func _smoke_watch_throw(me: Player) -> void:
 			print("[net] host was hit by the thrown bat, health %d" % me.health.current)
 			await get_tree().create_timer(3.5).timeout  # the client's smokes come next
 			print("[net] host clouds: %s" % _smoke_clouds())
+			_smoke_watch_impulse(me)
+			return
+
+
+# The host reports being blasted by the client's impulse grenade, and its health.
+## The host's bat knockback can drop it off the line: both meet at this line
+## floor for the impulse check, once any respawn is over.
+const IMPULSE_FLOOR := 10
+const IMPULSE_SETTLE := 4.5
+
+
+func _smoke_watch_impulse(me: Player) -> void:
+	while me.movement.respawn_left > 0.0:
+		await get_tree().physics_frame
+	me.global_position = SeedLayout.line_cell(IMPULSE_FLOOR) + Vector3(0, 0.4, 0)
+	me.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.5).timeout
+	var health_before := me.health.current
+	for i in 2400:
+		await get_tree().physics_frame
+		if me.movement.knockback_timer > 0.0:
+			await get_tree().create_timer(0.3).timeout
+			print("[net] host was blasted by the impulse grenade, health %d -> %d" % [health_before, me.health.current])
 			return
 
 
