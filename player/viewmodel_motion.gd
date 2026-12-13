@@ -46,8 +46,8 @@ const CATCH_TIME := 0.1
 
 ## Stab timing (seconds): out to full reach, a short hold, then a slow ease
 ## back that ends just as the heavy cooldown does.
-const STAB_OUT := 0.1
-const STAB_HOLD := 0.06
+const STAB_OUT := 0.08
+const STAB_HOLD := 0.05
 const STAB_BACK := AttackRules.LIGHT_COOLDOWN - STAB_OUT - STAB_HOLD
 ## On the way out the bat curves right and back (a banana-shaped path): the
 ## most it turns right, in radians, halfway out.
