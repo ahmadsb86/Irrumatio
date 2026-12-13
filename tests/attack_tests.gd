@@ -76,8 +76,8 @@ func test_heavy_swing_breaks_in_one_hit() -> bool:
 
 
 func test_light_swing_is_a_stab() -> bool:
-	var slower := is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 1.3)
-	t.check(slower, "a heavy swing recovers 1.3x as slowly")
+	var slower := is_equal_approx(AttackRules.cooldown(true), AttackRules.cooldown(false) * 1.5)
+	t.check(slower, "a heavy swing recovers 1.5x as slowly")
 	var motion := t.player.held_items.motion
 	t.player.player_input._swing(false)
 	t.check(motion.is_stabbing(), "a light swing plays the stab")

@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Light and heavy swings. Left click is a light swing (a stab,
 ## ViewmodelMotion), right click a heavy one (a sweeping slice, SWING_ANIM). A
-## heavy swing takes 1.3x as long to recover
+## heavy swing takes 1.5x as long to recover
 ## and breaks a build in one hit; a light swing needs two hits on a build (the
 ## first tints it, BuildFx.mark_damaged). Every hit stuns its target for
 ## STUN_TIME: a light stun stops building, a heavy stun also stops swinging
@@ -15,7 +15,7 @@ extends RefCounted
 
 const LIGHT_COOLDOWN := 0.5
 ## A heavy swing's recovery, as a multiple of the light one's.
-const HEAVY_COOLDOWN_SCALE := 1.3
+const HEAVY_COOLDOWN_SCALE := 1.5
 const HEAVY_COOLDOWN := LIGHT_COOLDOWN * HEAVY_COOLDOWN_SCALE
 ## Seconds any hit stuns its target (light and heavy alike).
 const STUN_TIME := 0.5

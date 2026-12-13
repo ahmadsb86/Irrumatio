@@ -305,7 +305,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
   (`attack`) is a light swing (a stab played by code, `ViewmodelMotion`,
   `LIGHT_COOLDOWN` 0.5 s), right click (`PlayerInput.HEAVY_BUTTON`) a heavy
-  one (`slice`, `HEAVY_COOLDOWN` 1.3 x light = 0.65 s). `ViewmodelClips`
+  one (`slice`, `HEAVY_COOLDOWN` 1.5 x light = 0.75 s; the slice is stretched so it is home as the cooldown ends). `ViewmodelClips`
   trims the wind-up off `slice` at run time, since the hit lands on the
   click. Switching items plays an equip rise (`ViewmodelMotion`; the bat is tossed and caught). Both call
   `perform_attack_attempt(heavy)`. Every hit on a player stuns it for

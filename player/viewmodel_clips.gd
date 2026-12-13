@@ -13,10 +13,14 @@ const SWING_CLIP := "HeavySwing"
 ## Seconds of the source clip dropped from the front: its wind-up ends here
 ## (the arm turns fastest from 0.35 s to 0.5 s).
 const WINDUP_CUT := 0.3
-## Real seconds the trimmed swing plays over (heavy cooldown is 0.65 s).
-const SWING_TIME := 0.5
 ## Blend from idle into the swing: short, so the first frame is already the strike.
 const INTO_SWING_BLEND := 0.04
+## Blend from the swing's last frame back to idle.
+const OUT_OF_SWING_BLEND := 0.1
+## Real seconds the trimmed swing plays over: with the blend back to idle it
+## ends exactly when the heavy cooldown does, so the hand is home just as the
+## next swing is allowed.
+const SWING_TIME := AttackRules.HEAVY_COOLDOWN - OUT_OF_SWING_BLEND
 
 
 static func setup(anim_player: AnimationPlayer, machine: AnimationNodeStateMachine) -> void:
@@ -33,6 +37,8 @@ static func setup(anim_player: AnimationPlayer, machine: AnimationNodeStateMachi
 	for i in machine.get_transition_count():
 		if machine.get_transition_to(i) == StringName(AttackRules.SWING_ANIM):
 			machine.get_transition(i).xfade_time = INTO_SWING_BLEND
+		elif machine.get_transition_from(i) == StringName(AttackRules.SWING_ANIM):
+			machine.get_transition(i).xfade_time = OUT_OF_SWING_BLEND
 
 
 ## A copy of `source` starting `cut` seconds in: each track gets the pose at
