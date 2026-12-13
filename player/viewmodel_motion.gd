@@ -17,6 +17,8 @@ extends RefCounted
 ## Visual only and not synced. Owning peer only; never sends RPCs.
 
 const EQUIP_TIME := 0.42
+## The arm's rise when taking out the bat (quicker, so the toss stays snappy).
+const BAT_RISE_TIME := 0.34
 ## Camera-space metres the arm starts below its rest, and how far it starts
 ## pitched down (radians), so it swings up into view rather than sliding.
 const EQUIP_DROP := 0.3
@@ -27,8 +29,8 @@ const FLIP_AXIS := Vector3.RIGHT
 ## the air for TOSS_FLIGHT, and it peaks TOSS_HEIGHT camera-space metres up,
 ## TOSS_APEX of the way through the flight. The fall is shorter than the rise
 ## (stronger pull down), so it drops back into the hand snappily.
-const TOSS_START := 0.06
-const TOSS_FLIGHT := 0.24
+const TOSS_START := 0.05
+const TOSS_FLIGHT := 0.2
 const TOSS_HEIGHT := 0.22
 const TOSS_APEX := 0.58
 ## Power of the fall's curve: above 2 it keeps speeding up into the catch.
@@ -99,7 +101,7 @@ func is_equipping() -> bool:
 
 ## Seconds the current equip lasts.
 func equip_length() -> float:
-	return maxf(BAT_EQUIP_TIME + CATCH_TIME * 0.5, EQUIP_TIME) if _spin_on_view_axis else EQUIP_TIME
+	return maxf(BAT_EQUIP_TIME + CATCH_TIME * 0.5, BAT_RISE_TIME) if _spin_on_view_axis else EQUIP_TIME
 
 
 func is_stabbing() -> bool:
@@ -197,8 +199,9 @@ static func _toss_height(air: float) -> float:
 
 
 # How far (0..1) below rest the rising arm is `time` seconds into an equip.
-static func _drop(time: float) -> float:
-	return pow(1.0 - minf(time / EQUIP_TIME, 1.0), 3.0)
+func _drop(time: float) -> float:
+	var length := BAT_RISE_TIME if _spin_on_view_axis else EQUIP_TIME
+	return pow(1.0 - minf(time / length, 1.0), 3.0)
 
 
 func _reset_spin() -> void:
