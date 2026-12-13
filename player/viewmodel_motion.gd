@@ -30,9 +30,9 @@ const FLIP_AXIS := Vector3.RIGHT
 const TOSS_START := 0.06
 const TOSS_FLIGHT := 0.24
 const TOSS_HEIGHT := 0.22
-const TOSS_APEX := 0.5
+const TOSS_APEX := 0.58
 ## Power of the fall's curve: above 2 it keeps speeding up into the catch.
-const TOSS_FALL_POWER := 3.0
+const TOSS_FALL_POWER := 4.5
 ## The whole bat equip, release to catch.
 const BAT_EQUIP_TIME := TOSS_START + TOSS_FLIGHT
 ## The point on the bat (its own frame) it spins around in the air: about its
