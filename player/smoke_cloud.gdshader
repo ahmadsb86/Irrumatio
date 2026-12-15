@@ -9,9 +9,9 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 
 // Half the puff's size (mesh space), how round its corners are, and how far
 // the lumps rise and sink (metres).
-uniform float half_size = 1.55;
-uniform float corner_radius = 0.2;
-uniform float lump_depth = 0.04;
+uniform float half_size = 0.8;
+uniform float corner_radius = 0.12;
+uniform float lump_depth = 0.03;
 uniform float drift_speed = 0.15;
 
 varying vec3 noise_pos;

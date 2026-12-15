@@ -382,9 +382,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   checks sender, heavy stun, count and direction; every peer flies the same
   `ThrownSmoke`, and the server's copy decides the landing cell
   (`SmokeThrow.landing_cell`) and broadcasts `pop_smoke`. The cloud
-  (`SmokeCloud`) fills a 3 x 3 x 3 cell cube (`SmokeThrow.CLOUD_CELLS`):
-  centred on the landing cell across and rising from its floor, never rotated,
-  so its sides lie on cell walls. It is drawn `VISUAL_SIZE` (3.1 m), for
+  (`SmokeCloud`) fills a 1.5 m cube (`SmokeThrow.CLOUD_SIZE`, `cloud_box`)
+  centred on the landing cell's centre, never rotated, so its sides stay
+  parallel to the cell walls. It is drawn `VISUAL_SIZE` (1.6 m), for
   `CLOUD_TIME` (8 s). It is opaque white from inside and out with flat, curved
   grey shapes in a few shades (cartoon, not realistic), and has no collision,
   so it blocks sight only, not movement, building or hits.

@@ -1,9 +1,9 @@
 class_name SmokeCloud
 extends Node3D
 
-## A smoke cloud filling SmokeThrow.cloud_box (3 x 3 x 3 cells): a lumpy
-## block VISUAL_SIZE across, a touch bigger than the box, sitting on the
-## landing cell's floor. It is never rotated, so its flat sides stay parallel
+## A smoke cloud filling SmokeThrow.cloud_box (a 1.5 m cube centred on the
+## landing cell's centre): a lumpy block VISUAL_SIZE across, a touch bigger
+## than the box. It is never rotated, so its flat sides stay parallel
 ## to the cell walls; cartoon-shaded with flat grey blobs (smoke_cloud.gdshader). Opaque white, so nothing
 ## behind it shows, and drawn from inside too, so a camera in the cloud sees
 ## only white. It has no collision: players walk
@@ -17,27 +17,29 @@ const POP_TIME := 0.25
 const SHRINK_TIME := 0.6
 ## The size it pops out from and shrinks back to (share of full).
 const START_SCALE := 0.15
-## The block's size (metres): the 3 m box plus a little, so it covers the
-## pieces' edges without reaching far into the next cells.
-const VISUAL_SIZE := SmokeThrow.CLOUD_CELLS + 0.1
+## The block's size (metres): the box plus a little, so its lumps don't
+## leave the box's corners showing.
+const VISUAL_SIZE := SmokeThrow.CLOUD_SIZE + 0.1
 ## Mesh subdivisions per side, so the shader can lump it.
 const SUBDIVISIONS := 36
 const SHADER := preload("res://player/smoke_cloud.gdshader")
 
 static var _material: ShaderMaterial
 
+## The landing cell it is centred on; AiSight and AiSenses read it.
+var base := Vector3.ZERO
 var _age := 0.0
 var _lifetime := SmokeThrow.CLOUD_TIME
 var _body: MeshInstance3D
 
 
-## Every peer: fill the cell `base`, from now for `lifetime` seconds.
-func pop(base: Vector3, lifetime := SmokeThrow.CLOUD_TIME) -> void:
+## Every peer: fill around the cell `cell`, from now for `lifetime` seconds.
+func pop(cell: Vector3, lifetime := SmokeThrow.CLOUD_TIME) -> void:
 	_lifetime = lifetime
+	base = cell
 	top_level = true
-	var box := SmokeThrow.cloud_box(base)
-	# Centred over the cell, resting on its floor.
-	global_position = Vector3(box.get_center().x, box.position.y + VISUAL_SIZE * 0.5, box.get_center().z)
+	var box := SmokeThrow.cloud_box(cell)
+	global_position = box.get_center()  # the landing cell's centre
 	global_basis = Basis.IDENTITY  # grid-aligned whatever the thrower faced
 	_body = MeshInstance3D.new()
 	var mesh := BoxMesh.new()
