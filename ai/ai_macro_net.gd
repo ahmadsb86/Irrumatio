@@ -3,9 +3,9 @@ extends RefCounted
 
 ## The macro policy network (rl/mnet.py), loaded from rl/mexport.py's JSON
 ## ("kind": "macro"). One choice over AiPlan.COUNT options; options the mask
-## hides get no chance. Sparse inputs (the grid, the walk-to spots) only add the
-## weight columns of their non-zero entries. Runs on the AI's own machine only,
-## never sends or receives RPCs.
+## hides get no chance. Three input branches (flat, grid, arena), as in
+## rl/mnet.py; sparse inputs only add the weight columns of their non-zero
+## entries. Runs on the AI's own machine only, never sends or receives RPCs.
 
 const HIDDEN := -1e9
 
@@ -13,6 +13,8 @@ var _flat_cols: Array[PackedFloat32Array] = []
 var _flat_b := PackedFloat32Array()
 var _grid_cols: Array[PackedFloat32Array] = []
 var _grid_b := PackedFloat32Array()
+var _arena_cols: Array[PackedFloat32Array] = []
+var _arena_b := PackedFloat32Array()
 var _body_w: Array = []
 var _body_b: Array[PackedFloat32Array] = []
 var _head_w: Array[PackedFloat32Array] = []
@@ -38,6 +40,11 @@ static func load_file(path: String) -> AiMacroNet:
 	net._flat_b = PackedFloat32Array(d["flat"]["b"])
 	net._grid_cols = _columns(AiNet._rows(d["grid"]["w"]))
 	net._grid_b = PackedFloat32Array(d["grid"]["b"])
+	if not d.has("arena"):
+		push_error("AiMacroNet: %s is from before the arena input; export it again (rl/mexport.py)" % path)
+		return null
+	net._arena_cols = _columns(AiNet._rows(d["arena"]["w"]))
+	net._arena_b = PackedFloat32Array(d["arena"]["b"])
 	for layer: Dictionary in d["body"]:
 		net._body_w.append(AiNet._rows(layer["w"]))
 		net._body_b.append(PackedFloat32Array(layer["b"]))
@@ -81,7 +88,8 @@ static func _sparse(
 func logits(obs: PackedFloat32Array) -> PackedFloat32Array:
 	var flat_end := AiMacroObs.FLAT_SIZE
 	var grid_end := flat_end + AiMacroObs.GRID_SIZE
-	var mask := obs.slice(grid_end)
+	var arena_end := grid_end + AiMacroObs.ARENA_SIZE
+	var mask := obs.slice(arena_end)
 	var flat := obs.slice(0, flat_end)
 	flat.append_array(mask.slice(0, AiPlan.GOTO))
 	flat.append_array(mask.slice(AiPlan.GOTO + AiPlan.GOTO_N))
@@ -90,6 +98,7 @@ func logits(obs: PackedFloat32Array) -> PackedFloat32Array:
 		grid.append(mask[AiPlan.GOTO + k * AiPlan.SPOTS])
 	var h := _sparse(flat, _flat_cols, _flat_b)
 	h.append_array(_sparse(grid, _grid_cols, _grid_b))
+	h.append_array(_sparse(obs.slice(grid_end, arena_end), _arena_cols, _arena_b))
 	for k in _body_w.size():
 		h = AiNet._dense(h, _body_w[k], _body_b[k], true)
 	var out := AiNet._dense(h, _head_w, _head_b, false)

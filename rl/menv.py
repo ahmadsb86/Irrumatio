@@ -9,6 +9,9 @@ Rewards, round ends and curriculum starts are env.Env's.
 
 import torch
 
+from sim import config as C
+from sim import sight
+
 from . import macro as M
 from . import mobs
 from . import spaces as S
@@ -23,11 +26,20 @@ class MacroEnv(Env):
         self.pilot = Pilot(self.device)
         self.last_option = torch.zeros(envs, 2, dtype=torch.long, device=self.device)
         self.info = None
+        self.memory = sight.Memory(self.m)  # where each player last saw the other
+        self.recorder = None  # rl/viz/record.py Recorder, set late in a training run
 
-    def observe(self) -> torch.Tensor:
-        """(E, 2, mobs.SIZE), with the option mask as the last COUNT values."""
-        self.info = self.planner.observe(self.m)
-        return mobs.observe(self.m, self.ticks.float() / self.round_ticks, self.last_option, self.info)
+    def start_round(self, mask: torch.Tensor) -> None:
+        super().start_round(mask)
+        if hasattr(self, "memory"):
+            self.memory.reset(self.m, mask)
+
+    def observe(self, seconds: float = 0.0) -> torch.Tensor:
+        """(E, 2, mobs.SIZE), with the option mask as the last COUNT values.
+        `seconds` since the last decision (the memory ages by that)."""
+        self.memory.update(self.m, seconds)
+        self.info = self.planner.observe(self.m, self.memory)
+        return mobs.observe(self.m, self.ticks.float() / self.round_ticks, self.last_option, self.info, self.memory)
 
     def observe_low(self) -> torch.Tensor:
         """The old observation (obs.py), for old-style players."""
@@ -59,6 +71,8 @@ class MacroEnv(Env):
                 dpitch = torch.where(macro_rows, dpitch, ldp)
             hits = m.hits.clone()
             m.full_step(bits, dyaw, dpitch)
+            if self.recorder is not None:
+                self.recorder.tick(m, self.memory)
             self.clock += 1
             landed = m.hits > hits
             self.last_hit = torch.where(landed.flip(1), self.clock, self.last_hit)
@@ -72,7 +86,9 @@ class MacroEnv(Env):
         info["winner"] = torch.where(d["points"][:, 0] > 0, 0, torch.where(d["points"][:, 1] > 0, 1, -1))
         info["start_kind"] = self.start_kind.clone()
         info["builds"] = m.world.seq.max(1).values - before_seq
+        if self.recorder is not None:
+            self.recorder.end_rounds(done, info["winner"])
         if bool(done.any()):
             self.start_round(done)
             self.last_option[done] = M.WAIT
-        return self.observe(), reward, done, info
+        return self.observe(M.DECISION_TICKS * C.DT), reward, done, info

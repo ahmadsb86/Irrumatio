@@ -14,6 +14,13 @@ frame (+x is toward the opponent's spawn, see spaces.py):
   BREAK  x 3                 the piece under them, the piece in the way ahead, their nearest build
   BUILD  x 8                 a floor / ramp beside its spot, toward +x, -x, +z, -z
   SUICIDE                    walk off the nearest open edge
+  HEAVY                      a heavy swing at them (like ATTACK straight)
+  SMOKE                      drop a smoke on my own cell
+  SMOKE_AT, IMPULSE_AT       throw a smoke / an impulse grenade at them (pilot.py aims,
+                             charges and lets go inside the decision)
+Breaking uses heavy swings (one hit breaks a piece; a light one needs two).
+The opponent is where the player last saw it (sim/sight.py Memory), not
+where it really is: info["opp_pos"] / info["opp_seen"].
 A grid spot is a cell and one of SPOTS points on it (centre, or near an edge).
 Walking only uses nav.py's walk graph, so a plan never steps off an edge.
 """
@@ -23,8 +30,9 @@ from dataclasses import dataclass
 
 import torch
 
+from sim import config as C
 from sim.combat import camera_pos
-from sim.match import ATTACK as ATTACK_BIT, EQUIP_BAT, FLOOR_KEY, RAMP_KEY
+from sim.match import ATTACK as ATTACK_BIT, EQUIP_BAT, EQUIP_IMPULSE, EQUIP_SMOKE, FLOOR_KEY, HEAVY as HEAVY_BIT, RAMP_KEY
 
 from . import nav as N
 from . import obs as O
@@ -32,10 +40,14 @@ from . import spaces as S
 
 from .macro_goals import GoalsMixin
 from .options import (  # noqa: F401  (re-exported: other modules read them as macro.X)
-    ADVANCE, AROUND, ATTACK, BREAK, BREAK_SEARCH, BUILD, CAT_ATTACK, CAT_BREAK, CAT_BUILD, CAT_CHASE, CAT_GOTO, CAT_NUDGE,
-    CAT_WAIT, CATEGORIES, CELLS, CHASE, COUNT, DECISION_TICKS, DIRS, EXTRA, GOTO, GOTO_N, NUDGE, OPP_NEAR, PUSH,
-    RETREAT, SPOT_OFF, SPOTS, SUICIDE, WAIT, category,
+    ADVANCE, AROUND, ATTACK, BREAK, BREAK_SEARCH, BUILD, CAT_ATTACK, CAT_BREAK, CAT_BUILD, CAT_CHASE, CAT_GOTO, CAT_HEAVY,
+    CAT_IMPULSE_AT, CAT_NUDGE, CAT_SMOKE, CAT_SMOKE_AT, CAT_WAIT, CATEGORIES, CELLS, CHASE, COUNT, DECISION_TICKS, DIRS,
+    EXTRA, GOTO, GOTO_N, HEAVY, IMPULSE_AT, NAMES, NUDGE, OPP_NEAR, PUSH, RETREAT, SMOKE, SMOKE_AT, SPOT_OFF, SPOTS,
+    SUICIDE, THROW_DROP, THROW_MAX, THROW_MIN, THROW_PITCH, WAIT, category,
 )
+
+BREAK_PRESS = EQUIP_BAT | HEAVY_BIT  # one heavy hit breaks a piece
+MAX_HOLD = DECISION_TICKS - 4  # charge ticks a throw may take, leaving time to aim first
 
 
 def _grid_to_window(p: int, device) -> torch.Tensor:
@@ -61,7 +73,31 @@ class Plan:
     nudge: torch.Tensor  # (B,) raw move bits (-1 = not a nudge)
     jump: torch.Tensor  # (B,) bool
     stop_near_opp: torch.Tensor  # (B,) bool: stop walking within reach of the opponent
+    throw: torch.Tensor  # (B,) 0 none, 1 drop a smoke, 2 throw a smoke, 3 throw an impulse
+    hold: torch.Tensor  # (B,) ticks to charge a throw
+    throw_pitch: torch.Tensor  # (B,) pitch to throw at
+    throw_at: torch.Tensor  # (B, 3) where the throw should land
 
+
+def throw_solution(eye: torch.Tensor, target: torch.Tensor):
+    """Charge ticks and pitch to land a grenade from `eye` on `target` (B, 3),
+    and whether it can within one decision. The charge is picked for a
+    THROW_PITCH launch (at least one tick), then the pitch is solved for that speed."""
+    g = C.THROW_GRAVITY
+    d = target - eye
+    dist = torch.sqrt(d[:, 0] ** 2 + d[:, 2] ** 2).clamp(min=1e-3)
+    dy = d[:, 1]
+    th = THROW_PITCH
+    denom = 2 * math.cos(th) ** 2 * (dist * math.tan(th) - dy)
+    v_need = torch.sqrt(g * dist**2 / denom.clamp(min=1e-6))
+    span = C.GRENADE_MAX_SPEED - C.GRENADE_MIN_SPEED
+    hold = torch.ceil((v_need - C.GRENADE_MIN_SPEED) / span / C.DT).clamp(1, MAX_HOLD).long()
+    v = C.GRENADE_MIN_SPEED + span * (hold.float() * C.DT)
+    disc = v**4 - g * (g * dist**2 + 2 * dy * v**2)
+    tan_low = (v**2 - torch.sqrt(disc.clamp(min=0))) / (g * dist)
+    pitch = torch.atan(tan_low)
+    ok = (disc >= 0) & (dist >= THROW_MIN) & (dist <= THROW_MAX)
+    return hold, pitch, ok
 
 class Planner(GoalsMixin):
     def __init__(self, device):
@@ -71,10 +107,16 @@ class Planner(GoalsMixin):
 
     # --- per decision --------------------------------------------------------
 
-    def observe(self, m) -> dict:
+    def observe(self, m, memory=None) -> dict:
         """Walk graph, reach and the mask for every player. Returns a dict the
-        observation and `plan` read: mask (E, 2, COUNT), reach (E, 2, 225)."""
+        observation and `plan` read: mask (E, 2, COUNT), reach (E, 2, 225).
+        `memory` (sim/sight.py) is where each player last saw the other; None
+        means it always sees it."""
         E = m.E
+        if memory is None:
+            opp_pos, opp_yaw, opp_seen = m.pos.flip(1), m.yaw.flip(1), torch.ones(E, 2, dtype=torch.bool, device=self.dev)
+        else:
+            opp_pos, opp_yaw, opp_seen = memory.pos, memory.yaw, memory.seen
         g = N.Grid(m.world, m.pos)
         node, on = g.node_of(m.pos)
         start = g.one_hot(node, on)
@@ -88,7 +130,8 @@ class Planner(GoalsMixin):
         mask[:, WAIT] = True
         mask[:, NUDGE : NUDGE + 18] = live[:, None]
         mask[:, GOTO : GOTO + GOTO_N] = (reach & live[:, None]).repeat_interleave(SPOTS, 1)
-        info = dict(grid=g, node=node, on=on, from_me=from_me, sides=sides, live=live)
+        info = dict(grid=g, node=node, on=on, from_me=from_me, sides=sides, live=live,
+                    opp_pos=opp_pos.reshape(-1, 3), opp_yaw=opp_yaw.reshape(-1), opp_seen=opp_seen.reshape(-1))
         goals = self._goals(m, info)
         for k, (goal, ok) in goals.items():
             mask[:, k] = ok & live
@@ -96,9 +139,24 @@ class Planner(GoalsMixin):
         edge, open_ = self._open_edge(info)
         info["edge_dir"] = edge
         mask[:, SUICIDE] = open_ & on & live
+        self._grenades(m, info, mask)
         info["mask"] = mask.view(E, 2, COUNT)
         info["reach"] = reach.view(E, 2, CELLS)
         return info
+
+    def _grenades(self, m, info, mask) -> None:
+        """Masks and aims of SMOKE / SMOKE_AT / IMPULSE_AT."""
+        live, B = info["live"], info["grid"].B
+        smoke = m.smoke_left.reshape(B) > 0
+        impulse = m.impulse_left.reshape(B) > 0
+        calm = ~(m.stun_left.reshape(B) > 0) | ~m.stun_heavy.reshape(B)  # a heavy stun stops throws
+        opp_live = (~m.pending.flip(1)).reshape(B)
+        target = info["opp_pos"] - torch.tensor([0.0, THROW_DROP, 0.0], device=self.dev)
+        hold, pitch, ok = throw_solution(eye(m), target)
+        info["throw_hold"], info["throw_pitch"], info["throw_at"] = hold, pitch, target
+        mask[:, SMOKE] = live & calm & smoke
+        mask[:, SMOKE_AT] = live & calm & smoke & opp_live & ok
+        mask[:, IMPULSE_AT] = live & calm & impulse & opp_live & ok
 
     def _open_edge(self, info):
         """World direction (B, 3) from the player's node to an open side (no piece
@@ -133,12 +191,13 @@ class Planner(GoalsMixin):
         B = g.B
         out = {}
         # The opponent's node (rows swapped within each env).
-        opp_pos = m.pos.flip(1).reshape(B, 3)
+        opp_pos = info["opp_pos"]
         onode, oon = g.node_of(opp_pos)
         opp_live = (~m.pending.flip(1)).reshape(B)
         reach_opp = oon & (g.at(info["from_me"], onode) < N.FAR)
         gap = (opp_pos - m.pos.reshape(B, 3)).norm(dim=-1)
         out[ATTACK] = (onode, opp_live & (reach_opp | (gap < OPP_NEAR)))
+        out[HEAVY] = out[ATTACK]
         for k, dz in ((1, 1), (2, -1)):  # their left / right in my mirrored frame
             side = onode + torch.stack([torch.zeros_like(s), torch.zeros_like(s), dz * s], -1)
             sidx, sin = g.index(side + g.origin)
@@ -193,7 +252,7 @@ class Planner(GoalsMixin):
             cell = cidx + g.origin
             point = torch.where(sel[:, None], ramp_dip(cell), point)
             target = torch.where(sel[:, None], cell, target)
-            press = torch.where(sel, EQUIP_BAT | ATTACK_BIT, press)
+            press = torch.where(sel, BREAK_PRESS, press)
         for j, (cell, pt) in enumerate(zip(info["build_cells"], info["build_points"])):
             sel = o == BUILD + j
             point = torch.where(sel[:, None], pt, point)
@@ -207,11 +266,18 @@ class Planner(GoalsMixin):
             target = torch.where(sel[:, None], cell, target)
             brk = sel & (act == 1)
             point = torch.where(brk[:, None], ramp_dip(cell), point)
-            press = torch.where(brk, EQUIP_BAT | ATTACK_BIT, press)
+            press = torch.where(brk, BREAK_PRESS, press)
             bld = sel & (act == 2)
             point = torch.where(bld[:, None], cell.float(), point)
             press = torch.where(bld, FLOOR_KEY, press)
         press = torch.where(cat == CAT_ATTACK, EQUIP_BAT | ATTACK_BIT, press)
+        press = torch.where(cat == CAT_HEAVY, EQUIP_BAT | HEAVY_BIT, press)
+        aim = torch.where(cat == CAT_HEAVY, 3, aim)
+        throw = torch.where(o == SMOKE, 1, torch.where(o == SMOKE_AT, 2, torch.where(o == IMPULSE_AT, 3, 0)))
+        press = torch.where(o == SMOKE, EQUIP_SMOKE | HEAVY_BIT, press)
+        press = torch.where(o == SMOKE_AT, EQUIP_SMOKE | ATTACK_BIT, press)
+        press = torch.where(o == IMPULSE_AT, EQUIP_IMPULSE | ATTACK_BIT, press)
+        walk = walk & (throw == 0)
         n = (o - NUDGE).clamp(0, 17)
         nudge_dir = n // 2  # 0 none, then mirrored 0, 45, ... degrees
         ang = (nudge_dir - 1).float() * (math.pi / 4)
@@ -224,7 +290,8 @@ class Planner(GoalsMixin):
         info["nudge_vec"] = torch.where(suicide[:, None], info["edge_dir"], vec)
         return Plan(
             goal=goal, offset=offset, walk=walk, to_goal=to_goal, aim=aim, point=point, press=press, target=target,
-            nudge=nudge, jump=(cat == CAT_NUDGE) & (n % 2 == 1), stop_near_opp=o == ATTACK,
+            nudge=nudge, jump=(cat == CAT_NUDGE) & (n % 2 == 1), stop_near_opp=(o == ATTACK) | (o == HEAVY),
+            throw=throw, hold=info["throw_hold"], throw_pitch=info["throw_pitch"], throw_at=info["throw_at"],
         )
 
 

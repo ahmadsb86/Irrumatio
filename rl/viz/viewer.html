@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Irrumatio sim viewer</title>
+<style>
+  :root { --bg: #14171c; --panel: #1d2128; --line: #2c323c; --text: #e6e9ee; --muted: #8b94a3; --accent: #5ee0b5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; margin: 0 8px 0 0; font-weight: 600; }
+  select, button, input[type=range] { background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 4px 8px; font: inherit; }
+  button { cursor: pointer; min-width: 64px; }
+  button:hover { border-color: var(--accent); }
+  #wrap { display: grid; grid-template-columns: 1fr 300px; height: calc(100vh - 50px); }
+  #stage { position: relative; }
+  canvas { width: 100%; height: 100%; display: block; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); padding: 12px 14px; overflow: auto; }
+  aside h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  .row span:first-child { color: var(--muted); }
+  .p0 { color: #5fa8ff; } .p1 { color: #ff6b6b; }
+  .legend { display: grid; grid-template-columns: 18px 1fr; gap: 4px 8px; align-items: center; }
+  .sw { width: 14px; height: 14px; border: 1px solid var(--line); }
+  #scrub { flex: 1; min-width: 240px; }
+  #status { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sim viewer</h1>
+  <select id="match"></select>
+  <button id="play">Pause</button>
+  <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+  <input id="scrub" type="range" min="0" max="0" value="0">
+  <span id="clock">0.0 s</span>
+  <label><input type="checkbox" id="memo" checked> bot memory</label>
+  <span id="status"></span>
+</header>
+<div id="wrap">
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <aside id="side"></aside>
+</div>
+<script>
+// Data: window.SIM_DATA = {matches: [{title, dt, frames: [...]}]} (python -m rl.viz embeds it),
+// or live mode (python -m rl.viz --live): ?live polls /state for one frame at a time.
+// A frame: {t, players: [{pos, yaw, hp, pending, item, stun, heavy, smoke, impulse,
+//   seen, mem: {pos, age}}], pieces: [[x, y, z, kind, rdir, damaged, owner]] (or null = unchanged),
+//   clouds: [[x, y, z, age]], grenades: [[x, y, z, type]], options: [name, name], score: [a, b]}
+const LIVE = new URLSearchParams(location.search).has("live");
+const ITEMS = ["bat", "build", "smoke", "impulse"];
+const COLORS = ["#5fa8ff", "#ff6b6b"];
+const AXES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const Y_LOW = -3, Y_HIGH = 5;  // the height colour scale (cell y)
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let matches = [], mi = 0, fi = 0, playing = true, last = performance.now(), acc = 0, liveFrame = null;
+
+function shade(y) {
+  // Low = deep blue-violet, high = pale yellow: a dark-to-light ramp so height reads at a glance.
+  const t = Math.max(0, Math.min(1, (y - Y_LOW) / (Y_HIGH - Y_LOW)));
+  const stops = [[40, 34, 90], [44, 92, 160], [46, 160, 150], [150, 205, 90], [250, 240, 170]];
+  const s = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(s)), f = s - i;
+  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+function piecesAt(match, idx) {
+  // Pieces are stored only when they change: walk back to the last list.
+  for (let i = idx; i >= 0; i--) if (match.frames[i].pieces) return match.frames[i].pieces;
+  return [];
+}
+
+function view(frame, pieces) {
+  // Fit the line (x 0..23) plus margins; z runs down the screen.
+  const W = cv.width, H = cv.height;
+  let minX = -3, maxX = 26, minZ = -5, maxZ = 5;
+  for (const p of pieces) { minX = Math.min(minX, p[0] - 1); maxX = Math.max(maxX, p[0] + 1); minZ = Math.min(minZ, p[2] - 1); maxZ = Math.max(maxZ, p[2] + 1); }
+  const s = Math.min(W / (maxX - minX + 1), H / (maxZ - minZ + 1));
+  const ox = (W - (maxX - minX) * s) / 2 - minX * s, oz = (H - (maxZ - minZ) * s) / 2 - minZ * s;
+  return { s, X: x => ox + x * s, Z: z => oz + z * s };
+}
+
+function draw(frame, pieces, title) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  ctx.fillStyle = "#14171c"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!frame) return;
+  const v = view(frame, pieces), s = v.s;
+  // Grid.
+  ctx.strokeStyle = "#1f242c"; ctx.lineWidth = 1;
+  for (let x = -10; x <= 40; x++) { ctx.beginPath(); ctx.moveTo(v.X(x - 0.5), 0); ctx.lineTo(v.X(x - 0.5), cv.height); ctx.stroke(); }
+  for (let z = -20; z <= 20; z++) { ctx.beginPath(); ctx.moveTo(0, v.Z(z - 0.5)); ctx.lineTo(cv.width, v.Z(z - 0.5)); ctx.stroke(); }
+  // Pieces, lowest first so the top of each column shows.
+  const sorted = [...pieces].sort((a, b) => a[1] - b[1]);
+  for (const [x, y, z, kind, rdir, damaged] of sorted) {
+    const px = v.X(x - 0.5), pz = v.Z(z - 0.5);
+    if (kind === 1) {
+      ctx.fillStyle = shade(y); ctx.fillRect(px + 1, pz + 1, s - 2, s - 2);
+    } else {
+      // A ramp: low end at its cell's y - 1, high end at y; a gradient along its rise.
+      const [dx, dz] = AXES[rdir];
+      const g = ctx.createLinearGradient(v.X(x - dx * 0.5), v.Z(z - dz * 0.5), v.X(x + dx * 0.5), v.Z(z + dz * 0.5));
+      g.addColorStop(0, shade(y - 1)); g.addColorStop(1, shade(y));
+      ctx.fillStyle = g; ctx.fillRect(px + 1, pz + 1, s - 2, s - 2);
+      ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = Math.max(1, s * 0.06);
+      const cx = v.X(x), cz = v.Z(z), a = s * 0.28;
+      ctx.beginPath(); ctx.moveTo(cx - dx * a - dz * a * 0.7, cz - dz * a - dx * a * 0.7); ctx.lineTo(cx + dx * a, cz + dz * a); ctx.lineTo(cx - dx * a + dz * a * 0.7, cz - dz * a + dx * a * 0.7); ctx.stroke();
+    }
+    if (damaged) { ctx.strokeStyle = "#ff7ad9"; ctx.lineWidth = Math.max(2, s * 0.08); ctx.strokeRect(px + 2, pz + 2, s - 4, s - 4); }
+  }
+  // Smoke clouds: a 1.5 m square centred on their landing cell.
+  for (const [x, y, z] of frame.clouds || []) {
+    ctx.fillStyle = "rgba(235,238,242,.55)"; ctx.fillRect(v.X(x - 0.75), v.Z(z - 0.75), 1.5 * s, 1.5 * s);
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 2; ctx.strokeRect(v.X(x - 0.75), v.Z(z - 0.75), 1.5 * s, 1.5 * s);
+  }
+  for (const [x, y, z, type] of frame.grenades || []) {
+    ctx.fillStyle = type === 0 ? "#ffffff" : "#4fc3ff"; ctx.beginPath(); ctx.arc(v.X(x), v.Z(z), Math.max(3, s * 0.1), 0, 7); ctx.fill();
+  }
+  const memo = document.getElementById("memo").checked;
+  frame.players.forEach((p, i) => {
+    const other = frame.players[1 - i];
+    // Line of sight to the opponent, or a ghost where it was last seen.
+    if (memo && p.mem && !p.pending) {
+      if (p.seen) {
+        ctx.strokeStyle = COLORS[i] + "55"; ctx.setLineDash([]); ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(v.X(p.pos[0]), v.Z(p.pos[2])); ctx.lineTo(v.X(other.pos[0]), v.Z(other.pos[2])); ctx.stroke();
+      } else {
+        const gx = v.X(p.mem.pos[0]), gz = v.Z(p.mem.pos[2]);
+        ctx.strokeStyle = COLORS[1 - i]; ctx.setLineDash([4, 4]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(gx, gz, s * 0.3, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = COLORS[i]; ctx.font = `${Math.max(10, s * 0.28)}px Segoe UI`;
+        ctx.fillText(`P${i + 1} saw ${p.mem.age.toFixed(1)}s ago`, gx + s * 0.35, gz - s * 0.3);
+      }
+    }
+  });
+  frame.players.forEach((p, i) => {
+    const x = v.X(p.pos[0]), z = v.Z(p.pos[2]), rad = Math.max(5, s * 0.22);
+    ctx.globalAlpha = p.pending ? 0.3 : 1;
+    // Body: fill by height, ring in the player's colour.
+    ctx.fillStyle = shade(p.pos[1] - 0.5); ctx.beginPath(); ctx.arc(x, z, rad, 0, 7); ctx.fill();
+    ctx.strokeStyle = COLORS[i]; ctx.lineWidth = Math.max(2, s * 0.08); ctx.stroke();
+    if (p.stun > 0) { ctx.strokeStyle = p.heavy ? "#b46bff" : "#ff4040"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, z, rad + 4, 0, 7); ctx.stroke(); }
+    // Facing.
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+    ctx.strokeStyle = COLORS[i]; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, z); ctx.lineTo(x + fx * rad * 2.2, z + fz * rad * 2.2); ctx.stroke();
+    // Health bar.
+    ctx.fillStyle = "#000a"; ctx.fillRect(x - rad, z - rad - 9, rad * 2, 4);
+    ctx.fillStyle = COLORS[i]; ctx.fillRect(x - rad, z - rad - 9, rad * 2 * Math.max(0, p.hp) / 100, 4);
+    ctx.globalAlpha = 1;
+  });
+  ctx.fillStyle = "#8b94a3"; ctx.font = "12px Segoe UI"; ctx.fillText(title || "", 12, cv.height - 12);
+  side(frame);
+}
+
+function side(frame) {
+  const rows = [];
+  const add = (k, v, cls = "") => rows.push(`<div class="row"><span>${k}</span><span class="${cls}">${v}</span></div>`);
+  rows.push(`<h2>Match</h2>`);
+  add("time", `${frame.t.toFixed(2)} s`);
+  if (frame.score) add("score", `<span class="p0">${frame.score[0]}</span> : <span class="p1">${frame.score[1]}</span>`);
+  frame.players.forEach((p, i) => {
+    rows.push(`<h2 class="p${i}">Player ${i + 1}${frame.bot === i ? " (bot)" : ""}</h2>`);
+    add("health", Math.round(p.hp));
+    add("height", (p.pos[1] - 0.5).toFixed(2) + " m");
+    add("holding", ITEMS[p.item] || "?");
+    add("smoke / impulse", `${p.smoke} / ${p.impulse}`);
+    if (p.stun > 0) add("stunned", `${p.heavy ? "heavy" : "light"} ${p.stun.toFixed(2)} s`);
+    if (p.pending) add("respawning", "yes");
+    if (frame.options && frame.options[i]) add("plan", frame.options[i]);
+    if (p.mem) add("sees opponent", p.seen ? "yes" : `no, last ${p.mem.age.toFixed(1)} s ago`);
+  });
+  rows.push(`<h2>Height</h2><div class="legend">` + [-2, -1, 0, 1, 2, 3, 4].map(y => `<div class="sw" style="background:${shade(y)}"></div><div>y ${y}${y === -1 ? " (the bridge)" : ""}</div>`).join("") + `</div>`);
+  rows.push(`<h2>Marks</h2><div class="legend"><div class="sw" style="border:2px solid #ff7ad9"></div><div>build hit once (light)</div><div class="sw" style="background:rgba(235,238,242,.55)"></div><div>smoke cloud (1.5 m cube)</div><div class="sw" style="border:2px dashed #ff6b6b"></div><div>opponent's last known spot</div><div class="sw" style="border:2px solid #ff4040;border-radius:50%"></div><div>stunned (purple: heavy)</div></div>`);
+  document.getElementById("side").innerHTML = rows.join("");
+}
+
+function frameNow() { const m = matches[mi]; return m ? m.frames[fi] : null; }
+
+function tick(now) {
+  const dt = (now - last) / 1000; last = now;
+  if (!LIVE && playing && matches[mi]) {
+    const m = matches[mi];
+    acc += dt * parseFloat(document.getElementById("speed").value);
+    while (acc >= m.dt && fi < m.frames.length - 1) { acc -= m.dt; fi++; }
+    if (fi >= m.frames.length - 1) acc = 0;
+    document.getElementById("scrub").value = fi;
+  }
+  if (LIVE) draw(liveFrame, liveFrame ? liveFrame.pieces || [] : [], "live: the bot's view of the match");
+  else if (matches[mi]) {
+    const f = frameNow();
+    draw(f, piecesAt(matches[mi], fi), matches[mi].title);
+    document.getElementById("clock").textContent = `${f.t.toFixed(1)} s`;
+  }
+  requestAnimationFrame(tick);
+}
+
+function load(data) {
+  matches = data.matches || [];
+  const sel = document.getElementById("match");
+  sel.innerHTML = matches.map((m, i) => `<option value="${i}">${m.title}</option>`).join("");
+  pick(0);
+}
+function pick(i) { mi = i; fi = 0; acc = 0; const sc = document.getElementById("scrub"); sc.max = matches[mi] ? matches[mi].frames.length - 1 : 0; sc.value = 0; }
+
+document.getElementById("match").onchange = e => pick(+e.target.value);
+document.getElementById("scrub").oninput = e => { fi = +e.target.value; acc = 0; };
+document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; };
+window.addEventListener("keydown", e => { if (e.code === "Space") { document.getElementById("play").click(); e.preventDefault(); } });
+
+if (LIVE) {
+  for (const id of ["match", "play", "speed", "scrub", "clock"]) document.getElementById(id).style.display = "none";
+  const status = document.getElementById("status");
+  async function poll() {
+    try {
+      const r = await fetch("/state?" + Date.now());
+      if (r.ok) { const f = await r.json(); if (f && f.players) { liveFrame = f; status.textContent = `live, bot decision at ${f.t.toFixed(1)} s`; } else status.textContent = "waiting for the bot..."; }
+    } catch (err) { status.textContent = "viewer server not answering"; }
+    setTimeout(poll, 100);
+  }
+  poll();
+} else if (window.SIM_DATA) load(window.SIM_DATA);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

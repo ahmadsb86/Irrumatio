@@ -28,6 +28,7 @@ from .env import Rewards
 from .menv import MacroEnv
 from .mnet import MacroPolicy
 from .train import RUNS, cool_down
+from .viz import hook
 
 REWARDS = Rewards(progress=0.0, build_used=0.0, race=3.0, quota_lead=0.5, suicide_early=1.5, suicide_late=1.5)
 SELF, SNAP = -1, -2  # opponent codes; >= 0 is a scripted kind
@@ -49,6 +50,9 @@ def parse() -> argparse.Namespace:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--max-gpu-temp", type=int, default=80)
+    ap.add_argument("--record-minutes", type=float, default=25.0, help="record rounds for python -m rl.viz in the last N minutes")
+    ap.add_argument("--record-matches", type=int, default=8)
+    ap.add_argument("--record-envs", type=int, default=6)
     return ap.parse_args()
 
 
@@ -148,6 +152,7 @@ class Trainer:
         for t in range(self.a.steps):
             learn = self.learner_rows()
             option, logp, value, teacher = self.act(obs)
+            hook.options(self, option)
             buf.obs[t], buf.act[t] = obs.reshape(2 * E, -1).half(), option.view(-1, 1)
             buf.logp[t], buf.value[t], buf.learn[t] = logp, value, learn.reshape(-1)
             self.label[t] = teacher.reshape(-1)
@@ -163,6 +168,7 @@ class Trainer:
             res["draws"] += int((done & (info["winner"] < 0)).sum())
             self.record(done, info["winner"])
             self.assign(done)
+            hook.titles(self)
         _, _, last_value, _ = self.act(obs)
         return obs, last_value, res
 
@@ -255,6 +261,7 @@ class Trainer:
             el = time.time() - self.t0 + self.minutes_before * 60
             if self.phase == 1 and el > a.bc_minutes * 60:
                 self.phase = 2
+            hook.maybe_start(self, el)
             ppo_t = max(0.0, (el - a.bc_minutes * 60) / max(1.0, a.minutes * 60 - a.bc_minutes * 60))
             bc_coef = 1.0 if self.phase == 1 else a.bc_floor + max(0.0, 1.0 - ppo_t / a.bc_fade) * (0.5 - a.bc_floor)
             t_roll, ticks0 = time.time(), self.env.clock
@@ -286,6 +293,7 @@ class Trainer:
                 self.save()
                 last_ckpt = time.time()
         self.save()
+        hook.finish(self)
         print("[strain] done", flush=True)
 
 

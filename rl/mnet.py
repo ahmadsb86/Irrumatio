@@ -1,6 +1,6 @@
-"""The macro policy: like net.Policy (a flat branch, a grid branch, two
-256-unit layers, plain ReLU so the game can run it), with one masked choice
-over macro.COUNT options. Options the mask hides get no probability.
+"""The macro policy: like net.Policy (a flat branch, a grid branch, an arena
+branch, two 256-unit layers, plain ReLU so the game can run it), with one
+masked choice over macro.COUNT options. Options the mask hides get no probability.
 
 The choice is two-level: first a kind of option (macro.CATEGORIES), then one
 option of that kind. Otherwise the 1,125 grid spots would drown out "head for
@@ -39,14 +39,15 @@ class MacroPolicy(nn.Module):
         super().__init__()
         self.flat = _layer(mobs.FLAT_SIZE + M.EXTRA, branch)
         self.grid = _layer(mobs.GRID_SIZE + M.CELLS, branch)
-        self.body = nn.Sequential(_layer(2 * branch, hidden), nn.ReLU(), _layer(hidden, hidden), nn.ReLU())
+        self.arena = _layer(mobs.ARENA_SIZE, branch)
+        self.body = nn.Sequential(_layer(3 * branch, hidden), nn.ReLU(), _layer(hidden, hidden), nn.ReLU())
         self.head = _layer(hidden, M.COUNT, 0.01)
         self.head_cat = _layer(hidden, len(M.CATEGORIES), 0.01)
         self.value = _layer(hidden, 1, 1.0)
 
     def forward(self, x: torch.Tensor):
-        flat, grid, mask = mobs.split(x)
-        h = torch.cat([torch.relu(self.flat(flat)), torch.relu(self.grid(grid))], 1)
+        flat, grid, arena, mask = mobs.split(x)
+        h = torch.cat([torch.relu(self.flat(flat)), torch.relu(self.grid(grid)), torch.relu(self.arena(arena))], 1)
         h = self.body(h)
         logits = self.head(h).masked_fill(~mask, HIDDEN_MASKED)
         return combine(logits, self.head_cat(h), mask), self.value(h).squeeze(-1)

@@ -25,7 +25,7 @@ from .train import RUNS
 
 def export_policy(policy: MacroPolicy) -> dict:
     return {
-        "kind": "macro", "flat": _lin(policy.flat), "grid": _lin(policy.grid),
+        "kind": "macro", "flat": _lin(policy.flat), "grid": _lin(policy.grid), "arena": _lin(policy.arena),
         "body": [_lin(policy.body[0]), _lin(policy.body[2])], "head": _lin(policy.head), "head_cat": _lin(policy.head_cat), "value": _lin(policy.value),
     }
 
@@ -42,12 +42,20 @@ def _snapshot(env: MacroEnv, e: int) -> dict:
             "can_attack": bool(m.can_attack[e, p]), "build_equipped": bool(m.build_equipped[e, p]),
             "last_ramp": bool(m.last_build[e, p] == C.RAMP), "kb_timer": float(m.kb_timer[e, p]),
             "respawn_left": float(m.respawn_left[e, p]), "pending": bool(m.pending[e, p]),
+            "item": int(m.item[e, p]), "stun_left": float(m.stun_left[e, p]), "stun_heavy": bool(m.stun_heavy[e, p]),
+            "smoke_left": int(m.smoke_left[e, p]), "impulse_left": int(m.impulse_left[e, p]),
+            "charging": bool(m.charge_time[e, p] >= 0),
         })
     w = m.world
     used = torch.nonzero(w.kind[e] != C.EMPTY).squeeze(1).tolist()
     used.sort(key=lambda i: int(w.seq[e, i]))  # registry order
-    pieces = [[*w.cell[e, i].tolist(), int(w.kind[e, i]), int(w.rdir[e, i]), int(w.owner[e, i])] for i in used]
-    return {"players": players, "pieces": pieces, "round_frac": float(env.ticks[e]) / env.round_ticks}
+    pieces = [[*w.cell[e, i].tolist(), int(w.kind[e, i]), int(w.rdir[e, i]), int(w.owner[e, i]), int(w.damaged[e, i])] for i in used]
+    clouds = [m.cloud_base[e, k].tolist() for k in range(m.cloud_on.shape[1]) if bool(m.cloud_on[e, k])]
+    mem = env.memory
+    memory = [{"pos": mem.pos[e, p].tolist(), "vel": mem.vel[e, p].tolist(), "yaw": float(mem.yaw[e, p]),
+               "age": float(mem.age[e, p]), "seen": bool(mem.seen[e, p])} for p in (0, 1)]
+    return {"players": players, "pieces": pieces, "clouds": clouds, "memory": memory,
+            "round_frac": float(env.ticks[e]) / env.round_ticks}
 
 
 @torch.no_grad()
@@ -69,6 +77,11 @@ def parity_cases(policy: MacroPolicy, n: int, device) -> list:
     adv_ok = env.info["mask"].gather(2, adv[..., None]).squeeze(2)
     lean = torch.rand(n, 2, generator=g, device=device) < 0.6
     pick = torch.where(adv_ok & lean, adv, pick)
+    # Some pick a heavy swing or a grenade where allowed, so throws get checked too.
+    new = torch.tensor([M.HEAVY, M.SMOKE, M.SMOKE_AT, M.IMPULSE_AT], device=device)
+    nw = new[torch.randint(0, 4, (n, 2), generator=g, device=device)]
+    nw_ok = env.info["mask"].gather(2, nw[..., None]).squeeze(2)
+    pick = torch.where(nw_ok & (torch.rand(n, 2, generator=g, device=device) < 0.35), nw, pick)
     snaps = [_snapshot(env, e) for e in range(n)]
     last = env.last_option.clone()
     plan = env.planner.plan(env.m, env.info, pick)

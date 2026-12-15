@@ -1,11 +1,13 @@
 class_name AiSenses
 extends RefCounted
 
-## Reads the game into the snapshot AiObs expects (the sim's state names).
-## Runs on the AI's own machine only, reads synced or local state, never sends
-## or receives RPCs. The opponent is a remote player here, so values the
-## client can't see (its swing cooldown, knockback timer, build tool) use the
-## values a fresh player has.
+## Reads the game into the snapshot AiObs / AiMacroObs expect (the sim's state
+## names). Runs on the AI's own machine only, reads synced or local state,
+## never sends or receives RPCs. The opponent is a remote player here, so
+## values the client can't see (its swing cooldown, knockback timer, held
+## item, grenades left) use the values a fresh player has; the macro bot's
+## observation leaves those out. Its stun is known (set_stunned reaches every
+## peer), and so is its respawn countdown (RemotePresence).
 
 
 static func snapshot(tree: SceneTree, me: Player, other: Player, round_frac: float, last_action: Array) -> Dictionary:
@@ -15,7 +17,13 @@ static func snapshot(tree: SceneTree, me: Player, other: Player, round_frac: flo
 	players[1 - me_index] = _remote(tree, other) if other != null else _absent(me_index)
 	var actions: Array = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
 	actions[me_index] = last_action
-	return {"players": players, "pieces": pieces(tree), "round_frac": round_frac, "last_action": actions}
+	return {
+		"players": players,
+		"pieces": pieces(tree),
+		"clouds": clouds(tree),
+		"round_frac": round_frac,
+		"last_action": actions,
+	}
 
 
 static func me_index(me: Player) -> int:
@@ -33,6 +41,7 @@ static func _v(v: Vector3) -> Array:
 static func _own(tree: SceneTree, p: Player) -> Dictionary:
 	var build := p.build_controller
 	var input := p.player_input
+	var held := p.held_items
 	return {
 		"pos": _v(p.global_position),
 		"vel": _v(p.velocity),
@@ -48,11 +57,17 @@ static func _own(tree: SceneTree, p: Player) -> Dictionary:
 		"kb_timer": p.movement.knockback_timer,
 		"respawn_left": p.movement.respawn_left,
 		"pending": p.respawn_pending,
+		"item": maxi(0, HeldItems.ORDER.find(held.equipped)) if held != null else 0,
+		"stun_left": p.stun_left,
+		"stun_heavy": p.stun_heavy,
+		"smoke_left": held.smoke_left if held != null else SmokeThrow.PER_LIFE,
+		"impulse_left": held.impulse_left if held != null else ImpulseThrow.PER_LIFE,
+		"charging": input != null and input.is_charging(),
 	}
 
 
 static func _remote(tree: SceneTree, p: Player) -> Dictionary:
-	var hidden := float(p.get("_hidden_left")) != INF
+	var hidden := p.presence != null and p.presence.is_hidden()
 	return {
 		"pos": _v(p.global_position),
 		"vel": _v(p.sync_velocity),
@@ -66,8 +81,14 @@ static func _remote(tree: SceneTree, p: Player) -> Dictionary:
 		"build_equipped": false,
 		"last_ramp": false,
 		"kb_timer": 0.0,
-		"respawn_left": 0.0,
+		"respawn_left": p.presence.respawn_left() if p.presence != null else 0.0,
 		"pending": hidden or p.respawn_pending,
+		"item": 0,
+		"stun_left": p.stun_left,
+		"stun_heavy": p.stun_heavy,
+		"smoke_left": SmokeThrow.PER_LIFE,
+		"impulse_left": ImpulseThrow.PER_LIFE,
+		"charging": false,
 	}
 
 
@@ -90,11 +111,17 @@ static func _absent(me_index: int) -> Dictionary:
 		"kb_timer": 0.0,
 		"respawn_left": 0.0,
 		"pending": false,
+		"item": 0,
+		"stun_left": 0.0,
+		"stun_heavy": false,
+		"smoke_left": SmokeThrow.PER_LIFE,
+		"impulse_left": ImpulseThrow.PER_LIFE,
+		"charging": false,
 	}
 
 
-## [x, y, z, kind, rdir, owner] per piece (kind 1 floor, 2 ramp; rdir: PlacementRules.AXES
-## index; owner 0 nobody, 1 the host's player, 2 the other, as in the sim).
+## [x, y, z, kind, rdir, owner, damaged] per piece (kind 1 floor, 2 ramp; rdir: PlacementRules.AXES
+## index; owner 0 nobody, 1 the host's player, 2 the other, as in the sim; damaged 1 after a light hit).
 static func pieces(tree: SceneTree) -> Array:
 	var out: Array = []
 	var world := BuildWorld.of(tree)
@@ -111,5 +138,16 @@ static func pieces(tree: SceneTree) -> Array:
 		var owner := 0
 		if world.owners.has(cell):
 			owner = 1 if int(world.owners[cell]) == SeedLayout.HOST_PEER else 2
-		out.append([roundi(cell.x), roundi(cell.y), roundi(cell.z), kind, rdir, owner])
+		var damaged := 1 if world.damaged.has(cell) else 0
+		out.append([roundi(cell.x), roundi(cell.y), roundi(cell.z), kind, rdir, owner, damaged])
+	return out
+
+
+## [x, y, z] of each live smoke cloud's landing cell.
+static func clouds(tree: SceneTree) -> Array:
+	var out: Array = []
+	for node: Node in tree.root.find_children("SmokeCloud*", "Node3D", true, false):
+		var cloud := node as SmokeCloud
+		if cloud != null and not cloud.is_queued_for_deletion():
+			out.append([roundi(cloud.base.x), roundi(cloud.base.y), roundi(cloud.base.z)])
 	return out

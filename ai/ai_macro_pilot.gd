@@ -3,7 +3,8 @@ extends Node
 
 ## Plays this peer's own player with a macro policy (rl/mtrain.py, exported by
 ## rl/mexport.py). Every DECISION_TICKS physics ticks it reads the game
-## (AiSenses), works out the allowed options (AiPlan), runs the network
+## (AiSenses), updates what it knows of its opponent (AiSight: in sight now,
+## or where it was last seen and how long ago), works out the allowed options (AiPlan), runs the network
 ## (AiMacroObs + AiMacroNet) and picks one; every tick AiSteer turns that plan
 ## into keys pressed through ReplayDriver.apply_action, the same path replays
 ## and a person's keys take. It owns no RPCs and changes no shared state
@@ -23,6 +24,9 @@ var _round_start_ms := 0
 var _last_points := -1
 var _decide_ms := 0.0
 var _steer := AiSteer.new()
+var _sight := AiSight.new()
+var _sight_fresh := true  # a round (re)started: the memory restarts at the next decision
+var _vision_path := ""
 
 
 static func start(main: Node, path: String) -> void:
@@ -34,6 +38,10 @@ static func start(main: Node, path: String) -> void:
 	pilot.name = "AiPilot"
 	pilot.net = loaded
 	pilot.process_physics_priority = -1000  # keys before the player moves, like ReplayDriver
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--ai-vision="):
+			pilot._vision_path = arg.trim_prefix("--ai-vision=")
+			print("[ai] writing the bot's view to %s (python -m rl.viz --live)" % pilot._vision_path)
 	main.add_child(pilot)
 	main.multiplayer.server_disconnected.connect(main.get_tree().quit)
 	print("[ai] macro pilot loaded %s" % loaded.source)
@@ -53,7 +61,11 @@ func _physics_process(_delta: float) -> void:
 	var mine := AiSenses.me_index(me)
 	if _tick % DECISION_TICKS == 0:
 		_decide(snap, mine)
-	var out := _steer.tick(snap["players"][mine], snap["players"][1 - mine], snap["pieces"])
+	# The opponent as last seen, unless it was in sight at the decision (rl/pilot.py).
+	var opp: Dictionary = (
+		snap["players"][1 - mine] if _sight.seen else AiSight.believed(snap, mine)["players"][1 - mine]
+	)
+	var out := _steer.tick(snap["players"][mine], opp, snap["pieces"])
 	ReplayDriver.apply_action(me, out)
 	if _tick % (LOG_EVERY_SECONDS * Engine.physics_ticks_per_second) == 0:
 		var p := me.global_position
@@ -77,16 +89,39 @@ func _physics_process(_delta: float) -> void:
 
 func _snapshot() -> Dictionary:
 	var round_frac := minf((Time.get_ticks_msec() - _round_start_ms) / 1000.0 / ROUND_SECONDS, 1.0)
-	return AiSenses.snapshot(get_tree(), me, _opponent(), round_frac, [0, 0, 0, 0, 0])
+	var snap := AiSenses.snapshot(get_tree(), me, _opponent(), round_frac, [0, 0, 0, 0, 0])
+	var mem := _sight.as_dict()
+	snap["memory"] = [mem, mem]  # only this bot's own entry is read
+	return snap
 
 
 func _decide(snap: Dictionary, mine: int) -> void:
 	var start := Time.get_ticks_usec()
+	_look(snap, mine)
 	var pl := AiPlan.observe(snap, mine)
 	var obs := AiMacroObs.build(snap, mine, _last_option, pl.mask)
 	_last_option = AiMacroNet.sample(net.logits(obs), _rng)
 	_steer.start(pl.plan(_last_option), pl.nav, pl.node)
 	_decide_ms = (Time.get_ticks_usec() - start) / 1000.0
+	if not _vision_path.is_empty():
+		var t := (Time.get_ticks_msec() - _round_start_ms) / 1000.0
+		AiVision.write(_vision_path, AiVision.frame(snap, mine, t, AiPlan.NAMES[AiPlan.category(_last_option)]))
+
+
+## Updates the memory of the opponent and puts it in `snap` (snap["memory"][mine]).
+func _look(snap: Dictionary, mine: int) -> void:
+	var opp: Dictionary = snap["players"][1 - mine]
+	var node := _opponent()
+	if _sight_fresh:
+		_sight.reset(opp)
+		_sight_fresh = false
+	var in_sight := false
+	if node != null and not bool(opp["pending"]):
+		var space := me.get_world_3d().direct_space_state
+		in_sight = AiSight.visible(space, me.camera.global_position, node, snap["clouds"])
+	_sight.update(opp, 1 - mine, in_sight, DECISION_TICKS / float(Engine.physics_ticks_per_second))
+	var mem := _sight.as_dict()
+	snap["memory"] = [mem, mem]
 
 
 func _find_me() -> Player:
@@ -116,3 +151,4 @@ func _track_round() -> void:
 		_last_points = total
 		_round_start_ms = Time.get_ticks_msec()
 		_last_option = AiPlan.WAIT
+		_sight_fresh = true

@@ -29,6 +29,16 @@ func hide_for(seconds: float) -> void:
 	_set_present(false)
 
 
+## Hidden while it waits to respawn (AiSenses reads this).
+func is_hidden() -> bool:
+	return _hidden_left != INF
+
+
+## Seconds left of the respawn countdown (0 when shown or overdue).
+func respawn_left() -> float:
+	return maxf(_hidden_left, 0.0) if is_hidden() else 0.0
+
+
 func tick(delta: float) -> void:
 	if _hidden_left == INF:
 		return

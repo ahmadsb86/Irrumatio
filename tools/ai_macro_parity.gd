@@ -1,7 +1,7 @@
 extends SceneTree
 
-## Checks the GDScript copy of the macro bot (AiPlan, AiMacroObs, AiMacroNet,
-## AiSteer) against Python: rl/mexport.py --parity N writes
+## Checks the GDScript copy of the macro bot (AiPlan, AiThrow, AiMacroObs,
+## AiMacroNet, AiSteer) against Python: rl/mexport.py --parity N writes
 ## ai/macro_parity_cases.json. Run headless:
 ##   Summer.exe --headless --path . --script res://tools/ai_macro_parity.gd
 ## Prints the largest differences; exits 0 if everything matches.
@@ -58,7 +58,9 @@ func _initialize() -> void:
 				if first_issue.is_empty():
 					first_issue = "case %d player %d: plan gd %s py %s" % [n, me, got_plan, want_plan]
 			steer.start(planned, pl.nav, pl.node)
-			var out := steer.tick(snap["players"][me], snap["players"][1 - me], snap["pieces"])
+			var seen := bool(snap["memory"][me]["seen"])
+			var opp: Dictionary = snap["players"][1 - me] if seen else AiSight.believed(snap, me)["players"][1 - me]
+			var out := steer.tick(snap["players"][me], opp, snap["pieces"])
 			var same := int(out[0]) == int(case["bits"][me])
 			same = same and absf(float(out[1]) - float(case["dyaw"][me])) < TOLERANCE
 			same = same and absf(float(out[2]) - float(case["dpitch"][me])) < TOLERANCE

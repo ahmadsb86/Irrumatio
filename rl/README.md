@@ -37,7 +37,22 @@ code carries it out: walk to a spot (pathfinding over the pieces, never off an
 edge by accident), head for their spawn, go to the opponent, attack (straight
 or from their side), break (under them, the bridge ahead, their nearest
 build), build a floor or ramp beside it, nudge (one raw step, maybe a jump),
-wait, or walk off the edge. Options it can't use now are masked out.
+wait, or walk off the edge; a heavy swing, drop a smoke, or throw a smoke or
+an impulse grenade at the opponent. Options it can't use now are masked out.
+It knows every build, but sees its opponent only in line of sight
+(sim/sight.py): otherwise where it last saw it and how long ago. It also sees
+the whole arena (an arena box input), damaged pieces and smoke.
+
+The skill bot (`rl.strain`) imitates the scripted tactician, then plays PPO
+against itself, snapshots and scripted bots. In the last `--record-minutes`
+(default 5) it records some rounds for the top-down viewer:
+
+```
+python -m rl.strain --run NAME --minutes 60       # writes runs/NAME/replays/*.json at the end
+python -m rl.viz --run NAME                       # opens the replays in the browser
+python -m rl.mexport --run NAME --file best.pt --parity 24
+tools\play_vs_ai.ps1 -Vision                     # play it; a second tab shows what the bot sees
+```
 
 ```
 python -m rl.test_macro                            # options do what they say
@@ -54,6 +69,8 @@ python -m rl.mexport --run NAME [--parity 24]      # -> ai/macro_policy.json
 | menv.py, mobs.py, mnet.py | rounds with macro options, what the bot sees, the masked network |
 | league.py, mtrain.py | main bot + main exploiter + league exploiter, curriculum, PPO |
 | versus.py, mexport.py | test set (incl. vs night1), export + GDScript parity cases |
+| strain.py, tactics.py | the skill bot trainer, the scripted tactician it imitates |
+| viz/ | top-down viewer: viewer.html, record.py (late-training rounds), hook.py, `python -m rl.viz` |
 
 Play it: `tools\play_vs_ai.ps1 -Policy res://ai/macro_policy.json`. The game's
 copy (ai/ai_nav.gd, ai_plan*.gd, ai_steer.gd, ai_macro_*.gd) is checked

@@ -2,7 +2,8 @@ class_name AiSteer
 extends RefCounted
 
 ## Carries out one macro plan (AiPlan.plan) tick by tick: held keys, turn and
-## presses. An exact copy of rl/pilot.py for one player. Walking follows the
+## presses. An exact copy of rl/pilot.py for one player. A grenade throw aims,
+## presses, holds the plan's `hold` ticks and lets go inside the decision. Walking follows the
 ## walk graph node to node; any other step needs ground ahead. Runs on the AI's
 ## own machine only, never sends or receives RPCs: its output goes through
 ## ReplayDriver.apply_action like a person's keys.
@@ -33,12 +34,18 @@ const KEYS: Array[int] = [2, 2 | 4, 4, 1 | 4, 1, 1 | 8, 8, 2 | 8, 2]
 var plan: Dictionary
 var waypoint := Vector3.ZERO
 var built := false
+var k := 0  # ticks into the decision
+var pressed_at := -1  # a throw's press tick
+var released := false
 
 
 func start(p: Dictionary, nav: AiNav, node: Vector3i) -> void:
 	plan = p
 	waypoint = nav.centre(node)
 	built = false
+	k = 0
+	pressed_at = -1
+	released = false
 
 
 static func turned(offset: Vector3, yaw: float) -> Vector3:
@@ -67,7 +74,8 @@ static func look_at(eye: Vector3, point: Vector3) -> Array:
 	return [atan2(-d.x, -d.z), atan2(d.y, horiz), d.length()]
 
 
-## [bits, dyaw, dpitch] for this tick. me / opp: snapshot players; pieces: AiSenses.pieces.
+## [bits, dyaw, dpitch] for this tick. me / opp: snapshot players (opp where this
+## player believes it, AiMacroPilot); pieces: AiSenses.pieces.
 func tick(me: Dictionary, opp: Dictionary, pieces: Array) -> Array:
 	var nav: AiNav = plan["nav"]
 	var to_goal: Dictionary = plan["to_goal"]
@@ -131,9 +139,14 @@ func tick(me: Dictionary, opp: Dictionary, pieces: Array) -> Array:
 	if aim == 2 and at_goal:
 		want_yaw = pt[0]
 		want_pitch = pt[1]
+	if int(plan["throw"]) >= 2:
+		want_yaw = look_at(eye, plan["throw_at"])[0]
+		want_pitch = float(plan["throw_pitch"])
 	var err_yaw := wrap_angle(want_yaw - yaw)
 	var err_pitch := want_pitch - pitch
 	bits |= _press(me, opp, pieces, at_goal, err_yaw, err_pitch, o[2], pt[2])
+	bits |= _throw(err_yaw, err_pitch)
+	k += 1
 	return [bits, clampf(err_yaw, -TURN_RATE, TURN_RATE), clampf(err_pitch, -TURN_RATE, TURN_RATE)]
 
 
@@ -154,16 +167,36 @@ func _press(
 	var press := int(plan["press"])
 	var can_attack := bool(me["can_attack"])
 	var swing := aim == 3 and can_attack and not bool(opp["pending"]) and o_dist < SWING_REACH
+	swing = swing and int(plan["throw"]) == 0
 	swing = swing and absf(ey) < SWING_YAW and absf(ep) < SWING_PITCH
 	var aimed := aim == 2 and at_goal and absf(ey) < AIM_TOL and absf(ep) < AIM_TOL
 	var filled := _filled(pieces, plan["target"])
-	var is_break := (press & ReplayClip.BIT_ATTACK) != 0
+	var is_break := (press & (ReplayClip.BIT_ATTACK | ReplayClip.BIT_HEAVY)) != 0
 	var breaking := aimed and is_break and filled and can_attack and pt_dist < BREAK_RANGE - 0.05
 	var grounded := float(me["grounded"]) >= GROUND_TIME
 	var building := aimed and not is_break and not filled and grounded and pt_dist < BUILD_REACH - 0.05
 	building = building and not built
 	built = built or building
 	return press if swing or breaking or building else 0
+
+
+## Drop a smoke on the first tick; or aim, press, hold `hold` ticks, let go.
+func _throw(err_yaw: float, err_pitch: float) -> int:
+	var kind := int(plan["throw"])
+	var last := AiMacroPilot.DECISION_TICKS - 1
+	var hold := int(plan["hold"])
+	var drop := kind == 1 and k == 0
+	var throwing := kind >= 2
+	var aimed := absf(err_yaw) < AIM_TOL and absf(err_pitch) < AIM_TOL
+	var late := k >= last - hold
+	var press := throwing and pressed_at < 0 and (aimed or late) and k < last
+	if press:
+		pressed_at = k
+	var held := pressed_at >= 0
+	var let_go := throwing and held and not press and not released and (k - pressed_at >= hold or k == last)
+	released = released or let_go
+	var bits := int(plan["press"]) if drop or press else 0
+	return bits | (ReplayClip.BIT_RELEASE if let_go else 0)
 
 
 static func _filled(pieces: Array, cell: Vector3i) -> bool:

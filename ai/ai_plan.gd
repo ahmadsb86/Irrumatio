@@ -22,13 +22,39 @@ const ATTACK := AROUND + 1
 const BREAK := ATTACK + 3
 const BUILD := BREAK + 3
 const SUICIDE := BUILD + 8
-const COUNT := SUICIDE + 1
+const HEAVY := SUICIDE + 1
+const SMOKE := HEAVY + 1
+const SMOKE_AT := SMOKE + 1
+const IMPULSE_AT := SMOKE_AT + 1
+const COUNT := IMPULSE_AT + 1
 const ADVANCE: Array[int] = [PUSH, CHASE, RETREAT, AROUND]
-const CATEGORIES: Array[int] = [WAIT, NUDGE, GOTO, PUSH, CHASE, RETREAT, AROUND, ATTACK, BREAK, BUILD, SUICIDE]
+const CATEGORIES: Array[int] = [
+	WAIT, NUDGE, GOTO, PUSH, CHASE, RETREAT, AROUND, ATTACK, BREAK, BUILD, SUICIDE, HEAVY, SMOKE, SMOKE_AT, IMPULSE_AT
+]
+const NAMES: Array[String] = [
+	"wait",
+	"nudge",
+	"go to",
+	"push",
+	"chase",
+	"retreat",
+	"around",
+	"attack",
+	"break",
+	"build",
+	"suicide",
+	"heavy",
+	"drop smoke",
+	"smoke at them",
+	"impulse at them",
+]
 const CAT_GOTO := 2
 const CAT_ATTACK := 7
 const CAT_BREAK := 8
 const CAT_BUILD := 9
+const CAT_HEAVY := 11
+## Breaking uses heavy swings: one breaks a piece (rl/macro.py BREAK_PRESS).
+const BREAK_PRESS := ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_HEAVY
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const BREAK_SEARCH := 3
 const OPP_NEAR := 2.5
@@ -53,6 +79,10 @@ var chase_attack := false
 ## Per ADVANCE option: 0 walk to the frontier, 1 break adv_cell, 2 build a floor there.
 var adv_act: Array[int] = [0, 0, 0, 0]
 var adv_cell: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO, Vector3i.ZERO, Vector3i.ZERO]
+## Throws (AiThrow.solve at the believed opponent): charge ticks, pitch, aim point.
+var throw_hold := 1
+var throw_pitch := 0.0
+var throw_at := Vector3.ZERO
 var _snap: Dictionary
 
 
@@ -77,7 +107,10 @@ func _pos(p: int) -> Vector3:
 	return AiObs.vec(_snap["players"][p]["pos"])
 
 
-static func observe(snap: Dictionary, me_index: int) -> AiPlan:
+## `snap` must hold "memory" (AiSight): the planner works from where this
+## player last saw its opponent, as rl/macro.py does.
+static func observe(raw: Dictionary, me_index: int) -> AiPlan:
+	var snap := AiSight.believed(raw, me_index)
 	var pl := AiPlan.new()
 	pl._snap = snap
 	pl.me = me_index
@@ -98,10 +131,12 @@ static func observe(snap: Dictionary, me_index: int) -> AiPlan:
 		for j in SPOTS:
 			pl.mask[GOTO + k * SPOTS + j] = 1 if ok else 0
 	AiPlanGoals.fill(pl, snap)
+	pl.goals[HEAVY] = pl.goals[ATTACK]
 	for opt: int in pl.goals:
 		pl.mask[opt] = 1 if bool(pl.goals[opt][1]) and pl.live else 0
 	pl._open_edge()
 	pl.mask[SUICIDE] = 1 if pl.edge_dir != Vector3.ZERO and pl.on and pl.live else 0
+	AiThrow.fill(pl, snap)
 	return pl
 
 
@@ -171,20 +206,27 @@ func plan(option: int) -> Dictionary:
 	if cat == CAT_BREAK:
 		target = break_cells[option - BREAK]
 		point = _dip(target)
-		press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_ATTACK
+		press = BREAK_PRESS
 	elif cat == CAT_BUILD:
 		target = build_cells[option - BUILD]
 		point = build_points[option - BUILD]
 		press = ReplayClip.BIT_FLOOR if option - BUILD < 4 else ReplayClip.BIT_RAMP
 	elif cat == CAT_ATTACK:
 		press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_ATTACK
+	elif cat == CAT_HEAVY:
+		press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_HEAVY
+		aim = 3
+	var throw := AiThrow.kind_of(option)
+	if throw > 0:
+		press = AiThrow.press_of(option)
+		walk = false
 	var j := ADVANCE.find(option)
 	if j >= 0 and adv_act[j] > 0:
 		aim = 2
 		target = adv_cell[j]
 		if adv_act[j] == 1:
 			point = _dip(target)
-			press = ReplayClip.BIT_EQUIP_BAT | ReplayClip.BIT_ATTACK
+			press = BREAK_PRESS
 		else:
 			point = Vector3(target)
 			press = ReplayClip.BIT_FLOOR
@@ -208,8 +250,12 @@ func plan(option: int) -> Dictionary:
 		"nudge": nudge,
 		"nudge_vec": nudge_vec,
 		"jump": cat == 1 and n % 2 == 1,
-		"stop_near_opp": option == ATTACK,
+		"stop_near_opp": option == ATTACK or option == HEAVY,
 		"nav": nav,
+		"throw": throw,
+		"hold": throw_hold,
+		"throw_pitch": throw_pitch,
+		"throw_at": throw_at,
 	}
 
 

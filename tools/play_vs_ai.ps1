@@ -7,12 +7,15 @@
 #   -Port N       port to host / join on (default 9999, the menu's default)
 #   -Policy PATH  another exported policy (res:// or absolute path)
 #   -Bots N       how many bots join against you (1 to 3; default 1): 1v2, 1v3
+#   -Vision       also open the first bot's view in the browser: a top-down map of
+#                 what it knows (python -m rl.viz --live; needs Python)
 
 param(
     [switch]$NoHost,
     [int]$Port = 9999,
     [string]$Policy = "res://ai/macro_policy.json",
-    [ValidateRange(1, 3)][int]$Bots = 1
+    [ValidateRange(1, 3)][int]$Bots = 1,
+    [switch]$Vision
 )
 
 $project = Split-Path -Parent $PSScriptRoot
@@ -28,9 +31,18 @@ if (-not $NoHost) {
     Start-Sleep -Seconds 3
 }
 $botProcs = @()
+$visionFile = Join-Path $project "runs\live_vision.json"
+if ($Vision) {
+    New-Item -ItemType Directory -Force (Split-Path -Parent $visionFile) | Out-Null
+    Set-Content -Path $visionFile -Value "{}" -Encoding ascii
+    $viewer = Start-Process python -ArgumentList @("-m", "rl.viz", "--live", "--state", "`"$visionFile`"") `
+        -WorkingDirectory $project -PassThru
+}
 for ($i = 1; $i -le $Bots; $i++) {
     $log = Join-Path $env:TEMP ("irrumatio-ai" + $(if ($i -gt 1) { "-$i" } else { "" }) + ".log")
-    $botProcs += Start-Process $godot -ArgumentList @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--ai=$Policy") `
+    $botArgs = @("--headless", "--path", "`"$project`"", "--", "--join", "--port=$Port", "--ai=$Policy")
+    if ($Vision -and $i -eq 1) { $botArgs += "--ai-vision=`"$visionFile`"" }
+    $botProcs += Start-Process $godot -ArgumentList $botArgs `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru -NoNewWindow
     Write-Host "Bot $i joining on port $Port (log: $log)."
     Start-Sleep -Milliseconds 500
@@ -38,5 +50,6 @@ for ($i = 1; $i -le $Bots; $i++) {
 if (-not $NoHost) {
     $hostProc.WaitForExit()
     foreach ($b in $botProcs) { if (-not $b.HasExited) { $b.Kill() } }
+    if ($Vision -and -not $viewer.HasExited) { $viewer.Kill() }
     Write-Host "Game closed; bots stopped."
 }
