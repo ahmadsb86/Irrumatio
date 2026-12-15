@@ -13,6 +13,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 FIELDS = [
     "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "on_floor", "health", "points",
     "respawn_left", "respawn_pending", "fov", "build_equipped", "knockback_timer", "grounded_time", "can_attack",
+    "stun_left", "heavy_stunned", "item", "smoke_left", "impulse_left", "charge",
 ]
 
 
@@ -65,9 +66,11 @@ def engine_path() -> str:
 
 
 def start_game(clip_path: Path, out_path: Path, log_path: Path) -> subprocess.Popen:
-    """Plays one clip in a headless game (one physics tick per frame, as fast as it goes)."""
+    """Plays one clip in a headless game, one physics tick per frame. --max-fps
+    keeps it at real time: the server's heavy-swing rate check reads the wall
+    clock, and would refuse honest heavies in a run faster than real time."""
     args = [
-        engine_path(), "--headless", "--fixed-fps", "165", "--path", str(PROJECT),
+        engine_path(), "--headless", "--fixed-fps", "165", "--max-fps", "165", "--path", str(PROJECT),
         "--", f"--replay={clip_path}", f"--replay-out={out_path}",
     ]
     log = open(log_path, "w")
@@ -98,5 +101,5 @@ def run_clips(clips: list, work: Path, parallel: int = 8) -> list:
         op = jobs[i][1]
         if op.exists():
             data = json.loads(op.read_text())
-            results[i] = {"ticks": np.array(data["ticks"], dtype=np.float64), "pieces": data["pieces"]}
+            results[i] = {"ticks": np.array(data["ticks"], dtype=np.float64), "pieces": data["pieces"], "clouds": data.get("clouds", [])}
     return results

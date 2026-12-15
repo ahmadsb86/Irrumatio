@@ -102,18 +102,27 @@ static func apply_action(player: Player, action: Array) -> void:
 		keys.held_actions[&"ui_accept"] = true
 	if player.player_input == null or player.movement.respawn_left > 0.0:
 		return  # PlayerInput.handle ignores everything while waiting to respawn
-	# Order inside a tick: item, then one press, then looking (the build ray
-	# still points where it did after the last physics tick, as in the game).
-	if ReplayClip.has_bit(bits, ReplayClip.BIT_EQUIP_BAT):
-		player.player_input.handle(_key_event(KEY_1))
-	if ReplayClip.has_bit(bits, ReplayClip.BIT_EQUIP_BUILD):
-		player.player_input.handle(_key_event(KEY_2))
+	# Order inside a tick: items, the attack release, then one press, then
+	# looking (the build ray still points where it did after the last physics
+	# tick, as in the game).
+	for pair: Array in [
+		[ReplayClip.BIT_EQUIP_BAT, KEY_1],
+		[ReplayClip.BIT_EQUIP_BUILD, KEY_2],
+		[ReplayClip.BIT_EQUIP_SMOKE, KEY_3],
+		[ReplayClip.BIT_EQUIP_IMPULSE, KEY_4]
+	]:
+		if ReplayClip.has_bit(bits, pair[0]):
+			player.player_input.handle(_key_event(pair[1]))
+	if ReplayClip.has_bit(bits, ReplayClip.BIT_RELEASE):
+		player.player_input.handle(_button_event(MOUSE_BUTTON_LEFT, false))
 	if ReplayClip.has_bit(bits, ReplayClip.BIT_FLOOR):
 		player.player_input.handle(_button_event(MOUSE_BUTTON_XBUTTON1))
 	elif ReplayClip.has_bit(bits, ReplayClip.BIT_RAMP):
 		player.player_input.handle(_button_event(MOUSE_BUTTON_MIDDLE))
 	elif ReplayClip.has_bit(bits, ReplayClip.BIT_ATTACK):
 		player.player_input.handle(_button_event(MOUSE_BUTTON_LEFT))
+	elif ReplayClip.has_bit(bits, ReplayClip.BIT_HEAVY):
+		player.player_input.handle(_button_event(MOUSE_BUTTON_RIGHT))
 	var yaw_change := float(action[1])
 	var pitch_change := float(action[2])
 	if yaw_change != 0.0:
@@ -130,8 +139,8 @@ static func _key_event(code: Key) -> InputEventKey:
 	return e
 
 
-static func _button_event(button: MouseButton) -> InputEventMouseButton:
+static func _button_event(button: MouseButton, pressed := true) -> InputEventMouseButton:
 	var e := InputEventMouseButton.new()
 	e.button_index = button
-	e.pressed = true
+	e.pressed = pressed
 	return e

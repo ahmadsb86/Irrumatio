@@ -48,7 +48,38 @@ SLIDE_SPEED = 10.0  # only used by the FOV curve
 
 # player/player_input.gd
 PITCH_LIMIT = math.radians(89.9)
-ATTACK_COOLDOWN = 0.5
+
+# player/attack_rules.gd: light (left click) and heavy (right click) swings
+LIGHT_COOLDOWN = 0.4
+HEAVY_COOLDOWN = 0.75
+STUN_TIME = 0.5  # every hit; light stops building, heavy also stops hitting and throwing
+SERVER_HEAVY_SHARE = 0.8  # the server refuses heavies closer than this x HEAVY_COOLDOWN (wall clock)
+
+# player/held_items.gd ORDER: keys 1 / 2 / 3 / 4
+BAT, BUILD, SMOKE, IMPULSE = 0, 1, 2, 3
+
+# player/bat_throw.gd (the grenades charge and fly like the bat)
+MAX_CHARGE_TIME = 1.0
+THROW_GRAVITY = 15.0
+FORWARD_OFFSET = 0.3
+
+# player/smoke_throw.gd, player/smoke_cloud.gd
+SMOKE_PER_LIFE = 2
+GRENADE_MIN_SPEED = 6.0
+GRENADE_MAX_SPEED = 18.0
+CLOUD_TIME = 8.0
+CLOUD_SIZE = 1.5  # m: a cube centred on the landing cell's centre (SmokeThrow.CLOUD_SIZE)
+CLOUD_HALF_CELLS = 0  # cells it covers around the landing cell, across (the obs smoke channels)
+CLOUD_LAYERS = 1  # and up, from the landing cell
+FEET_BELOW_ORIGIN = 0.3
+LAND_BACKOFF = 0.05
+FLOOR_EPSILON = 0.01
+MAX_FLIGHT_TIME = 6.0  # player/thrown_smoke.gd
+
+# player/impulse_throw.gd
+IMPULSE_PER_LIFE = 2
+IMPULSE_RADIUS = 1.0
+IMPULSE_LIFT = 0.6
 
 # player/melee_hit_area.gd
 HIT_BOX_SIZE = (0.44, 0.28)  # fraction of screen height (width, height)
@@ -59,6 +90,9 @@ KNOCKBACK_LIFT = 0.5
 SERVER_MAX_HIT_ANGLE = math.radians(75.0)
 SERVER_POINT_BLANK = 0.5
 BREAK_RANGE = 1.8
+CORE_BOTTOM = -0.3  # the body axis a hit must see past builds (core_visible)
+CORE_TOP = 0.2
+IMPULSE_STRENGTH = KNOCKBACK_STRENGTH * 2.0
 
 # player/player_health.gd
 MAX_HEALTH = 100.0
@@ -85,6 +119,7 @@ MAX_VERTICAL_SPEED = 0.5
 
 # building/
 BUILD_REACH = 1.5
+BUILD_NEEDS_GROUND = False  # BuildController: building mid-air is allowed for now
 GROUND_TIME_TO_BUILD = 0.15
 BUILD_POOL = 90  # BuildWorld.BUILD_POOL: build points in the game
 PLAYER_SHARE = BUILD_POOL // 2  # BuildWorld.player_share(), each player's start

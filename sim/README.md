@@ -8,7 +8,12 @@ the same inputs are replayed in Godot and every tick is compared.
 
 The sim covers walking, jumping, gravity and falling, crosshair building (real
 placement rules, reach, quota), breaking, bat swings (hit rays, reach, facing,
-knockback scaled by health), slams, damage, respawn delays and scoring.
+knockback scaled by health), light and heavy swings (cooldowns, the 0.5 s
+stun, damaged builds: a light hit marks a piece, a second or a heavy one
+breaks it), smoke and impulse grenades (charge, flight, landing cell, 1.5 m
+clouds, the impulse push), slams, damage, respawn delays and scoring.
+`sight.py` is what each player can see of the other (past builds and smoke)
+and a memory of where it was last seen, for the bot.
 Slams use one rule in both: a hit whose knockback path (horizontal push speed
 x 0.35 s + radius) is blocked by a piece adds 20 damage (`combat.slams`,
 `player/slam_rule.gd`). Build points: 45 per player out of 90; a build costs 1 on the line's layer and
@@ -69,7 +74,9 @@ replays a step as one CUDA graph with identical results, but doesn't help yet.
 | collide.py, body.py | contacts, motion test, move_and_slide |
 | movement.py | PlayerMovement (input, gravity, jump, knockback, FOV) |
 | building.py, aim.py, rays.py | placement rules and crosshair rays |
-| combat.py | swing rays, knockback, slams |
+| combat.py | swing rays, sight past builds, knockback, slams |
+| items.py | grenades: charge, throw, flight, clouds, impulse blast |
+| sight.py | line of sight (builds, smoke) and the last-seen memory |
 | match.py, match_actions.py | the tick: inputs, physics, score, timers |
 | replay_io.py, roundtrip.py | clips, running the game, comparing |
 | fast.py, graph.py | kernel fusion, CUDA graph step |

@@ -31,6 +31,7 @@ class World:
     owner: torch.Tensor  # (E, P) long
     seq: torch.Tensor  # (E, P) long, insertion order (the registry's iteration order)
     quota: torch.Tensor  # (E, 2) long, build points left per player
+    damaged: torch.Tensor  # (E, P) bool, hit once by a light swing: the next hit breaks it
 
     @property
     def device(self) -> torch.device:
@@ -45,6 +46,7 @@ class World:
             owner=torch.zeros(envs, slots, dtype=torch.long, device=device),
             seq=torch.zeros(envs, slots, dtype=torch.long, device=device),
             quota=torch.full((envs, 2), C.PLAYER_SHARE, dtype=torch.long, device=device),
+            damaged=torch.zeros(envs, slots, dtype=torch.bool, device=device),
         )
         w.reset(torch.ones(envs, dtype=torch.bool, device=device))
         return w
@@ -53,6 +55,7 @@ class World:
         """Back to the starting line (SeedLayout) in the masked environments."""
         n = C.LINE_LENGTH
         self.kind[envs] = C.EMPTY
+        self.damaged[envs] = False
         self.owner[envs] = 0
         self.rdir[envs] = 0
         self.cell[envs] = 0
@@ -82,6 +85,7 @@ class World:
         self.kind.copy_(torch.where(hot, kind[:, None], self.kind))
         self.rdir.copy_(torch.where(hot, rdir[:, None], self.rdir))
         self.owner.copy_(torch.where(hot, owner[:, None], self.owner))
+        self.damaged.copy_(self.damaged & ~hot)
         self.seq.copy_(torch.where(hot, self.seq.max(1, keepdim=True).values + 1, self.seq))
         built = ok & (owner > 0)
         who = (owner - 1)[:, None] == torch.arange(2, device=self.device)
@@ -99,7 +103,18 @@ class World:
         self.quota += (credited[:, None] & who).long() * build_cost(cells)[:, None]
         self.kind.copy_(torch.where(hot, C.EMPTY, self.kind))
         self.owner.copy_(torch.where(hot, 0, self.owner))
+        self.damaged.copy_(self.damaged & ~hot)
         return ok
+
+    def hit(self, mask: torch.Tensor, cells: torch.Tensor, heavy: torch.Tensor, breaker: torch.Tensor) -> None:
+        """_server_hit_piece: a heavy hit, or a light one on a damaged piece,
+        breaks it; a first light hit only damages it."""
+        idx = self.find(cells)
+        ok = mask & (idx >= 0)
+        hot = (torch.arange(self.kind.shape[1], device=self.device) == idx[:, None]) & ok[:, None]
+        was = (hot & self.damaged).any(1)
+        self.damaged.copy_(self.damaged | (hot & ~(heavy | was)[:, None]))
+        self.remove(ok & (heavy | was), cells, breaker)
 
     def centers(self) -> torch.Tensor:
         """A middle point of every piece's body (E, P, 3), for nearest-piece lookups."""

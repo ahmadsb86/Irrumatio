@@ -9,12 +9,18 @@ import torch
 
 from . import building
 from . import combat
+from . import items
 from . import config as C
 from . import consts
 from .consts import any_true
 from .world import build_cost, nearby_ordered, ordered
 
 F64 = torch.float64
+# Action bits (ReplayClip): held 1..16, then pressed this tick.
+ATTACK, FLOOR_KEY, RAMP_KEY = 32, 64, 128
+EQUIP_BAT, EQUIP_BUILD = 256, 512
+HEAVY, RELEASE = 1024, 2048  # right click; the left button let go (throws a charged grenade)
+EQUIP_SMOKE, EQUIP_IMPULSE = 4096, 8192
 # Pieces a swing tests: any piece a hit ray (HIT_RANGE) or the break ray
 # (BREAK_RANGE) can touch has its centre within SWING_RADIUS of the camera.
 SWING_K = 16
@@ -37,22 +43,41 @@ def build_ray_lengths(m) -> torch.Tensor:
 
 
 def inputs(m, p: int, bits: torch.Tensor, dyaw: torch.Tensor, dpitch: torch.Tensor, ray_max: torch.Tensor) -> None:
+    """ReplayDriver.apply_action: item keys (1, 2, 3, 4), the attack release,
+    one press (floor / ramp / light / heavy), each through PlayerInput.handle,
+    then looking."""
     ok = m.respawn_left[:, p] <= 0.0  # PlayerInput.handle ignores input while frozen
-    m.build_equipped[:, p] &= ~(ok & ((bits & 256) != 0))
-    m.build_equipped[:, p] |= ok & ((bits & 512) != 0)
-    floor_key = ok & ((bits & 64) != 0)
-    ramp_key = ok & ((bits & 128) != 0) & ~floor_key
-    attack = ok & ((bits & 32) != 0) & ~floor_key & ~ramp_key
-    build_with_click = attack & m.build_equipped[:, p]
-    swing = attack & ~m.build_equipped[:, p] & m.can_attack[:, p]
+    for bit, item in ((EQUIP_BAT, C.BAT), (EQUIP_BUILD, C.BUILD), (EQUIP_SMOKE, C.SMOKE), (EQUIP_IMPULSE, C.IMPULSE)):
+        ev = ok & ((bits & bit) != 0)
+        m.item[:, p] = torch.where(ev, item, m.item[:, p])
+        items.cancel_check(m, p, ev)
+    rel = ok & ((bits & RELEASE) != 0)
+    items.cancel_check(m, p, rel)
+    items.release(m, p, rel)
+    floor_key = ok & ((bits & FLOOR_KEY) != 0)
+    ramp_key = ok & ((bits & RAMP_KEY) != 0) & ~floor_key
+    attack = ok & ((bits & ATTACK) != 0) & ~floor_key & ~ramp_key
+    heavy = ok & ((bits & HEAVY) != 0) & ~floor_key & ~ramp_key & ~attack
+    items.cancel_check(m, p, floor_key | ramp_key | attack | heavy)
+    item = m.item[:, p]
+    build_with_click = attack & (item == C.BUILD)
     build = floor_key | ramp_key | build_with_click
     kind = torch.where(floor_key, C.FLOOR, torch.where(ramp_key, C.RAMP, m.last_build[:, p]))
-    m.build_equipped[:, p] |= build
+    m.item[:, p] = torch.where(build, C.BUILD, m.item[:, p])
+    # _build_now: no building at all while stunned (the piece type isn't picked either).
+    build = build & ~(m.stun_left[:, p] > 0)
     m.last_build[:, p] = torch.where(build, kind, m.last_build[:, p])
+    grenade = (item == C.SMOKE) | (item == C.IMPULSE)
+    items.start_charge(m, p, attack & grenade)
+    ready = m.can_attack[:, p] & ~items.charging(m, p) & ~items.heavy_stunned(m, p)  # _try_swing
+    light_swing = attack & (item == C.BAT) & ready
+    heavy_swing = heavy & (item == C.BAT) & ready
+    items.drop(m, p, heavy & (item == C.SMOKE) & items.can_throw(m, p) & ~items.charging(m, p))
     if any_true(build):
         _build(m, p, build, kind, ray_max)
+    swing = light_swing | heavy_swing
     if any_true(swing):
-        _swing(m, p, swing)
+        _swing(m, p, swing, heavy_swing)
     m.yaw[:, p] = torch.where(ok, m.yaw[:, p] + dyaw, m.yaw[:, p])
     m.pitch[:, p] = torch.where(ok, (m.pitch[:, p] + dpitch).clamp(-C.PITCH_LIMIT, C.PITCH_LIMIT), m.pitch[:, p])
 
@@ -77,8 +102,8 @@ def _scatter(m, envs: torch.Tensor, values: torch.Tensor) -> torch.Tensor:
 
 
 def _build(m, p: int, mask: torch.Tensor, kind: torch.Tensor, ray_max: torch.Tensor) -> None:
-    # placement_for: only standing on the ground, after GROUND_TIME_TO_BUILD.
-    mask = mask & m.on_floor[:, p] & (m.grounded[:, p] >= C.GROUND_TIME_TO_BUILD)
+    if C.BUILD_NEEDS_GROUND:  # placement_for: only on the ground, after GROUND_TIME_TO_BUILD
+        mask = mask & m.on_floor[:, p] & (m.grounded[:, p] >= C.GROUND_TIME_TO_BUILD)
     if not any_true(mask):
         return
     envs, sub = _active(m, mask)
@@ -102,7 +127,7 @@ def _build(m, p: int, mask: torch.Tensor, kind: torch.Tensor, ray_max: torch.Ten
     quota_ok = line | (m.world.quota[envs, p] >= build_cost(cellpos))
     dir_for_rules = torch.where((k == C.RAMP)[:, None], facing, torch.zeros_like(facing))
     allowed = building.is_allowed(k, cellpos, dir_for_rules, cell, pkind, rdir)
-    ok = found & in_reach & quota_ok & allowed & sub
+    ok = found & in_reach & quota_ok & allowed & sub & ~(m.stun_left[envs, p] > 0)
     dirs = torch.where(k == C.RAMP, _axis_index(facing), 0)
     # Rebuilding the line is free and unowned (BuildWorld.add_piece), so it can't leak the pool.
     owner = _scatter(m, envs, torch.where(line, 0, p + 1))
@@ -114,10 +139,10 @@ def _axis_index(facing: torch.Tensor) -> torch.Tensor:
     return torch.where(x > 0.5, 0, torch.where(x < -0.5, 1, torch.where(z > 0.5, 2, 3)))
 
 
-def _swing(m, p: int, mask: torch.Tensor) -> None:
+def _swing(m, p: int, mask: torch.Tensor, heavy_all: torch.Tensor) -> None:
     q = 1 - p
     m.can_attack[:, p] &= ~mask
-    m.cooldown[:, p] = torch.where(mask, C.ATTACK_COOLDOWN, m.cooldown[:, p])
+    m.cooldown[:, p] = torch.where(mask, torch.where(heavy_all, C.HEAVY_COOLDOWN, C.LIGHT_COOLDOWN), m.cooldown[:, p])
     envs, sub = _active(m, mask)
     pos, yaw, pitch = m.pos[envs, p], m.yaw[envs, p], m.pitch[envs, p]
     cam = combat.camera_pos(pos, yaw)
@@ -129,10 +154,15 @@ def _swing(m, p: int, mask: torch.Tensor) -> None:
     cellf = cell.float()
     dirs = combat.hit_rays(yaw, pitch, m.fov[envs, p])
     t_pos, t_yaw = m.pos[envs, q], m.yaw[envs, q]
-    targeted = combat.swing_hits(cam, dirs, combat.target_center(t_pos, t_yaw), cellf, kind, axis)
-    # Server: reach + facing, and no hits on a player waiting to respawn.
+    heavy = heavy_all[envs]
+    targeted = combat.swing_hits(cam, dirs, combat.target_center(t_pos, t_yaw), t_pos, cellf, kind, axis)
+    # Server (handle_hit): not heavy-stunned, reach, facing, sight past the builds,
+    # and no hits on a player waiting to respawn. The heavy rate check never
+    # refuses here: the heavy cooldown already spaces heavies further apart.
+    can_hit = ~(items.heavy_stunned(m, p)[envs])
     in_reach = (pos - t_pos).norm(dim=-1) <= C.SERVER_REACH
-    lands = targeted & in_reach & combat.facing_ok(pos, yaw, t_pos) & ~m.pending[envs, q] & sub
+    lands = targeted & can_hit & in_reach & combat.facing_ok(pos, yaw, t_pos) & ~m.pending[envs, q] & sub
+    lands = lands & combat.sight_ok(cam, t_pos, cellf, kind, axis)
     if any_true(lands):
         push = combat.knockback_for(pos, yaw, t_pos)
         push = push * combat.knockback_multiplier(m.health[envs, q])[:, None]
@@ -147,6 +177,7 @@ def _swing(m, p: int, mask: torch.Tensor) -> None:
         dmg = _scatter(m, envs, C.HIT_DAMAGE + torch.where(slam, C.SLAM_DAMAGE, 0.0))
         m.hits[:, p] += full.long()
         m.slams[:, p] += _scatter(m, envs, slam & lands).long()
+        m.stun(full, q, _scatter(m, envs, heavy))
         m.take_damage(full, q, dmg)
     # No player in the box: the swing breaks the piece at the crosshair.
     breaking = ~targeted & sub
@@ -155,6 +186,6 @@ def _swing(m, p: int, mask: torch.Tensor) -> None:
     c = cellf.gather(1, idx[:, None, None].expand(-1, 1, 3)).squeeze(1)
     spawn = (c[:, 1] == C.LINE_Y) & (c[:, 2] == 0) & ((c[:, 0] == 0) | (c[:, 0] == C.LINE_LENGTH - 1))
     near = (pos - c).norm(dim=-1) <= C.SERVER_REACH + C.BUILD_REACH_SLACK
-    breaking = breaking & ~spawn & near
+    breaking = breaking & ~spawn & near & can_hit
     owner = torch.full((m.E,), p + 1, dtype=torch.long, device=m.device)
-    m.world.remove(_scatter(m, envs, breaking), _scatter(m, envs, c.long()), owner)
+    m.world.hit(_scatter(m, envs, breaking), _scatter(m, envs, c.long()), heavy_all, owner)

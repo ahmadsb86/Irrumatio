@@ -25,6 +25,12 @@ const BIT_FLOOR := 64
 const BIT_RAMP := 128
 const BIT_EQUIP_BAT := 256
 const BIT_EQUIP_BUILD := 512
+## Right click (heavy swing, or drop a smoke).
+const BIT_HEAVY := 1024
+## The left button let go (throws a charged grenade).
+const BIT_RELEASE := 2048
+const BIT_EQUIP_SMOKE := 4096
+const BIT_EQUIP_IMPULSE := 8192
 
 var ticks := 0
 ## Start state per player: {} to keep the normal spawn.

@@ -60,11 +60,32 @@ def hit_rays(yaw: torch.Tensor, pitch: torch.Tensor, fov: torch.Tensor) -> torch
     return local[..., 0:1] * right[:, None] + local[..., 1:2] * up[:, None] + local[..., 2:3] * back[:, None]
 
 
-def swing_hits(cam: torch.Tensor, dirs: torch.Tensor, target_center: torch.Tensor, cell, kind, axis) -> torch.Tensor:
-    """(M,) does any ray reach the target's cylinder before a piece, within HIT_RANGE?"""
+def swing_hits(cam: torch.Tensor, dirs: torch.Tensor, target_center: torch.Tensor, target_pos: torch.Tensor, cell, kind, axis) -> torch.Tensor:
+    """(M,) does any ray reach the target's cylinder before a piece, within
+    HIT_RANGE, with the body axis at that height in clear view (core_visible)?"""
     t_target = cylinder_hit(target_center[:, None, :], cam[:, None, :], dirs)  # (M, R)
     t_piece = piece_hit(cell[:, None], kind[:, None], axis[:, None], cam[:, None, :].expand_as(dirs), dirs).amin(-1)
-    return ((t_target <= C.HIT_RANGE) & (t_target < t_piece)).any(1)
+    reached = (t_target <= C.HIT_RANGE) & (t_target < t_piece)
+    touched_y = cam[:, None, 1] + dirs[..., 1] * torch.where(reached, t_target, torch.zeros_like(t_target))
+    y = torch.minimum(torch.maximum(touched_y, target_pos[:, None, 1] + C.CORE_BOTTOM), target_pos[:, None, 1] + C.CORE_TOP)
+    core = torch.cat([target_pos[:, None, 0:1].expand_as(y[..., None]), y[..., None], target_pos[:, None, 2:3].expand_as(y[..., None])], -1)
+    return (reached & segment_clear(cam[:, None, :].expand_as(core), core, cell[:, None], kind[:, None], axis[:, None])).any(1)
+
+
+def segment_clear(a: torch.Tensor, b: torch.Tensor, cell, kind, axis) -> torch.Tensor:
+    """No piece between points a and b (Godot's intersect_ray from a to b, pieces only)."""
+    t = piece_hit(cell, kind, axis, a, b - a).amin(-1)
+    return ~(t <= 1.0)
+
+
+def sight_ok(cam: torch.Tensor, target_pos: torch.Tensor, cell, kind, axis) -> torch.Tensor:
+    """MeleeHitArea.server_sight_ok: the feet, middle or head of the target's
+    body axis is in clear view of the camera past the builds."""
+    ok = torch.zeros(cam.shape[0], dtype=torch.bool, device=cam.device)
+    for share in (0.0, 0.5, 1.0):
+        y = C.CORE_BOTTOM + (C.CORE_TOP - C.CORE_BOTTOM) * share
+        ok = ok | segment_clear(cam, target_pos + const([0.0, y, 0.0], cam.device), cell, kind, axis)
+    return ok
 
 
 def first_piece(cam: torch.Tensor, direction: torch.Tensor, length: float, cell, kind, axis):

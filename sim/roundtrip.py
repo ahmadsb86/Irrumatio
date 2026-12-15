@@ -27,13 +27,16 @@ from .match import Match
 from .replay_io import FIELDS, Clip, run_clips
 
 POS_TOL = 0.02
+SETTLE = 2  # ticks at a clip's start without presses
 TOLERANCES = {
     "x": POS_TOL, "y": POS_TOL, "z": POS_TOL,
     "vx": 0.05, "vy": 0.05, "vz": 0.05,
     "yaw": 1e-3, "pitch": 1e-3, "fov": 0.05,
     "respawn_left": 1e-6, "knockback_timer": 1e-6, "grounded_time": 1e-6,
+    "stun_left": 1e-6, "charge": 1e-6,
 }
-EXACT = ["on_floor", "health", "points", "respawn_pending", "build_equipped", "can_attack"]
+EXACT = ["on_floor", "health", "points", "respawn_pending", "build_equipped", "can_attack",
+         "heavy_stunned", "item", "smoke_left", "impulse_left"]
 
 
 def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
@@ -79,15 +82,22 @@ def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
             dyaw[t : t + n, p] = turn
             dpitch[t : t + n, p] = tilt
             press = rng.random()
-            if press < 0.15:
+            if press < 0.12:
                 bits[t, p] |= 64  # floor
-            elif press < 0.25:
+            elif press < 0.2:
                 bits[t, p] |= 128  # ramp
-            elif press < 0.5:
-                bits[t, p] |= 32  # attack
-            if rng.random() < 0.1:
-                bits[t, p] |= 256 if rng.random() < 0.5 else 512
+            elif press < 0.4:
+                bits[t, p] |= 32  # light swing, or start charging a grenade
+                if rng.random() < 0.7:
+                    bits[min(t + int(rng.integers(1, 120)), ticks - 1), p] |= 2048  # let go: throw
+            elif press < 0.55:
+                bits[t, p] |= 1024  # heavy swing, or drop a smoke
+            if rng.random() < 0.15:
+                bits[t, p] |= (256, 512, 4096, 8192)[int(rng.integers(0, 4))]
             t += n
+    # A clip's start teleports the players, and Godot's ray queries only see a
+    # moved body after the next physics step: no presses until then.
+    bits[:SETTLE] &= 31
     return Clip(bits=bits, dyaw=dyaw, dpitch=dpitch, starts=starts, pieces=pieces)
 
 
@@ -105,20 +115,28 @@ def simulate(clips: list, device: str = "cpu"):
     rows = []
     pieces = []
     slams = []
+    clouds = []
     for t in range(T):
         before = m.slams.clone()
         m.step(bits[t], dyaw[t], dpitch[t])
         rows.append(m.rows().cpu().numpy())
         pieces.append(_piece_sets(m))
+        clouds.append(_cloud_sets(m))
         slams.append((m.slams != before).cpu().numpy())
         m.run_timers()
     print(f"sim events: hits {int(m.hits.sum())}, slams {int(m.slams.sum())}, deaths {int(m.deaths.sum())}, falls {int(m.falls.sum())}")
-    return np.stack(rows, 1), pieces, np.stack(slams, 1)
+    return np.stack(rows, 1), pieces, np.stack(slams, 1), clouds
+
+
+def _cloud_sets(m: Match) -> list:
+    """Each env's live smoke clouds, as a sorted list of landing cells (duplicates kept)."""
+    base, on = m.cloud_base.cpu().numpy(), m.cloud_on.cpu().numpy()
+    return [tuple(sorted(tuple(int(v) for v in base[e, k]) for k in np.nonzero(on[e])[0])) for e in range(m.E)]
 
 
 def _piece_sets(m: Match) -> list:
     w = m.world
-    cell, kind, rdir, owner = (x.cpu().numpy() for x in (w.cell, w.kind, w.rdir, w.owner))
+    cell, kind, rdir, owner, damaged = (x.cpu().numpy() for x in (w.cell, w.kind, w.rdir, w.owner, w.damaged))
     out = []
     for e in range(m.E):
         s = set()
@@ -129,7 +147,7 @@ def _piece_sets(m: Match) -> list:
             else:
                 dx, dz = C.AXES[rdir[e, j]]
                 t = f"ramp:{dx},0,{dz}"
-            s.add((x, y, z, t, int(owner[e, j])))
+            s.add((x, y, z, t, int(owner[e, j]), int(damaged[e, j])))
         out.append(frozenset(s))
     return out
 
@@ -144,10 +162,21 @@ def _game_piece_sets(log: list, ticks: int) -> list:
     return out
 
 
-def compare(sim_rows, sim_pieces, sim_slams, game, players) -> dict:
+def _game_cloud_sets(log: list, ticks: int) -> list:
+    out = []
+    current = ()
+    events = {e["tick"]: tuple(sorted(tuple(c) for c in e["cells"])) for e in log}
+    for t in range(ticks):
+        current = events.get(t, current)
+        out.append(current)
+    return out
+
+
+def compare(sim_rows, sim_pieces, sim_slams, game, players, sim_clouds=None) -> dict:
     """First disagreement of one clip: {"ok", "tick", "what", "worst_pos"}."""
     g = game["ticks"]
     gp = _game_piece_sets(game["pieces"], g.shape[0])
+    gc = _game_cloud_sets(game.get("clouds", []), g.shape[0])
     worst = 0.0
     for t in range(g.shape[0]):
         for p in players:
@@ -177,6 +206,8 @@ def compare(sim_rows, sim_pieces, sim_slams, game, players) -> dict:
             extra = sorted(sim_pieces[t] - gp[t])
             missing = sorted(gp[t] - sim_pieces[t])
             return {"ok": False, "tick": t, "what": f"pieces: sim only {extra}, game only {missing}", "worst_pos": worst}
+        if sim_clouds is not None and sim_clouds[t] != gc[t]:
+            return {"ok": False, "tick": t, "what": f"clouds: sim {sim_clouds[t]} game {gc[t]}", "worst_pos": worst}
     return {"ok": True, "tick": None, "what": "", "worst_pos": worst}
 
 
@@ -199,7 +230,7 @@ def main() -> None:
         from . import fast
 
         fast.enable()
-    rows, pieces, slams = simulate(clips, args.device)
+    rows, pieces, slams, clouds = simulate(clips, args.device)
     t1 = time.time()
     games = run_clips(clips, Path(args.work), args.parallel)
     t2 = time.time()
@@ -211,7 +242,7 @@ def main() -> None:
             print(f"clip {i}: the game run failed (see {args.work}/log_{i:04d}.txt)")
             continue
         sim_pieces = [pieces[t][i] for t in range(ticks)]
-        r = compare(rows[i], sim_pieces, slams[i], game, players)
+        r = compare(rows[i], sim_pieces, slams[i], game, players, [clouds[t][i] for t in range(ticks)])
         passed += r["ok"]
         noise += r.get("edge", False)
         status = "ok  " if r["ok"] else "FAIL"
