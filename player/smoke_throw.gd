@@ -19,8 +19,10 @@ const MIN_SPEED := 6.0
 const MAX_SPEED := 18.0
 ## How long a cloud stays (seconds), its pop in and its shrink away included.
 const CLOUD_TIME := 8.0
-## The cloud fills this many cells, stacked from the landing cell up.
-const CLOUD_CELLS := 1
+## The cloud is a cube this many cells on a side: centred on the landing
+## cell across, and stacked from the landing cell's floor up. It is always
+## grid-aligned (no direction), whichever way the grenade flew.
+const CLOUD_CELLS := 3
 ## A dropped smoke fills the cell this point is in, this far (metres) below
 ## the player's origin: a little above its feet (about 0.375 m down), so a
 ## player standing on a floor counts as in the cell over that floor.
@@ -56,14 +58,20 @@ static func standing_cell(origin: Vector3) -> Vector3:
 	return landing_cell(origin + Vector3.DOWN * FEET_BELOW_ORIGIN, Vector3.ZERO)
 
 
-## Every cell the cloud from `base` fills (the landing cell, then up).
+## Every cell the cloud from `base` fills: the CLOUD_CELLS cube centred on
+## `base` across (x, z) and rising from `base` up (y).
 static func cloud_cells(base: Vector3) -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	for i in CLOUD_CELLS:
-		out.append(base + Vector3.UP * i)
+	var reach := floori(CLOUD_CELLS * 0.5)
+	for y in CLOUD_CELLS:
+		for x in range(-reach, reach + 1):
+			for z in range(-reach, reach + 1):
+				out.append(base + Vector3(x, y, z))
 	return out
 
 
-## Centre and size of the box the cloud from `base` fills, in world space.
+## The box the cloud from `base` fills, in world space: whole cells, so its
+## faces lie on cell walls.
 static func cloud_box(base: Vector3) -> AABB:
-	return AABB(base - Vector3(0.5, 0.0, 0.5), Vector3(1.0, CLOUD_CELLS, 1.0))
+	var half := CLOUD_CELLS * 0.5
+	return AABB(base - Vector3(half, 0.0, half), Vector3.ONE * CLOUD_CELLS)

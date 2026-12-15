@@ -1,5 +1,6 @@
-// SmokeCloud's look: a rounded, lumpy, opaque white puff (SmokeCloud sets its
-// size). The box mesh (subdivided) is pulled onto a rounded box, then pushed
+// SmokeCloud's look: a lumpy, opaque white block (SmokeCloud sets its size).
+// The box mesh (subdivided) is pulled onto a box with slightly rounded corners,
+// so its sides stay flat and parallel to the cell walls, then pushed
 // in and out by slowly drifting noise. The surface is cartoon-shaded: big,
 // smooth-edged blobs in a few flat steps of grey on white, not soft patches. Drawn from both sides
 // so a camera inside sees only white.
@@ -8,9 +9,9 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 
 // Half the puff's size (mesh space), how round its corners are, and how far
 // the lumps rise and sink (metres).
-uniform float half_size = 0.59;
-uniform float corner_radius = 0.28;
-uniform float lump_depth = 0.06;
+uniform float half_size = 1.55;
+uniform float corner_radius = 0.2;
+uniform float lump_depth = 0.04;
 uniform float drift_speed = 0.15;
 
 varying vec3 noise_pos;

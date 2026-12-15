@@ -1,9 +1,10 @@
 class_name SmokeCloud
 extends Node3D
 
-## A smoke cloud over one grid cell (SmokeThrow.cloud_box): a rounded, lumpy
-## puff VISUAL_SIZE across, a bit bigger than the cell, sitting on the cell's
-## floor, cartoon-shaded with flat grey blobs (smoke_cloud.gdshader). Opaque white, so nothing
+## A smoke cloud filling SmokeThrow.cloud_box (3 x 3 x 3 cells): a lumpy
+## block VISUAL_SIZE across, a touch bigger than the box, sitting on the
+## landing cell's floor. It is never rotated, so its flat sides stay parallel
+## to the cell walls; cartoon-shaded with flat grey blobs (smoke_cloud.gdshader). Opaque white, so nothing
 ## behind it shows, and drawn from inside too, so a camera in the cloud sees
 ## only white. It has no collision: players walk
 ## through it and build in it. It pops out of the grenade, holds, then
@@ -16,10 +17,11 @@ const POP_TIME := 0.25
 const SHRINK_TIME := 0.6
 ## The size it pops out from and shrinks back to (share of full).
 const START_SCALE := 0.15
-## The puff's size (metres): 1.2x the 1 m cell, so it spills over its edges.
-const VISUAL_SIZE := 1.2
-## Mesh subdivisions per side, so the shader can round and lump it.
-const SUBDIVISIONS := 14
+## The block's size (metres): the 3 m box plus a little, so it covers the
+## pieces' edges without reaching far into the next cells.
+const VISUAL_SIZE := SmokeThrow.CLOUD_CELLS + 0.1
+## Mesh subdivisions per side, so the shader can lump it.
+const SUBDIVISIONS := 36
 const SHADER := preload("res://player/smoke_cloud.gdshader")
 
 static var _material: ShaderMaterial
@@ -36,6 +38,7 @@ func pop(base: Vector3, lifetime := SmokeThrow.CLOUD_TIME) -> void:
 	var box := SmokeThrow.cloud_box(base)
 	# Centred over the cell, resting on its floor.
 	global_position = Vector3(box.get_center().x, box.position.y + VISUAL_SIZE * 0.5, box.get_center().z)
+	global_basis = Basis.IDENTITY  # grid-aligned whatever the thrower faced
 	_body = MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE * VISUAL_SIZE

@@ -66,10 +66,13 @@ func test_landing_cell_and_cloud_box() -> bool:
 	)
 	# Stopped on the face of something at x = 3.5, flying +X: the cell in front of it.
 	t.check_eq(SmokeThrow.landing_cell(Vector3(3.5, -0.6, 0.0), Vector3(8, 0, 0)), Vector3(3, -1, 0), "on a wall face")
-	t.check_eq(SmokeThrow.cloud_cells(Vector3(2, -1, 0)), [Vector3(2, -1, 0)], "one cell")
+	var cells := SmokeThrow.cloud_cells(Vector3(2, -1, 0))
+	t.check_eq(cells.size(), 27, "3 x 3 x 3 cells")
+	t.check(cells.has(Vector3(1, -1, -1)) and cells.has(Vector3(3, 1, 1)), "centred across, rising from the floor")
+	t.check(not cells.has(Vector3(2, -2, 0)), "nothing below the landing cell")
 	var box := SmokeThrow.cloud_box(Vector3(2, -1, 0))
-	t.check(box.position.is_equal_approx(Vector3(1.5, -1, -0.5)), "box starts at the floor's corner")
-	t.check(box.size.is_equal_approx(Vector3(1, 1, 1)), "exactly 1 x 1 x 1")
+	t.check(box.position.is_equal_approx(Vector3(0.5, -1, -1.5)), "box starts on cell walls")
+	t.check(box.size.is_equal_approx(Vector3(3, 3, 3)), "exactly 3 x 3 x 3")
 	t.check_eq(SmokeThrow.standing_cell(Vector3(3.2, -0.62, 0.1)), Vector3(3, -1, 0), "standing on floor (3, -1, 0)")
 	var weak := SmokeThrow.launch_velocity(Vector3.FORWARD * 9.0, 0.0).length()
 	var strong := SmokeThrow.launch_velocity(Vector3.FORWARD, 7.0).length()
@@ -119,7 +122,10 @@ func test_thrown_smoke_pops_one_cell() -> bool:
 	t.check(clouds.size() == 1, "one cloud")
 	if clouds.size() == 1:
 		var centre := clouds[0].global_position
-		t.check(is_equal_approx(centre.y, -1.0 + SmokeCloud.VISUAL_SIZE * 0.5), "resting on the floor, in one cell")
+		t.check(
+			is_equal_approx(centre.y, -1.0 + SmokeCloud.VISUAL_SIZE * 0.5), "resting on the floor, centred on the cell"
+		)
+		t.check(clouds[0].global_basis.is_equal_approx(Basis.IDENTITY), "grid-aligned, not turned")
 		t.check(
 			is_equal_approx(centre.x, roundf(centre.x)) and is_equal_approx(centre.z, roundf(centre.z)), "on the grid"
 		)

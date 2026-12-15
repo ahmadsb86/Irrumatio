@@ -221,7 +221,7 @@ player/smoke_throw.gd          SmokeThrow: smoke rules (count per life, launch s
 player/thrown_smoke.gd         ThrownSmoke: a flying smoke grenade on every peer; the server's copy reports the landing
 player/impulse_throw.gd        ImpulseThrow: impulse rules (count per life, blast radius, push)
 player/impulse_blast.gd        ImpulseBlast: the blue flash where an impulse grenade goes off (every peer)
-player/smoke_cloud.gd          SmokeCloud: opaque white 1.2 m cartoon puff on one cell, no collision (every peer, no RPC); look in smoke_cloud.gdshader
+player/smoke_cloud.gd          SmokeCloud: opaque white 3x3x3-cell grid-aligned cartoon block, no collision (every peer, no RPC); look in smoke_cloud.gdshader
 player/melee_hit_area.gd       MeleeHitArea: bat hit area (centre-screen box), knockback [owner only]
 player/hit_box_overlay.gd      HitBoxOverlay: hit box corners (red, with the crosshair, when an opponent is in reach) [owner only]
 player/knockback_vignette.gd   KnockbackVignette: red (purple after a heavy hit) screen edges while knocked back [owner only]
@@ -382,8 +382,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   checks sender, heavy stun, count and direction; every peer flies the same
   `ThrownSmoke`, and the server's copy decides the landing cell
   (`SmokeThrow.landing_cell`) and broadcasts `pop_smoke`. The cloud
-  (`SmokeCloud`) sits on that one cell (the space over the floor at that cell),
-  drawn `VISUAL_SIZE` (1.2 m) so it spills a little past the cell, for
+  (`SmokeCloud`) fills a 3 x 3 x 3 cell cube (`SmokeThrow.CLOUD_CELLS`):
+  centred on the landing cell across and rising from its floor, never rotated,
+  so its sides lie on cell walls. It is drawn `VISUAL_SIZE` (3.1 m), for
   `CLOUD_TIME` (8 s). It is opaque white from inside and out with flat, curved
   grey shapes in a few shades (cartoon, not realistic), and has no collision,
   so it blocks sight only, not movement, building or hits.
