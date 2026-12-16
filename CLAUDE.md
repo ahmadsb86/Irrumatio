@@ -263,6 +263,7 @@ ai/ai_nav.gd, ai_steer.gd      AiNav / AiSteer: walk graph + search, a plan's ke
 ai/ai_macro_obs.gd, _net.gd    AiMacroObs / AiMacroNet: copies of rl/mobs.py and rl/mnet.py; tools/ai_macro_parity.gd checks
 ai/ai_sight.gd, ai_throw.gd    AiSight: line of sight + last-seen memory (sim/sight.py); AiThrow: grenade options [owner only]
 ai/ai_vision.gd                AiVision: --ai-vision=PATH writes the bot's view for python -m rl.viz --live [owner only]
+ai/ai_game_record.gd           AiGameRecord: --ai-record=PATH records a whole bot game (python -m rl.viz --showcase) [owner only]
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
 ```

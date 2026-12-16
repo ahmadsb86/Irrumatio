@@ -20,8 +20,11 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        the host's feet, and the host reports being blasted unhurt
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
-#   --ai=POLICY          with --join: the trained policy plays this client's player
-#                        (ai/ai_pilot.gd, tools/play_vs_ai.ps1)
+#   --ai=POLICY          the trained policy plays this peer's player (with --join, or
+#                        --host for the showcase) (ai/ai_pilot.gd, tools/play_vs_ai.ps1)
+#   --ai-vision=PATH     the bot writes what it knows each decision (python -m rl.viz --live)
+#   --ai-record=PATH     the bot records the whole game for the viewer, until --ai-game-to=N
+#                        points or --ai-game-seconds=S (python -m rl.viz --showcase)
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()

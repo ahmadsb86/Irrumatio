@@ -27,6 +27,7 @@ var _steer := AiSteer.new()
 var _sight := AiSight.new()
 var _sight_fresh := true  # a round (re)started: the memory restarts at the next decision
 var _vision_path := ""
+var _record: AiGameRecord  # --ai-record: a whole game for the viewer (rl/viz/showcase.py)
 
 
 static func start(main: Node, path: String) -> void:
@@ -42,6 +43,7 @@ static func start(main: Node, path: String) -> void:
 		if arg.begins_with("--ai-vision="):
 			pilot._vision_path = arg.trim_prefix("--ai-vision=")
 			print("[ai] writing the bot's view to %s (python -m rl.viz --live)" % pilot._vision_path)
+	pilot._record = AiGameRecord.from_args(OS.get_cmdline_user_args())
 	main.add_child(pilot)
 	main.multiplayer.server_disconnected.connect(main.get_tree().quit)
 	print("[ai] macro pilot loaded %s" % loaded.source)
@@ -103,9 +105,21 @@ func _decide(snap: Dictionary, mine: int) -> void:
 	_last_option = AiMacroNet.sample(net.logits(obs), _rng)
 	_steer.start(pl.plan(_last_option), pl.nav, pl.node)
 	_decide_ms = (Time.get_ticks_usec() - start) / 1000.0
+	var option_name := AiPlan.NAMES[AiPlan.category(_last_option)]
 	if not _vision_path.is_empty():
 		var t := (Time.get_ticks_msec() - _round_start_ms) / 1000.0
-		AiVision.write(_vision_path, AiVision.frame(snap, mine, t, AiPlan.NAMES[AiPlan.category(_last_option)]))
+		AiVision.write(_vision_path, AiVision.frame(snap, mine, t, option_name))
+	if _record != null and _record.add(AiVision.frame(snap, mine, 0.0, option_name), _score(), _opponent() != null):
+		print("[ai] game over %s, saved %s" % [_score(), _record.path])
+		get_tree().quit()
+
+
+## Points of the host's side and the other side.
+func _score() -> Array:
+	var out := [0, 0]
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		out[AiSenses.me_index(node as Player)] += (node as Player).points
+	return out
 
 
 ## Updates the memory of the opponent and puts it in `snap` (snap["memory"][mine]).

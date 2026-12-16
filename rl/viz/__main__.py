@@ -2,6 +2,7 @@
 
     python -m rl.viz --run NAME     replays recorded late in a strain run (runs/NAME/replays)
     python -m rl.viz --live         the bot's view during a real match (tools/play_vs_ai.ps1 -Vision)
+    python -m rl.viz --showcase 3   whole bot-v-bot games (first to 7) played in the real game
 
 Replays: the match JSONs are embedded into one HTML file next to them, which
 opens in the browser and works offline. Live: a small local web server on
@@ -25,7 +26,10 @@ def build(run: str) -> Path:
     files = sorted(folder.glob("match_*.json"))
     if not files:
         raise SystemExit(f"no replays in {folder}: they are recorded in the last --record-minutes of python -m rl.strain")
-    matches = [json.loads(f.read_text()) for f in files]
+    return write_viewer([json.loads(f.read_text()) for f in files], folder)
+
+
+def write_viewer(matches: list, folder: Path) -> Path:
     html = (HERE / "viewer.html").read_text(encoding="utf-8")
     data = json.dumps({"matches": matches}, separators=(",", ":")).replace("</", "<\\/")
     html = html.replace("<script>\n", f"<script>window.SIM_DATA = {data};</script>\n<script>\n", 1)
@@ -74,9 +78,24 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--state", default=str(LIVE_FILE), help="the file the game's bot writes (live mode)")
     ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--showcase", type=int, default=0, help="play this many whole games in the real game")
+    ap.add_argument("--to", type=int, default=7, help="showcase: points to win")
+    ap.add_argument("--max-minutes", type=float, default=10.0, help="showcase: stop a game after this long")
+    ap.add_argument("--policy", default="res://ai/macro_policy.json")
     a = ap.parse_args()
     if a.live:
         serve(a.port, Path(a.state))
+        return
+    if a.showcase:
+        from . import showcase
+
+        games = showcase.load(showcase.play(a.showcase, a.to, a.max_minutes, a.policy))
+        if not games:
+            raise SystemExit("no games recorded (see the bot logs: run tools\\play_vs_ai.ps1 to check the bot loads)")
+        out = write_viewer(games, showcase.OUT)
+        print(f"viewer: {out}")
+        if not a.no_open:
+            webbrowser.open(out.as_uri())
         return
     if not a.run:
         ap.error("give --run NAME or --live")

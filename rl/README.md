@@ -49,7 +49,8 @@ against itself, snapshots and scripted bots. In the last `--record-minutes`
 
 ```
 python -m rl.strain --run NAME --minutes 60       # writes runs/NAME/replays/*.json at the end
-python -m rl.viz --run NAME                       # opens the replays in the browser
+python -m rl.viz --run NAME                       # opens the replays in the browser (pieces of rounds)
+python -m rl.viz --showcase 3                     # after mexport: 3 whole games, first to 7, in the real game
 python -m rl.mexport --run NAME --file best.pt --parity 24
 tools\play_vs_ai.ps1 -Vision                     # play it; a second tab shows what the bot sees
 ```
