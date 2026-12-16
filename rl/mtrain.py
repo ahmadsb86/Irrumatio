@@ -22,6 +22,7 @@ from . import league as L
 from . import mobs
 from . import ppo
 from .menv import MacroEnv
+from .nmenv import NativeMacroEnv
 from .mnet import MacroPolicy
 from .train import EVENTS, GATE, GATE_MIN_ROUNDS, RUNS, cool_down, gpu_temp
 from .env import Rewards
@@ -45,7 +46,14 @@ def parse() -> argparse.Namespace:
     ap.add_argument("--no-compile", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-gpu-temp", type=int, default=80, help="pause training while the GPU is hotter (C)")
+    ap.add_argument("--native", action="store_true", help="the compiled sim and macro bot on the CPU (rl/nmenv.py)")
     return ap.parse_args()
+
+
+def bot_kinds(lg: L.League) -> torch.Tensor:
+    """(E, 2) the scripted bot (bots.py kind) each slot plays, -1 = none."""
+    bot = ((lg.opp >= L.BOT) & (lg.opp < L.MEMBER))[:, None] & ~lg.macro_rows()
+    return torch.where(bot, (lg.opp - L.BOT)[:, None].expand_as(bot), -1)
 
 
 class Trainer:
@@ -58,7 +66,8 @@ class Trainer:
         if not a.no_compile:
             fast.enable()
         self.s = ppo.Settings(steps=a.steps, gamma=0.99)
-        self.env = MacroEnv(a.envs, self.dev, a.round_seconds, seed=a.seed, rewards=SHAPING)
+        env_cls = NativeMacroEnv if a.native else MacroEnv
+        self.env = env_cls(a.envs, self.dev, a.round_seconds, seed=a.seed, rewards=SHAPING)
         self.league = L.League(a.envs, self.dev, seed=a.seed + 1)
         self.league.assign(torch.ones(a.envs, dtype=torch.bool, device=self.dev))
         self.policies = [MacroPolicy().to(self.dev) for _ in L.AGENTS]
@@ -167,7 +176,10 @@ class Trainer:
             option, logp, value = self.act(obs, learn)
             buf.obs[t], buf.act[t] = obs.reshape(2 * E, -1).half(), option.view(-1, 1)
             buf.logp[t], buf.value[t], buf.learn[t] = logp, value, learn.reshape(-1)
-            obs, r, done, info = self.env.step(option, lg.macro_rows(), low=lambda: lg.bot_actions(self.env.m))
+            if self.a.native:  # the scripted bots run in C++
+                obs, r, done, info = self.env.step(option, lg.macro_rows(), low_kinds=bot_kinds(lg))
+            else:
+                obs, r, done, info = self.env.step(option, lg.macro_rows(), low=lambda: lg.bot_actions(self.env.m))
             buf.reward[t] = r.reshape(-1)
             buf.done[t] = done[:, None].expand(E, 2).reshape(-1)
             main = (learn & (lg.agent == L.MAIN)[:, None]).float()

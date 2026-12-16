@@ -26,6 +26,7 @@ from . import ppo
 from . import tactics as T
 from .env import Rewards
 from .menv import MacroEnv
+from .nmenv import NativeMacroEnv
 from .mnet import MacroPolicy
 from .train import RUNS, cool_down
 from .viz import hook
@@ -53,6 +54,7 @@ def parse() -> argparse.Namespace:
     ap.add_argument("--record-minutes", type=float, default=25.0, help="record rounds for python -m rl.viz in the last N minutes")
     ap.add_argument("--record-matches", type=int, default=8)
     ap.add_argument("--record-envs", type=int, default=6)
+    ap.add_argument("--native", action="store_true", help="the compiled sim and macro bot on the CPU (rl/nmenv.py)")
     return ap.parse_args()
 
 
@@ -64,7 +66,7 @@ class Trainer:
         torch.manual_seed(a.seed)
         fast.enable()
         self.s = ppo.Settings(steps=a.steps, gamma=0.99, lr=3e-4, lr_end=5e-5, entropy=0.005, entropy_end=0.002)
-        self.env = MacroEnv(a.envs, self.dev, seed=a.seed, rewards=REWARDS)
+        self.env = (NativeMacroEnv if a.native else MacroEnv)(a.envs, self.dev, seed=a.seed, rewards=REWARDS)
         self.env.shaping = 0.0
         self.env.late = 1.0
         self.policy = MacroPolicy().to(self.dev)
@@ -120,7 +122,7 @@ class Trainer:
         d = Categorical(logits=logits)
         option = d.sample()
         logp = d.log_prob(option)
-        teacher = T.act(T.TACTICIAN, m, info)
+        teacher = T.act(T.TACTICIAN, m, info).to(self.dev)  # (the native env's match is on the CPU)
         if self.phase == 1:
             follow = torch.rand(E, 2, generator=self.g, device=self.dev) < self.follow_share()
             option = torch.where(follow.reshape(-1), teacher.reshape(-1), option)
@@ -128,7 +130,7 @@ class Trainer:
         # Opponent slots.
         other = (~self.learner_rows())
         kinds = torch.where(self.opp >= 0, self.opp, -1)[:, None].expand(E, 2)
-        scripted = T.act_mixed(torch.where(other, kinds, -1), m, info)
+        scripted = T.act_mixed(torch.where(other, kinds, -1).to(m.device), m, info).to(self.dev)
         option = torch.where(other & (kinds >= 0), scripted, option)
         for i, snap in enumerate(self.snaps):
             envs = torch.nonzero((self.opp == SNAP) & (self.snap_idx == i)).squeeze(1)
