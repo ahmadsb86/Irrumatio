@@ -32,13 +32,13 @@ FLAGS = ["-O2", "-std=c++17", "-fopenmp", "-shared", "-ffp-contract=off", "-fno-
 
 
 def sources() -> list[Path]:
-    return sorted(SRC.glob("*.cpp")) + sorted(SRC.glob("rl/*.cpp"))
+    return sorted(SRC.glob("*.cpp")) + sorted(SRC.glob("rl/*.cpp")) + sorted(SRC.glob("fb/*.cpp"))
 
 
 def build(out: Path = OUT, force: bool = False, defines: tuple = ()) -> Path:
     """Compiles sim/cpp into one DLL (when a source or header is newer)."""
     out = Path(out)
-    deps = sources() + sorted(SRC.glob("*.h")) + sorted(SRC.glob("rl/*.h"))
+    deps = sources() + sorted(SRC.glob("*.h")) + sorted(SRC.glob("rl/*.h")) + sorted(SRC.glob("fb/*.h"))
     if not force and out.exists() and out.stat().st_mtime >= max(p.stat().st_mtime for p in deps):
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
