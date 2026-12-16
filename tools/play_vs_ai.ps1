@@ -1,19 +1,20 @@
-# Play against the trained bot (ai/macro_policy.json, from python -m rl.mexport).
+# Play against the trained bot (ai/free_policy.json, from python -m rl.free.fexport).
 #   powershell -ExecutionPolicy Bypass -File tools\play_vs_ai.ps1
 # Starts the game windowed as the host (you), then a headless second game that
 # joins it and lets the bot play that player. Close your window to end; the
 # bot's game quits when the host goes away.
 #   -NoHost       you already host in the editor or a game: only start the bot
 #   -Port N       port to host / join on (default 9999, the menu's default)
-#   -Policy PATH  another exported policy (res:// or absolute path)
+#   -Policy PATH  another exported policy (res:// or absolute path), e.g. the old
+#                 macro bot: -Policy res://ai/macro_policy.json
 #   -Bots N       how many bots join against you (1 to 3; default 1): 1v2, 1v3
-#   -Vision       also open the first bot's view in the browser: a top-down map of
+#   -Vision       (macro bot only) also open the first bot's view in the browser: a top-down map of
 #                 what it knows (python -m rl.viz --live; needs Python)
 
 param(
     [switch]$NoHost,
     [int]$Port = 9999,
-    [string]$Policy = "res://ai/macro_policy.json",
+    [string]$Policy = "res://ai/free_policy.json",
     [ValidateRange(1, 3)][int]$Bots = 1,
     [switch]$Vision
 )
