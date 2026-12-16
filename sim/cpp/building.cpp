@@ -144,7 +144,7 @@ static void plan_build(M m, int p, int kind, double ray_max, BuildPlan* r) {
   i64 c[3] = {(i64)nearbyintf(r->cell[0]), (i64)nearbyintf(r->cell[1]), (i64)nearbyintf(r->cell[2])};
   float dx = (float)c[0] - pos[0], dy = (float)c[1] - pos[1], dz = (float)c[2] - pos[2];
   bool in_reach = (double)sqrtf(dx * dx + dy * dy + dz * dz) <= SERVER_REACH + BUILD_REACH_SLACK;
-  r->line = c[1] == LINE_Y && c[2] == 0 && c[0] >= 0 && c[0] < LINE_LENGTH;
+  r->line = seed_cell(m.b->line, c[0], c[1], c[2]);  // rebuilding the start is free
   bool quota_ok = r->line || m.w_quota(p) >= build_cost(c[1]);
   float zero[3] = {0, 0, 0};
   r->allowed = is_allowed(m, kind, c, kind == RAMP ? f : zero);

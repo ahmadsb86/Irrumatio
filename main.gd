@@ -38,8 +38,11 @@ func _ready() -> void:
 		multiplayer.connected_to_server.connect(func() -> void: print("[net] connected to server"))
 		multiplayer.connection_failed.connect(func() -> void: print("[net] connection failed"))
 		_on_join_pressed.call_deferred()
-	if "--smoke-build" in args or "--smoke-hit" in args:
-		SeedLayout.with_line = true  # the scripted smoke steps walk the old line (set before the world exists)
+	var replay := false
+	for arg: String in args:
+		replay = replay or arg.begins_with("--replay=")
+	if "--smoke-build" in args or "--smoke-hit" in args or replay:
+		SeedLayout.with_line = true  # smoke steps and replay clips use the old line (set before the world exists)
 	if "--smoke-build" in args:
 		_smoke_build.call_deferred("--host" in args)
 	if "--smoke-hit" in args:

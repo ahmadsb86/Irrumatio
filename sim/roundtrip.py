@@ -109,7 +109,7 @@ def simulate(clips: list, device: str = "cpu"):
     Returns rows (N, T, 2, F), piece sets per tick and slam flags (N, T, 2)."""
     n = len(clips)
     T = clips[0].ticks
-    m = Match(n, device=device)
+    m = Match(n, device=device, line=True)  # replays start on the old line
     for i, c in enumerate(clips):
         m.apply_start(i, c.starts, c.pieces)
     bits = torch.tensor(np.stack([c.bits for c in clips], 1), device=m.device)
@@ -137,7 +137,7 @@ def simulate_native(clips: list):
 
     n = len(clips)
     T = clips[0].ticks
-    m = NativeMatch(n)
+    m = NativeMatch(n, line=True)  # replays start on the old line
     for i, c in enumerate(clips):
         m.apply_start(i, c.starts, c.pieces)
     bits = np.stack([c.bits for c in clips], 1).astype(np.int64)

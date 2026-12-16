@@ -33,7 +33,7 @@ def to_python(env: NativeMacroEnv, pm: Match | None = None):
     """The native state copied into a Python Match and Memory (same field names)."""
     nm = env.m
     if pm is None:
-        pm = Match(env.E, "cpu", slots=nm.world.kind.shape[1])
+        pm = Match(env.E, "cpu", slots=nm.world.kind.shape[1], line=True)
     for name, a in nm.arrays().items():
         if name.startswith("w_"):
             setattr(pm.world, name[2:], torch.from_numpy(a.copy()).to(getattr(pm.world, name[2:]).dtype))

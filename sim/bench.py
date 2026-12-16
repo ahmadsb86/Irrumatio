@@ -14,7 +14,7 @@ from .match import Match
 
 
 def bench(envs: int, steps: int, device: str, graph: bool) -> float:
-    m = Match(envs, device=device)
+    m = Match(envs, device=device, line=True)  # the old line, so numbers compare with earlier runs
     m.reset()
     run = GraphStep(m).step if graph else m.full_step
     g = torch.Generator(device="cpu").manual_seed(0)
@@ -40,7 +40,7 @@ def bench(envs: int, steps: int, device: str, graph: bool) -> float:
 def bench_native(envs: int, steps: int, threads: int) -> float:
     from .native import NativeMatch
 
-    m = NativeMatch(envs, threads=threads)
+    m = NativeMatch(envs, threads=threads, line=True)
     g = torch.Generator(device="cpu").manual_seed(0)
     bits = torch.randint(0, 32, (steps, envs, 2), generator=g)
     press = torch.rand(steps, envs, 2, generator=g)

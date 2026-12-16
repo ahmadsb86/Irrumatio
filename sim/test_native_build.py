@@ -220,7 +220,7 @@ def check_swings(m: Match, n, lib, rng, E: int) -> int:
 
 def _scene(lib_path: str, gap: float = 3.0, pitch: float = 0.0):
     """Player 1 at x = 5 facing +x, player 2 `gap` m ahead, both settled on the line."""
-    n = native.NativeMatch(1, slots=64, lib_path=lib_path)
+    n = native.NativeMatch(1, slots=64, lib_path=lib_path, line=True)
     n.pos = torch.tensor([[[5.0, -0.5, 0.0], [5.0 + gap, -0.5, 0.0]]])
     n.yaw = torch.tensor([[-math.pi / 2, math.pi / 2]])
     n.pitch = torch.tensor([[pitch, 0.0]])
@@ -293,8 +293,8 @@ def main() -> None:
     bad = 0
     for chunk in range(0, args.envs, 500):
         E = min(500, args.envs - chunk)
-        m = Match(E, slots=args.slots)
-        n = native.NativeMatch(E, slots=args.slots, lib_path=args.lib)
+        m = Match(E, slots=args.slots, line=True)  # the random states stand on the old line
+        n = native.NativeMatch(E, slots=args.slots, lib_path=args.lib, line=True)
         random_state(m, rng, args.slots - C.LINE_LENGTH)
         copy_to(m, n)
         bad += check_builds(m, n, lib, rng, E)

@@ -32,10 +32,10 @@ from .match_actions import ATTACK, EQUIP_BAT, EQUIP_BUILD, EQUIP_IMPULSE, EQUIP_
 
 
 class Match:
-    def __init__(self, envs: int, device="cpu", slots: int = 96):
+    def __init__(self, envs: int, device="cpu", slots: int = 96, line: bool = False):
         self.E = envs
         self.device = torch.device(device)
-        self.world = World.new(envs, slots, self.device)
+        self.world = World.new(envs, slots, self.device, line)
         z = lambda *s, dt=torch.float32: torch.zeros(envs, 2, *s, dtype=dt, device=self.device)  # noqa: E731
         self.pos, self.vel = z(3), z(3)
         self.yaw, self.pitch = z(), z()

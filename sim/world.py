@@ -38,7 +38,7 @@ class World:
         return self.cell.device
 
     @staticmethod
-    def new(envs: int, slots: int, device: torch.device) -> "World":
+    def new(envs: int, slots: int, device: torch.device, line: bool = False) -> "World":
         w = World(
             cell=torch.zeros(envs, slots, 3, dtype=torch.long, device=device),
             kind=torch.zeros(envs, slots, dtype=torch.long, device=device),
@@ -48,19 +48,22 @@ class World:
             quota=torch.full((envs, 2), C.PLAYER_SHARE, dtype=torch.long, device=device),
             damaged=torch.zeros(envs, slots, dtype=torch.bool, device=device),
         )
+        w.line = line  # start with the old line between the spawns (replays, old tests)
         w.reset(torch.ones(envs, dtype=torch.bool, device=device))
         return w
 
     def reset(self, envs: torch.Tensor) -> None:
-        """Back to the starting line (SeedLayout) in the masked environments."""
-        n = C.LINE_LENGTH
+        """Back to the start (SeedLayout.pieces) in the masked environments: the
+        two spawn floors, or the whole old line when self.line."""
+        xs = list(range(C.LINE_LENGTH)) if self.line else [0, C.LINE_LENGTH - 1]
+        n = len(xs)
         self.kind[envs] = C.EMPTY
         self.damaged[envs] = False
         self.owner[envs] = 0
         self.rdir[envs] = 0
         self.cell[envs] = 0
         line = torch.zeros(n, 3, dtype=torch.long, device=self.device)
-        line[:, 0] = torch.arange(n, device=self.device)
+        line[:, 0] = torch.tensor(xs, device=self.device)
         line[:, 1] = C.LINE_Y
         self.cell[envs, :n] = line
         self.seq[envs] = torch.arange(self.seq.shape[1], device=self.device)

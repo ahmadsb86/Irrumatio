@@ -66,7 +66,7 @@ def load(path: Path = OUT) -> ctypes.CDLL:
         lib.irr_new.restype = P
         lib.irr_new.argtypes = [I, I]
         for name, args in {
-            "irr_free": [P], "irr_bind": [P, P], "irr_set_threads": [I], "irr_set_bhop": [P, I],
+            "irr_free": [P], "irr_bind": [P, P], "irr_set_threads": [I], "irr_set_bhop": [P, I], "irr_set_line": [P, I],
             "irr_reindex": [P], "irr_reset": [P, P], "irr_run": [P, I, P, P, P, L],
             "irr_step_only": [P, P, P, P], "irr_run_timers": [P],
             "irr_world_add": [P, P, P, P, P, P, P], "irr_world_remove": [P, P, P, P, P],
@@ -149,7 +149,7 @@ class NativeWorld(_Fields):
 
 
 class NativeMatch(_Fields):
-    def __init__(self, envs: int, slots: int = 128, threads: int = 0, lib_path: Path = OUT):
+    def __init__(self, envs: int, slots: int = 128, threads: int = 0, lib_path: Path = OUT, line: bool = False):
         lib = load(lib_path)
         arrays = {}
         for name, dt, shape in fields(lib):
@@ -167,6 +167,7 @@ class NativeMatch(_Fields):
         object.__setattr__(self, "_ptrs", (ctypes.c_void_p * len(names))(*[arrays[n].ctypes.data for n in names]))
         lib.irr_bind(h, self._ptrs)
         lib.irr_set_threads(threads)
+        lib.irr_set_line(h, int(line))  # False: only the spawn floors (the game); True: the old line
         object.__setattr__(self, "world", NativeWorld(self))
         object.__setattr__(self, "tick", 0)
         self.reset()

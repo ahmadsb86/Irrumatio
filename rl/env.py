@@ -49,7 +49,7 @@ class Env:
     def __init__(self, envs: int, device="cuda", round_seconds: float = 20.0, seed: int = 0, rewards: Rewards | None = None):
         self.E = envs
         self.device = torch.device(device)
-        self.m = Match(envs, device=self.device)
+        self.m = Match(envs, device=self.device, line=True)  # the macro bot is built around the old line
         self.r = rewards or Rewards()
         self.dec = S.Decoder(self.device)
         self.g = torch.Generator(device=self.device).manual_seed(seed)

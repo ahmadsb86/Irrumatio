@@ -123,7 +123,11 @@ def _build(m, p: int, mask: torch.Tensor, kind: torch.Tensor, ray_max: torch.Ten
     # Server (request_floor / request_ramp).
     cellpos = target.round()
     in_reach = (pos - cellpos).norm(dim=-1) <= C.SERVER_REACH + C.BUILD_REACH_SLACK
-    line = (cellpos[:, 1] == C.LINE_Y) & (cellpos[:, 2] == 0) & (cellpos[:, 0] >= 0) & (cellpos[:, 0] < C.LINE_LENGTH)
+    line = (cellpos[:, 1] == C.LINE_Y) & (cellpos[:, 2] == 0)  # rebuilding the start is free
+    if m.world.line:
+        line = line & (cellpos[:, 0] >= 0) & (cellpos[:, 0] < C.LINE_LENGTH)
+    else:
+        line = line & ((cellpos[:, 0] == 0) | (cellpos[:, 0] == C.LINE_LENGTH - 1))
     quota_ok = line | (m.world.quota[envs, p] >= build_cost(cellpos))
     dir_for_rules = torch.where((k == C.RAMP)[:, None], facing, torch.zeros_like(facing))
     allowed = building.is_allowed(k, cellpos, dir_for_rules, cell, pkind, rdir)

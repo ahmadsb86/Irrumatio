@@ -97,6 +97,11 @@ constexpr double PLACE_EPS = 0.001;
 constexpr double FLOOR_THICKNESS = 0.1;
 constexpr int LINE_LENGTH = 24;
 constexpr int LINE_Y = -1;
+// A free starting cell: the spawn floors, or the whole old line when Batch::line is on.
+inline bool seed_cell(bool line, i64 x, i64 y, i64 z) {
+  if (y != LINE_Y || z != 0) return false;
+  return line ? (x >= 0 && x < LINE_LENGTH) : (x == 0 || x == LINE_LENGTH - 1);
+}
 constexpr double SPAWN_HEIGHT = 2.0;
 constexpr double SPAWN_YAW[2] = {-3.14159265358979323846 / 2, 3.14159265358979323846 / 2};
 constexpr int EMPTY = 0, FLOOR = 1, RAMP = 2;
@@ -195,6 +200,7 @@ struct Batch {
   int E = 0;  // matches
   int P = 0;  // piece slots per match
   bool bhop = false;  // bunny-hop chain (off in replays, like ReplayDriver)
+  bool line = false;  // start with the old line of floors between the spawns (replays, old tests)
 #define IRR_DECL(name, T, dt, shape) T* name = nullptr;
   IRR_FIELDS(IRR_DECL)
 #undef IRR_DECL

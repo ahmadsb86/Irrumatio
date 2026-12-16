@@ -70,12 +70,16 @@ void world_reset(M m) {
     c[0] = c[1] = c[2] = 0;
     m.seq(s) = s;
   }
-  for (int i = 0; i < LINE_LENGTH && i < P; i++) {
-    i64* c = m.cell(i);
+  // SeedLayout.pieces(): the two spawn floors, or the whole old line (Batch::line).
+  int n = 0;
+  for (int i = 0; i < LINE_LENGTH && n < P; i++) {
+    if (!seed_cell(m.b->line, i, LINE_Y, 0)) continue;
+    i64* c = m.cell(n);
     c[0] = i;
     c[1] = LINE_Y;
     c[2] = 0;
-    m.kind(i) = FLOOR;
+    m.kind(n) = FLOOR;
+    n++;
   }
   m.w_quota(0) = m.w_quota(1) = PLAYER_SHARE;
   world_reindex(m);

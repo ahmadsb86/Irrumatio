@@ -52,6 +52,7 @@ API void irr_bind(Batch* b, void** ptrs) {
 
 API void irr_set_threads(int n) { omp_set_num_threads(n > 0 ? n : omp_get_num_procs()); }
 API void irr_set_bhop(Batch* b, int on) { b->bhop = on != 0; }
+API void irr_set_line(Batch* b, int on) { b->line = on != 0; }
 
 // After Python changed world slots directly.
 API void irr_reindex(Batch* b) {

@@ -58,7 +58,7 @@ def _p(t: torch.Tensor):
 
 def native_match(envs: int, slots: int = 128, threads: int = 0, lib_path=native.OUT) -> native.NativeMatch:
     """A NativeMatch whose 0/1 byte fields read as bool tensors (like Match's)."""
-    m = native.NativeMatch(envs, slots=slots, threads=threads, lib_path=lib_path)
+    m = native.NativeMatch(envs, slots=slots, threads=threads, lib_path=lib_path, line=True)  # the macro bot's old line
     arrays = m.arrays()
     for name, a in list(arrays.items()):
         if a.dtype == np.uint8:
