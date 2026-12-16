@@ -143,7 +143,11 @@ expensive kind of bug in this project, so:
 - Local multiplayer: run two instances. One hosts and the other joins.
 - Host + client together: `tools/run_host_client.ps1` (main.gd accepts dev flags
   `--host`, `--join`, `--port=N`, `--smoke-seconds=N` after `--`).
-- Headless sim (Python/PyTorch, `sim/`): `python -m sim.roundtrip --both` replays
+- Compiled sim (C++, `sim/cpp/`, loaded by `sim/native.py`; builds itself with MSYS2 g++):
+  the game's exact rules, used for training. `python -m sim.bench --native` measures it. The
+  bot's planner, walk graph, pilot and observation are compiled too (`sim/cpp/rl/`,
+  `rl/nmenv.py`, checked against the Python by `python -m rl.test_native_macro`).
+- Headless sim round trip: `python -m sim.roundtrip --both` (compiled sim; `--torch` for the old PyTorch one) replays
   random inputs in the sim and the real game and compares every tick;
   `python -m sim.bench` measures throughput. See `sim/README.md`. A change to
   movement, building, combat, health or scoring rules needs the same change in
@@ -253,8 +257,10 @@ tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host 
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
                                players in one offline process (owns both), per-tick state recording
 player/player_keys.gd          PlayerKeys: per-player key reads (real keyboard, or a replay script)
-sim/                           Headless PyTorch match sim + round-trip checker (sim/README.md)
+sim/cpp/, sim/native.py        Compiled match sim (C++, the game's exact rules) + Python wrapper (sim/README.md)
+sim/                           Round-trip checker, old PyTorch sim (sim/README.md)
 rl/                            Self-play PPO on the sim, eval, report, export to ai/ (rl/README.md)
+rl/nmenv.py                    NativeMacroEnv: macro rounds on the compiled sim (--native in mtrain/strain)
 ai/ai_pilot.gd                 AiPilot: --ai=POLICY plays this client's player via ReplayDriver.apply_action [owner only]
 ai/ai_obs.gd, ai_net.gd        AiObs / AiNet: exact GDScript copies of rl/obs.py and rl/net.py (ai/policy.json)
 ai/ai_senses.gd                AiSenses: reads the game into the snapshot AiObs reads              [owner only]

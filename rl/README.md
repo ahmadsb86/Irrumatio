@@ -30,6 +30,14 @@ on a piece you built) fades out once the policy beats idle > 90% and runner
 The sim runs about 64k ticks/s at 8,192 matches on an RTX 3060, so each match
 gets about 8 ticks a second: a 20 s round takes about 7 minutes of wall time.
 
+## Compiled env (--native)
+
+`rl/nmenv.py` NativeMacroEnv runs whole macro decisions in C++ (`sim/cpp/rl/`: planner,
+walk graph, pilot, observation, scripted bots) on the compiled sim, one match per CPU
+thread: about 2.4M match-ticks/s on 24 threads against 4.4k for MacroEnv on the GPU. Add
+`--native` to `rl.mtrain` / `rl.strain`. `python -m rl.test_native_macro` checks it against
+the Python planner (`--bench` for speed).
+
 ## Macro bot (league training)
 
 The macro bot picks a plan about every 0.11 s (18 ticks) instead of keys, and
