@@ -61,7 +61,7 @@ func placement_to_build(kind: String) -> Dictionary:
 
 ## Where `kind` would go right now, without changing the selected piece.
 func placement_for(kind: String) -> Dictionary:
-	if BUILD_NEEDS_GROUND and (not player.is_on_floor() or grounded_time < GROUND_TIME_TO_BUILD):
+	if BUILD_NEEDS_GROUND and (not player.movement.on_floor() or grounded_time < GROUND_TIME_TO_BUILD):
 		return {}  # no building while airborne or mid-bhop
 	var origin := build_ray.global_position
 	var full := build_ray.to_global(build_ray.target_position) - origin
@@ -85,7 +85,7 @@ func facing() -> Vector3:
 
 ## Call every physics frame, after movement: tracks how long the player has stood still on the ground.
 func tick(delta: float) -> void:
-	grounded_time = grounded_time + delta if player.is_on_floor() else 0.0
+	grounded_time = grounded_time + delta if player.movement.on_floor() else 0.0
 
 
 ## Call every physics frame: outline the last piece while the build tool is held.

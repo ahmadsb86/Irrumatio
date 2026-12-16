@@ -21,7 +21,7 @@ func update_owned() -> void:
 	var velocity := player.velocity
 	var local_dir: Vector3 = velocity.rotated(Vector3.UP, -player.rotation.y)
 
-	if not player.is_on_floor():
+	if not player.movement.on_floor():
 		playback.travel("jump_start" if velocity.y > 0 else "jump_idle")
 	elif player.movement.is_sliding:
 		playback.travel("slice")

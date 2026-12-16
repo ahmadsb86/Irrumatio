@@ -47,7 +47,7 @@ static func _own(tree: SceneTree, p: Player) -> Dictionary:
 		"vel": _v(p.velocity),
 		"yaw": p.rotation.y,
 		"pitch": p.camera.rotation.x,
-		"on_floor": p.is_on_floor(),
+		"on_floor": p.movement.on_floor(),
 		"grounded": build.grounded_time if build != null else 0.0,
 		"health": p.health.current,
 		"quota": BuildWorld.of(tree).quota_left(_peer_of(p)),

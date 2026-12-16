@@ -77,7 +77,7 @@ func _player_row(p: Player) -> Array:
 		p.velocity.z,
 		p.rotation.y,
 		p.camera.rotation.x,
-		1.0 if p.is_on_floor() else 0.0,
+		1.0 if p.movement.on_floor() else 0.0,
 		p.health.current,
 		float(p.points),
 		p.movement.respawn_left,

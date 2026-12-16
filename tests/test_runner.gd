@@ -65,6 +65,9 @@ func _initialize() -> void:
 	var impulse_tests := ImpulseTests.new(self)
 	for t: String in ImpulseTests.TESTS:
 		suites[t] = impulse_tests
+	var grid_tests := GridBodyTests.new(self)
+	for t: String in GridBodyTests.TESTS:
+		suites[t] = grid_tests
 	var smoke_tests := SmokeTests.new(self)
 	for t: String in SmokeTests.TESTS:
 		suites[t] = smoke_tests
@@ -225,7 +228,7 @@ func test_ramp_yaw_matches_spawn() -> bool:
 # In game: standing on seed floor (0, -1, 0), floor (0, -1, -1) ahead.
 func test_floor_placement_looking_ahead() -> bool:
 	await _stand_at_edge()
-	check(player.is_on_floor(), "player is on the floor")
+	check(player.movement.on_floor(), "player is on the floor")
 	await _look(-0.4, 0.0)
 	var p := player.build_controller.placement_to_build(BuildController.FLOOR)
 	check_eq(p.get("pos"), Vector3(0, -1, -2), "floor goes past the floor ahead")
@@ -271,7 +274,7 @@ func test_building_in_the_air() -> bool:
 	player.velocity = Vector3(0, 2, 0)
 	await _physics_frames(2)
 	await _look(-0.4, 0.0)
-	check(not player.is_on_floor(), "player is airborne")
+	check(not player.movement.on_floor(), "player is airborne")
 	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "a floor can be built mid-air")
 	return true
 

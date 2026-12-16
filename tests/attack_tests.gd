@@ -242,21 +242,19 @@ func test_a_point_restarts_every_countdown() -> bool:
 # The speed shown is how far the body really moved: ~0 running into a wall,
 # the walk speed walking freely.
 func test_speed_is_the_distance_moved() -> bool:
-	var wall := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2, 2, 0.2)
-	shape.shape = box
-	wall.add_child(shape)
-	t.root.add_child(wall)
-	wall.global_position = Vector3(0, 0, -0.35)
+	# A ramp just ahead, side on, stands as a wall.
+	var p := t.player.global_position
+	var feet := p.y - GridBody.FEET_BELOW_ORIGIN
+	var cell := Vector3(roundf(p.x), roundf(feet) + 1.0, roundf(p.z) - 1.0)
+	var world := BuildWorld.of(t)
+	world.add_piece(cell, BuildWorld.ramp_type(Vector3(1, 0, 0)))
 	t.player.movement.keys.scripted = true
 	t.player.movement.keys.held_keys[KEY_W] = true
 	await _aim(0.0)
-	for i in 20:
+	for i in 40:
 		await t.physics_frame
 	t.check(t.player.movement.measured_speed < 0.1, "not moving (%.2f)" % t.player.movement.measured_speed)
-	wall.global_position = Vector3(0, 0, -5)
+	world.remove_piece(cell)
 	for i in 20:
 		await t.physics_frame
 	var start := t.player.global_position
@@ -265,5 +263,4 @@ func test_speed_is_the_distance_moved() -> bool:
 	var step := Vector2(moved.x, moved.z).length() * Engine.physics_ticks_per_second
 	t.check(t.player.movement.measured_speed > 2.0, "walking freely reads the walk speed")
 	t.check(is_equal_approx(t.player.movement.measured_speed, step), "exactly the distance moved per second")
-	wall.free()
 	return true

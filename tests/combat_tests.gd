@@ -159,7 +159,7 @@ func test_knockback_holds_fov_until_landing() -> bool:
 	t.check(t.player.movement.knocked_back, "knocked back after the push")
 	for i in 20:
 		await t.physics_frame
-	t.check(not t.player.is_on_floor(), "in the air from the push")
+	t.check(not t.player.movement.on_floor(), "in the air from the push")
 	t.check(is_equal_approx(t.player.camera.fov, fov), "FOV unchanged while knocked back")
 	for i in 400 + ceili(PlayerHealth.RESPAWN_DELAY * Engine.physics_ticks_per_second):  # may fall off and respawn
 		await t.physics_frame

@@ -191,6 +191,7 @@ player_smoke_net.gd            PlayerSmokeNet, Player's base class: smoke RPCs  
 player_impulse_net.gd          PlayerImpulseNet, Player's base class: impulse RPCs   [NETWORK]
                                (request_impulse, spawn_thrown_impulse, impulse_blast)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
+player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
@@ -246,6 +247,7 @@ tests/quota_tests.gd           Build points: 45 each of 90, height costs, refund
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
+tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
@@ -439,6 +441,16 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   health is a knockout, coming back up from below `RESPAWN_Y` a fall. With
   more than two players it can credit the wrong attacker; an exact kill feed
   needs a server event (a networking change: ask first).
+
+### Movement
+- The player's body is still a `CharacterBody3D` (its collider is what hit rays
+  find), but it never calls `move_and_slide`: `GridBody` moves it with fixed grid
+  rules read from `BuildWorld.registry` (see the top of `player/grid_body.gd`).
+  Ground is `PlayerMovement.on_floor()`, not `is_on_floor()`. Ramps are 0.1 m
+  slabs, so a body can walk a little way under a ramp's high end. Pieces only:
+  other colliders (a test's StaticBody3D) are not walls.
+- The PyTorch sim (`sim/`) still ports Godot's `move_and_slide`, so sim round
+  trips disagree on movement until the compiled sim copies `GridBody`.
 
 ### Collision layers
 - Players: layer bit 4. Buildables: layer bit 8.

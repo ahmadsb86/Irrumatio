@@ -42,6 +42,8 @@ var respawn_left := 0.0
 ## wall or a build reads as standing still (the HUD's Speedometer shows it).
 var measured_speed := 0.0
 var body: CharacterBody3D
+## The grid movement rules that move the body (in place of move_and_slide).
+var grid := GridBody.new()
 ## Held keys: the real keyboard, or a replay's script (PlayerKeys).
 var keys := PlayerKeys.new()
 ## Off in replays (ReplayDriver): the GPU simulator has no bunny-hop chain.
@@ -108,11 +110,11 @@ func physics_step(delta: float) -> void:
 	var h_speed := Vector2(body.velocity.x, body.velocity.z).length()
 	if (
 		not holding_movt_key
-		or (body.is_on_floor() and not keys.key(KEY_SPACE))
+		or (grid.on_floor and not keys.key(KEY_SPACE))
 		or (bhop_count > 0 and h_speed < prev_h_speed - 0.001)
 	):
 		bhop_count = 0
-	if body.is_on_floor():
+	if grid.on_floor:
 		time_on_ground += delta
 	else:
 		time_on_ground = 0.0
@@ -141,7 +143,7 @@ func physics_step(delta: float) -> void:
 		effective_move_dir = move_dir
 
 	# 2. Sliding
-	if SLIDE_ENABLED and keys.key(KEY_CTRL) and body.is_on_floor() and not is_sliding and move_dir != Vector3.ZERO:
+	if SLIDE_ENABLED and keys.key(KEY_CTRL) and grid.on_floor and not is_sliding and move_dir != Vector3.ZERO:
 		is_sliding = true
 		slide_timer = SLIDE_MAX_TIME
 		slide_vector = move_dir
@@ -159,9 +161,9 @@ func physics_step(delta: float) -> void:
 		target_vel_x = slide_vector.x * SLIDE_SPEED
 		target_vel_z = slide_vector.z * SLIDE_SPEED
 		weight = 8.0 * delta
-		if slide_timer <= 0 or not body.is_on_floor():
+		if slide_timer <= 0 or not grid.on_floor:
 			is_sliding = false
-	elif body.is_on_floor():
+	elif grid.on_floor:
 		weight = 10.0 * delta if is_drifting else 100.0 * delta
 
 	if knockback_timer > 0.0:
@@ -172,7 +174,7 @@ func physics_step(delta: float) -> void:
 	body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
 	body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
 
-	if keys.action("ui_accept") and body.is_on_floor():
+	if keys.action("ui_accept") and grid.on_floor:
 		# A bhop only counts when jumping right after landing.
 		if bhop_enabled and holding_movt_key and time_on_ground <= BHOP_GROUND_WINDOW:
 			bhop_count = mini(bhop_count + 1, BHOP_MAX_HOPS)
@@ -182,21 +184,33 @@ func physics_step(delta: float) -> void:
 		time_on_ground = 0.0
 		is_sliding = false
 
-	if not body.is_on_floor():
+	if not grid.on_floor:
 		body.velocity.y -= GRAVITY * delta
 
 	prev_h_speed = Vector2(body.velocity.x, body.velocity.z).length()
 	var before := body.global_position
-	body.move_and_slide()
+	grid.pos = before
+	grid.vel = body.velocity
+	grid.step(BuildWorld.of(body.get_tree()).registry, delta)
+	body.global_position = grid.pos
+	body.velocity = grid.vel
 	var moved := body.global_position - before
 	measured_speed = Vector2(moved.x, moved.z).length() / delta
 
-	if knocked_back and not _slam_seen:
-		_find_slam()
-	if knocked_back and knockback_timer <= 0.0 and body.is_on_floor():
+	# A slam is touching a piece anywhere but its walkable top: a wall or an
+	# underside. Only the first of each knockback is kept.
+	if knocked_back and not _slam_seen and grid.hit_cell != null:
+		slam_cell = grid.hit_cell
+		_slam_seen = true
+	if knocked_back and knockback_timer <= 0.0 and grid.on_floor:
 		knocked_back = false
 
 	_update_speed_feedback(delta, h_speed)
+
+
+## True when the body stood on a piece after its last physics step.
+func on_floor() -> bool:
+	return grid.on_floor
 
 
 ## Called when a knockback lands on this player (see player.gd receive_knockback_rpc).
@@ -219,22 +233,11 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 	body.global_position = spawn
 	body.rotation.y = yaw
 	body.velocity = Vector3.ZERO
+	grid.on_floor = false
 	is_sliding = false
 	knocked_back = false
 	knockback_timer = 0.0
 	respawned.emit()
-
-
-# A slam is touching a built piece anywhere but its walkable top: a wall-like
-# side or an underside. Landing on a floor or ramp is not a slam.
-func _find_slam() -> void:
-	for i in body.get_slide_collision_count():
-		var hit := body.get_slide_collision(i)
-		var cell: Variant = BuildWorld.piece_cell(hit.get_collider() as Node)
-		if cell != null and hit.get_normal().angle_to(Vector3.UP) > body.floor_max_angle + 0.01:
-			slam_cell = cell
-			_slam_seen = true
-			return
 
 
 # FOV widens with horizontal speed (but not from a knockback's push); speed
