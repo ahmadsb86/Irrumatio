@@ -14,3 +14,4 @@ __pycache__/
 sim/runs/
 __pycache__/
 runs/
+sim/cpp/build/

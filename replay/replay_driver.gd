@@ -102,7 +102,8 @@ static func apply_action(player: Player, action: Array) -> void:
 		keys.held_actions[&"ui_accept"] = true
 	if player.player_input == null or player.movement.respawn_left > 0.0:
 		return  # PlayerInput.handle ignores everything while waiting to respawn
-	# Order inside a tick: items, the attack release, then one press, then
+	# Order inside a tick: items, the attack release, the throw key (press,
+	# then release: both in one tick is a tap throw), then one press, then
 	# looking (the build ray still points where it did after the last physics
 	# tick, as in the game).
 	for pair: Array in [
@@ -115,6 +116,10 @@ static func apply_action(player: Player, action: Array) -> void:
 			player.player_input.handle(_key_event(pair[1]))
 	if ReplayClip.has_bit(bits, ReplayClip.BIT_RELEASE):
 		player.player_input.handle(_button_event(MOUSE_BUTTON_LEFT, false))
+	if ReplayClip.has_bit(bits, ReplayClip.BIT_THROW):
+		player.player_input.handle(_key_event(PlayerInput.THROW_KEY))
+	if ReplayClip.has_bit(bits, ReplayClip.BIT_THROW_RELEASE):
+		player.player_input.handle(_key_event(PlayerInput.THROW_KEY, false))
 	if ReplayClip.has_bit(bits, ReplayClip.BIT_FLOOR):
 		player.player_input.handle(_button_event(MOUSE_BUTTON_XBUTTON1))
 	elif ReplayClip.has_bit(bits, ReplayClip.BIT_RAMP):
@@ -132,10 +137,10 @@ static func apply_action(player: Player, action: Array) -> void:
 		player.camera.rotation.x = clampf(player.camera.rotation.x + pitch_change, -limit, limit)
 
 
-static func _key_event(code: Key) -> InputEventKey:
+static func _key_event(code: Key, pressed := true) -> InputEventKey:
 	var e := InputEventKey.new()
 	e.keycode = code
-	e.pressed = true
+	e.pressed = pressed
 	return e
 
 

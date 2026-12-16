@@ -1,5 +1,40 @@
 # sim: headless match simulator
 
+## The compiled sim (sim/cpp, sim/native.py)
+
+The sim training uses: C++ on the CPU, one match per thread (OpenMP), the
+whole tick in one compiled call. It runs the game's own rules: the grid
+movement of `player/grid_body.gd` and `player_movement.gd` line for line,
+with the same float32 / float64 roundings, and the body's yaw as the game
+holds it (Node3D.rotate_y accumulating a float32 basis, the stored scale on
+`rotation.y = yaw`). Movement and respawns come out bit-exact against the game.
+
+```
+python -m sim.native                                   # build (MSYS2 UCRT g++; also automatic)
+python -m sim.roundtrip --clips 48 --seconds 6 --both  # compiled sim vs the real game
+python -m sim.bench --native --envs 1024 4096          # throughput
+```
+
+State lives in numpy arrays shared with the C++ (`IRR_FIELDS` in
+`sim/cpp/irr.h`); `NativeMatch` shows them with `Match`'s field names as CPU
+torch tensors, so code written for `Match` reads it unchanged. Writing `yaw`
+from Python resets the body's basis like `rotation.y = yaw`; writing world
+slots directly needs `m.world.reindex()`. `roundtrip --torch` runs the old
+PyTorch sim below (move_and_slide physics, no longer what the game does).
+
+| File | What |
+|---|---|
+| irr.h | constants, the state layout, every part's functions |
+| world.cpp | piece slots, cell index, registry order, build points |
+| grid_body.cpp, movement.cpp | GridBody and PlayerMovement, the yaw basis |
+| geom.cpp | camera, piece and player ray casts |
+| building*.cpp, combat*.cpp, bat*.cpp | placement, swings, bat throws |
+| items.cpp, sight.cpp | grenades and clouds, line of sight and memory |
+| match.cpp, api.cpp | the tick, the C interface |
+| rl/ | the macro bot's planner, walk graph, pilot and observation |
+
+## The PyTorch sim (old)
+
 A batched PyTorch copy of an Irrumatio match: thousands of matches step at
 once on the GPU (or CPU). It's checked against the real game by round trips:
 the same inputs are replayed in Godot and every tick is compared.

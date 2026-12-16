@@ -92,6 +92,9 @@ def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
                     bits[min(t + int(rng.integers(1, 120)), ticks - 1), p] |= 2048  # let go: throw
             elif press < 0.55:
                 bits[t, p] |= 1024  # heavy swing, or drop a smoke
+            elif press < 0.6:
+                bits[t, p] |= 16384  # F: charge a bat throw
+                bits[min(t + int(rng.integers(0, 120)), ticks - 1), p] |= 32768  # F let go: throw
             if rng.random() < 0.15:
                 bits[t, p] |= (256, 512, 4096, 8192)[int(rng.integers(0, 4))]
             t += n
@@ -126,6 +129,45 @@ def simulate(clips: list, device: str = "cpu"):
         m.run_timers()
     print(f"sim events: hits {int(m.hits.sum())}, slams {int(m.slams.sum())}, deaths {int(m.deaths.sum())}, falls {int(m.falls.sum())}")
     return np.stack(rows, 1), pieces, np.stack(slams, 1), clouds
+
+
+def simulate_native(clips: list):
+    """simulate() on the compiled sim (sim/native.py): same outputs."""
+    from .native import NativeMatch
+
+    n = len(clips)
+    T = clips[0].ticks
+    m = NativeMatch(n)
+    for i, c in enumerate(clips):
+        m.apply_start(i, c.starts, c.pieces)
+    bits = np.stack([c.bits for c in clips], 1).astype(np.int64)
+    dyaw = np.stack([c.dyaw for c in clips], 1).astype(np.float64)
+    dpitch = np.stack([c.dpitch for c in clips], 1).astype(np.float64)
+    rows, pieces, slams, clouds = [], [], [], []
+    for t in range(T):
+        before = m.slams.clone()
+        m.step(bits[t], dyaw[t], dpitch[t])
+        rows.append(m.rows().numpy().copy())
+        pieces.append(_piece_sets(m))
+        clouds.append(_cloud_sets(m))
+        slams.append((m.slams != before).numpy())
+        m.run_timers()
+    print(f"sim events: hits {int(m.hits.sum())}, slams {int(m.slams.sum())}, deaths {int(m.deaths.sum())}, falls {int(m.falls.sum())}")
+    return np.stack(rows, 1), pieces, np.stack(slams, 1), clouds
+
+
+def max_gaps(rows, games, players) -> dict:
+    """Largest |sim - game| per field over every clip and tick (how exact it is)."""
+    out = {}
+    for i, game in enumerate(games):
+        if game is None:
+            continue
+        g = game["ticks"]
+        s = rows[i][: g.shape[0]][:, list(players)]
+        d = np.abs(s - g[:, list(players)]).reshape(-1, len(FIELDS)).max(0)
+        for k, name in enumerate(FIELDS):
+            out[name] = max(out.get(name, 0.0), float(d[k]))
+    return out
 
 
 def _cloud_sets(m: Match) -> list:
@@ -220,17 +262,22 @@ def main() -> None:
     ap.add_argument("--parallel", type=int, default=8)
     ap.add_argument("--device", default="cpu", help="cpu or cuda")
     ap.add_argument("--compile", action="store_true", help="fuse the hot kernels (sim/fast.py, needs Triton)")
+    ap.add_argument("--moves-only", action="store_true", help="only movement keys and looking (no presses)")
+    ap.add_argument("--torch", action="store_true", help="the old PyTorch sim (move_and_slide physics) instead of the compiled one")
     ap.add_argument("--work", default=str(Path(__file__).resolve().parent / "runs" / "roundtrip"))
     args = ap.parse_args()
     rng = np.random.default_rng(args.seed)
     ticks = int(args.seconds * C.TICKS_PER_SECOND)
     clips = [random_clip(rng, ticks, args.both) for _ in range(args.clips)]
+    if args.moves_only:
+        for c in clips:
+            c.bits &= 31
     t0 = time.time()
     if args.compile:
         from . import fast
 
         fast.enable()
-    rows, pieces, slams, clouds = simulate(clips, args.device)
+    rows, pieces, slams, clouds = simulate(clips, args.device) if args.torch else simulate_native(clips)
     t1 = time.time()
     games = run_clips(clips, Path(args.work), args.parallel)
     t2 = time.time()
@@ -248,6 +295,8 @@ def main() -> None:
         status = "ok  " if r["ok"] else "FAIL"
         detail = "" if r["ok"] else f" at tick {r['tick']}: {r['what']}"
         print(f"clip {i:3d} {status} worst position gap {r['worst_pos'] * 100:.2f} cm{detail}")
+    gaps = max_gaps(rows, games, players)
+    print("largest gaps: " + ", ".join(f"{k} {v:.2g}" for k, v in gaps.items() if v > 0))
     print(f"{passed}/{len(clips)} clips match, {noise} more differ only by edge contact noise. sim {t1 - t0:.1f} s, game {t2 - t1:.1f} s")
 
 

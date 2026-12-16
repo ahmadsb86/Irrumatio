@@ -31,6 +31,10 @@ const BIT_HEAVY := 1024
 const BIT_RELEASE := 2048
 const BIT_EQUIP_SMOKE := 4096
 const BIT_EQUIP_IMPULSE := 8192
+## The throw key (F) pressed: takes the bat out and charges a throw.
+const BIT_THROW := 16384
+## The throw key (F) let go: throws the bat being charged.
+const BIT_THROW_RELEASE := 32768
 
 var ticks := 0
 ## Start state per player: {} to keep the normal spawn.
