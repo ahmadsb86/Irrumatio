@@ -45,6 +45,9 @@ static func start_from_args(main: Node, args: PackedStringArray) -> void:
 			path = arg.trim_prefix("--ai=")
 	if path.is_empty():
 		return
+	if AiFreeNet.is_free(path):
+		AiFreePilot.start(main, path)
+		return
 	if AiMacroNet.is_macro(path):
 		AiMacroPilot.start(main, path)
 		return
