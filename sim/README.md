@@ -49,9 +49,8 @@ breaks it), smoke and impulse grenades (charge, flight, landing cell, 1.5 m
 clouds, the impulse push), slams, damage, respawn delays and scoring.
 `sight.py` is what each player can see of the other (past builds and smoke)
 and a memory of where it was last seen, for the bot.
-Slams use one rule in both: a hit whose knockback path (horizontal push speed
-x 0.35 s + radius) is blocked by a piece adds 20 damage (`combat.slams`,
-`player/slam_rule.gd`). Build points: 45 per player out of 90; a build costs 1 on the line's layer and
+There is no slam damage: a hit into a build deals the hit's damage only (the
+`slams` counter stays, always 0). Build points: 45 per player out of 90; a build costs 1 on the line's layer and
 the next, 2 on the two above, and so on; breaking one gives the breaker its cost.
 Physics runs at 165 Hz and is a port of Godot's `move_and_slide` and motion test
 (`body.py`, `collide.py`). Contacts are a port of GodotPhysics3D's

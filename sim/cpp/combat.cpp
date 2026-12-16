@@ -23,7 +23,7 @@ struct Grid {
 const Grid GRID;
 
 struct Swing {
-  bool targeted = false, lands = false, slam = false;
+  bool targeted = false, lands = false;
   float push[3] = {0, 0, 0};
 };
 
@@ -153,7 +153,7 @@ void do_swing(M m, int p, bool heavy) {
 }  // namespace irr
 
 // Test hooks (sim/test_native_build.py): a swing's verdict without applying it
-// (flags: 1 targeted, 2 lands, 4 slam; push = the knockback before the
+// (flags: 1 targeted, 2 lands; push = the knockback before the
 // health multiplier), and a whole swing.
 extern "C" __declspec(dllexport) int irr_test_plan_swing(irr::Batch* b, int e, int p, int heavy, float* push) {
   irr::Swing r;

@@ -2,7 +2,7 @@ class_name PlayerCombatNet
 extends PlayerBuildNet
 
 ## The server side of hits on the player's networking: applying a hit
-## (knockback, damage, slams, stun), health, and refusing actions while
+## (knockback, damage, stun), health, and refusing actions while
 ## stunned. Player (player.gd) extends this, so these RPCs live on the same
 ## player node with the same names as before, and every peer runs it. The
 ## swing and throw requests themselves stay in player.gd (they need its
@@ -69,8 +69,6 @@ func _server_apply_hit(target: PlayerCombatNet, knockback_vector: Vector3, damag
 	var owner_peer := target.synchronizer.get_multiplayer_authority()
 	var push := knockback_vector.limit_length(MeleeHitArea.KNOCKBACK_STRENGTH)  # never trust the client's size
 	push *= PlayerHealth.knockback_multiplier(target.health.current)  # hurt players fly further
-	if SlamRule.slams(target.global_position, push, BuildWorld.of(get_tree()).registry):
-		damage += SlamRule.SLAM_DAMAGE  # a build blocks the knockback: slammed into it
 	target.receive_knockback_rpc.rpc_id(owner_peer, push)
 	target.set_stunned.rpc(AttackRules.STUN_TIME, heavy)  # every hit stuns; heavy ones also stop hitting
 	target._take_hit_damage(damage)
@@ -116,7 +114,7 @@ func set_health(value: float) -> void:
 
 
 # The owning peer saw its knocked-back player slam into a build. Retired: the
-# server scores slams at the hit (SlamRule), so this scores nothing (PlayerHealth).
+# game has no slam damage any more, so this scores nothing (PlayerHealth).
 @rpc("any_peer", "call_local", "reliable")
 func report_slam(cell: Vector3) -> void:
 	if not multiplayer.is_server() or not _sender_owns_me():

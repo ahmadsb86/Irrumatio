@@ -205,7 +205,6 @@ player/player_score.gd         PlayerScore: pure rule for standing on the oppone
 player/hud/match_hud.gd        MatchHud: team scores, builds left, respawn countdown  [owner only]
 player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purple heavy, fades in/out [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
-player/slam_rule.gd            SlamRule: slam check at the hit (exact copy of sim/combat.py slams)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
@@ -246,7 +245,7 @@ tests/test_arena.gd            TestArena: the old arena, kept as the fixture mos
 tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender checks
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
-tests/health_tests.gd          Health, knockback scaling, slams (SlamRule), death + respawn
+tests/health_tests.gd          Health, knockback scaling, no slam damage, death + respawn
 tests/quota_tests.gd           Build points: 45 each of 90, height costs, refunds, no leaks
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
@@ -361,12 +360,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
     let the push carry before input takes over again.
 - Health (server-authoritative, `PlayerHealth`): a hit deals `HIT_DAMAGE`
   and its knockback is scaled 1x (full health) to `KNOCKBACK_MAX_MULTIPLIER`
-  (0 health). Slams (`SlamRule`, server, when the hit lands): rays along the
-  knockback's horizontal direction from three heights of the hit player's body,
-  `speed x PlayerMovement.KNOCKBACK_TIME + radius` long; if any piece is in the
-  way (the floor below never is), the hit deals `SlamRule.SLAM_DAMAGE` (20)
-  extra. It is an exact copy of the sim's rule (`sim/combat.py slams`): change
-  both together. The old client-reported slam (`report_slam`, PlayerMovement's
+  (0 health). There is no slam damage (Haiqa, 2026-12-16): a hit into a build
+  deals `HIT_DAMAGE` only, in the game and both sims. The old client-reported slam (`report_slam`, PlayerMovement's
   `slam_cell`) is retired and scores nothing; removing that RPC awaits approval.
   The server broadcasts `set_health`; at 0 it resets health and sends
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.

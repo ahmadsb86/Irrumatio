@@ -166,17 +166,12 @@ def _swing(m, p: int, mask: torch.Tensor, heavy_all: torch.Tensor) -> None:
     if any_true(lands):
         push = combat.knockback_for(pos, yaw, t_pos)
         push = push * combat.knockback_multiplier(m.health[envs, q])[:, None]
-        # A slam's path can be several metres long: it looks at every piece.
-        all_cell, all_kind, all_rdir, _ = ordered(m.world, envs)
-        all_axis = building.piece_dirs(all_kind, all_rdir)[..., 0::2]
-        slam = combat.slams(t_pos, push, all_cell.float(), all_kind, all_axis)
         full = _scatter(m, envs, lands)
         m.vel[:, q] += _scatter(m, envs, torch.where(lands[:, None], push, torch.zeros_like(push)))
         m.kb_timer[:, q] = torch.where(full, C.KNOCKBACK_TIME, m.kb_timer[:, q])
         m.knocked_back[:, q] |= full
-        dmg = _scatter(m, envs, C.HIT_DAMAGE + torch.where(slam, C.SLAM_DAMAGE, 0.0))
+        dmg = _scatter(m, envs, torch.full_like(lands, C.HIT_DAMAGE, dtype=torch.float32))
         m.hits[:, p] += full.long()
-        m.slams[:, p] += _scatter(m, envs, slam & lands).long()
         m.stun(full, q, _scatter(m, envs, heavy))
         m.take_damage(full, q, dmg)
     # No player in the box: the swing breaks the piece at the crosshair.

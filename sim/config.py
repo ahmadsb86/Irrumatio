@@ -100,8 +100,6 @@ RESPAWN_DELAY = 3.0
 HIT_DAMAGE = 20.0
 KNOCKBACK_MAX_MULTIPLIER = 2.0
 
-# player/slam_rule.gd (the game copies combat.slams exactly)
-SLAM_DAMAGE = 20.0
 
 # player.gd
 FALL_SLACK = 2.0

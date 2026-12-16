@@ -75,7 +75,6 @@ constexpr double MAX_HEALTH = 100.0;
 constexpr double RESPAWN_DELAY = 3.0;
 constexpr double HIT_DAMAGE = 20.0;
 constexpr double KNOCKBACK_MAX_MULTIPLIER = 2.0;
-constexpr double SLAM_DAMAGE = 20.0;
 constexpr double FALL_SLACK = 2.0;
 constexpr double FALL_REPORT_INTERVAL = 0.25;
 constexpr double RESPAWN_SYNC_GRACE = 0.5;
@@ -337,8 +336,7 @@ bool piece_contains(M m, int s, const double p[3]);
 int ray_first_piece(M m, const double o[3], const double d[3], double length, bool hit_from_inside, double* dist);
 bool ray_clear(M m, const double a[3], const double b[3]);  // intersect_ray(a, b) hits no piece
 
-// --- combat_hit.cpp: the server's hit path (_server_apply_hit, SlamRule) ------
-bool slams(M m, const float tpos[3], const float push[3]);
+// --- combat_hit.cpp: the server's hit path (_server_apply_hit) ------
 void apply_hit(M m, int p, int q, const float push[3], double damage, bool heavy);
 
 // --- bat.cpp: throwing the bat (key F; bat_throw.gd, thrown_bat.gd) ----------

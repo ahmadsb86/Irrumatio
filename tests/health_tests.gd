@@ -1,14 +1,13 @@
 class_name HealthTests
 extends RefCounted
 
-## Health, damage scaling, slams and respawn (PlayerHealth + player.gd's server
+## Health, damage scaling, no slam damage and respawn (PlayerHealth + player.gd's server
 ## code). Run by tests/test_runner.gd. The test player "1" is also the server.
 
 const TESTS: Array[String] = [
 	"test_knockback_grows_as_health_drops",
-	"test_slam_rays_see_pieces_not_the_floor_below",
 	"test_five_hits_kill_and_respawn",
-	"test_hit_into_a_build_slams",
+	"test_hit_into_a_build_does_no_extra_damage",
 	"test_old_slam_reports_score_nothing",
 	"test_dead_player_disappears_for_others",
 ]
@@ -26,25 +25,6 @@ func test_knockback_grows_as_health_drops() -> bool:
 	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(PlayerHealth.MAX_HEALTH), 1.0), "1x at full health")
 	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(PlayerHealth.MAX_HEALTH * 0.5), 1.5), "1.5x at half")
 	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(0.0), 2.0), "2x at zero")
-	return true
-
-
-# SlamRule's ray maths, on the same cases as sim/rays.py's piece_hit.
-func test_slam_rays_see_pieces_not_the_floor_below() -> bool:
-	var floor_type := PlacementRules.FLOOR
-	var ahead := SlamRule.piece_ray(floor_type, Vector3(0, 0, -2), Vector3(0, -0.05, 0), Vector3(0, 0, -1))
-	t.check(is_equal_approx(ahead, 1.5), "a floor slab level with the ray is hit at its near edge")
-	var below := SlamRule.piece_ray(floor_type, Vector3(0, -1, 0), Vector3(0, -0.6, 0), Vector3(0, 0, -1))
-	t.check(below == INF, "the floor under the player is not in the way")
-	var ramp := BuildWorld.ramp_type(Vector3(0, 0, -1))  # rises toward -z
-	var slope := SlamRule.piece_ray(ramp, Vector3(0, 0, -2), Vector3(0, -0.6, -0.7), Vector3(0, 0, -1))
-	t.check(is_equal_approx(slope, 1.2), "a ramp's slope ahead is hit")
-	var push := Vector3(0, 3, -6)
-	t.check(SlamRule.slams(Vector3(0, -0.6, -0.7), push, {Vector3(0, 0, -2): ramp}), "pushed into the ramp: a slam")
-	t.check(not SlamRule.slams(Vector3(0, -0.6, -0.7), -push, {Vector3(0, 0, -2): ramp}), "pushed away: none")
-	t.check(
-		not SlamRule.slams(Vector3(0, -0.6, -0.7), Vector3(0, 7, 0), {Vector3(0, 0, -2): ramp}), "straight up: none"
-	)
 	return true
 
 
@@ -67,9 +47,9 @@ func test_five_hits_kill_and_respawn() -> bool:
 	return true
 
 
-# The server scores a slam when the hit lands: a build in the knockback's path
-# adds SlamRule.SLAM_DAMAGE, exactly once, and nothing else does.
-func test_hit_into_a_build_slams() -> bool:
+# Slam damage is gone: a hit whose knockback runs into a build does only the
+# hit's own damage.
+func test_hit_into_a_build_does_no_extra_damage() -> bool:
 	var other := await _opponent()
 	var world := BuildWorld.of(t)
 	world.apply_snapshot(SeedLayout.pieces())  # open ground: only the line under everyone
@@ -79,8 +59,8 @@ func test_hit_into_a_build_slams() -> bool:
 	t.check(is_equal_approx(other.health.current, plain), "nothing in the way: just the hit")
 	world.add_piece(Vector3(0, 0, -2), BuildWorld.ramp_type(Vector3(0, 0, -1)))
 	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE, false)
-	var slammed := plain - PlayerHealth.HIT_DAMAGE - SlamRule.SLAM_DAMAGE
-	t.check(is_equal_approx(other.health.current, slammed), "a build in the way: hit + slam")
+	var twice := plain - PlayerHealth.HIT_DAMAGE
+	t.check(is_equal_approx(other.health.current, twice), "a build in the way: still just the hit")
 	other.free()
 	return true
 

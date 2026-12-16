@@ -123,25 +123,6 @@ def knockback_multiplier(health: torch.Tensor) -> torch.Tensor:
     return 1.0 + (C.KNOCKBACK_MAX_MULTIPLIER - 1.0) * lost
 
 
-SLAM_HEIGHTS = (-0.3, -0.076, 0.15)
-
-
-def slams(target_pos: torch.Tensor, push: torch.Tensor, cell, kind, axis) -> torch.Tensor:
-    """The slam rule: is a piece in the way of the knockback, within the
-    distance the push carries the player while it overrides control? The game
-    copies it exactly (player/slam_rule.gd); change both together."""
-    h = torch.stack([push[:, 0], torch.zeros_like(push[:, 0]), push[:, 2]], -1)
-    speed = h.norm(dim=-1)
-    direction = h / speed[:, None].clamp(min=1e-30)
-    reach = speed * C.KNOCKBACK_TIME + C.RADIUS
-    hit = torch.zeros_like(speed, dtype=torch.bool)
-    for dy in SLAM_HEIGHTS:
-        o = target_pos + const([0.0, dy, 0.0], target_pos.device)
-        t = piece_hit(cell, kind, axis, o, direction).amin(1)
-        hit = hit | (t <= reach)
-    return hit & (speed > 0)
-
-
 def target_center(pos: torch.Tensor, yaw: torch.Tensor) -> torch.Tensor:
     return pos + shape_offset(yaw)
 
