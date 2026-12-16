@@ -103,9 +103,9 @@ func reset_points() -> void:
 
 
 ## Server: can this player pay for a build in `cell`? (Rebuilding the starting
-## line is free.)
+## arena is free.)
 func can_afford(peer_id: int, cell: Vector3) -> bool:
-	return SeedLayout.is_line_cell(cell_of(cell)) or quota_left(peer_id) >= build_cost(cell)
+	return SeedLayout.is_seed_cell(cell_of(cell)) or quota_left(peer_id) >= build_cost(cell)
 
 
 ## A piece in `cell` is about to be broken by `breaker`: they get its cost.
@@ -158,7 +158,7 @@ func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	node.add_to_group("buildable")
 	add_child(node)
 	registry[cell] = type
-	if builder > 0 and not SeedLayout.is_line_cell(cell):  # rebuilding the line is free
+	if builder > 0 and not SeedLayout.is_seed_cell(cell):  # rebuilding the start is free
 		owners[cell] = builder
 		balances[builder] = quota_left(builder) - build_cost(cell)
 	if not _quiet:

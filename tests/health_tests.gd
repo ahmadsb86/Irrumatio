@@ -52,7 +52,7 @@ func test_five_hits_kill_and_respawn() -> bool:
 func test_hit_into_a_build_does_no_extra_damage() -> bool:
 	var other := await _opponent()
 	var world := BuildWorld.of(t)
-	world.apply_snapshot(SeedLayout.pieces())  # open ground: only the line under everyone
+	world.apply_snapshot(SeedLayout.line_pieces())  # open ground: only the old line under everyone
 	var push := Vector3(0, 0.5, -1).normalized() * MeleeHitArea.KNOCKBACK_STRENGTH
 	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE, false)
 	var plain := PlayerHealth.MAX_HEALTH - PlayerHealth.HIT_DAMAGE

@@ -167,8 +167,11 @@ func test_snap_axis() -> bool:
 
 func test_seed_layout_spawns_every_piece() -> bool:
 	BuildWorld.of(self).apply_snapshot(SeedLayout.pieces())
-	check_eq(player.building_registry.size(), SeedLayout.LINE_LENGTH, "registry is the line")
-	check_eq(_count_buildables(), SeedLayout.LINE_LENGTH, "one node per line floor")
+	check_eq(player.building_registry.size(), 2, "registry is the two spawn floors")
+	check_eq(_count_buildables(), 2, "one node per spawn floor")
+	check(player.building_registry.has(SeedLayout.spawn_cell(1)), "the host's spawn floor")
+	check(player.building_registry.has(SeedLayout.spawn_cell(2)), "the client's spawn floor")
+	check(not player.building_registry.has(SeedLayout.line_cell(1)), "no bridge between them")
 	return true
 
 

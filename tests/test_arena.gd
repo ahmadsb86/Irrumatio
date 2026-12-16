@@ -3,7 +3,7 @@ extends RefCounted
 
 ## The old predetermined arena, kept only as a fixture: many tests aim at these
 ## exact cells (floors around (0, -1, 0), ramps, a far piece). The game itself
-## now starts from SeedLayout.pieces() (a straight line of floors).
+## now starts from SeedLayout.pieces() (the two spawn floors).
 
 const PIECES := {
 	Vector3(1, -1, 0): "floor",

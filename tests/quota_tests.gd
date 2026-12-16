@@ -18,6 +18,7 @@ func _init(runner: TestRunner) -> void:
 func test_build_quota_and_refund() -> bool:
 	var world := BuildWorld.of(t)
 	BuildWorld.build_pool = BuildWorld.BUILD_POOL
+	SeedLayout.with_line = true  # the dev line: the cells below stand next to it
 	world.apply_snapshot(SeedLayout.pieces())
 	world.reset_points()
 	t.check_eq(BuildWorld.build_cost(Vector3(0, -1, 0)), 1, "the line's layer costs 1")
@@ -63,6 +64,9 @@ func test_build_quota_and_refund() -> bool:
 	t.check_eq(_points_in_game(world), 90, "still 90 in all")
 	t.break_piece(t.player, SeedLayout.spawn_cell(1))
 	t.check(world.has_piece(SeedLayout.spawn_cell(1)), "spawn floors can't be broken")
+	SeedLayout.with_line = false
+	t.check(not SeedLayout.is_seed_cell(line_cell), "without the dev line, that cell costs points")
+	t.check(SeedLayout.is_seed_cell(SeedLayout.spawn_cell(2)), "spawn floors are still free")
 	return true
 
 
