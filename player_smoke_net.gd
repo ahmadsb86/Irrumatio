@@ -19,6 +19,10 @@ extends PlayerCombatNet
 var smoke_left := SmokeThrow.PER_LIFE
 ## Every peer: counts this player's grenades, so each gets its own node name.
 var _smoke_serial := 0
+## Counts clouds popped, for unique cloud names: a thrown smoke's cloud and a
+## dropped one can share a _smoke_serial, and a renamed duplicate ("@SmokeCloud@")
+## is missed by everything that finds clouds as SmokeCloud* (bot sight, replays).
+var _cloud_serial := 0
 
 @onready var _smoke_eye: Camera3D = $Camera3D
 
@@ -123,7 +127,8 @@ func pop_smoke(base: Vector3) -> void:
 
 func _pop_cloud(base: Vector3) -> void:
 	var cloud := SmokeCloud.new()
-	cloud.name = "SmokeCloud%d" % _smoke_serial
+	_cloud_serial += 1
+	cloud.name = "SmokeCloud%d" % _cloud_serial
 	add_child(cloud)
 	cloud.pop(base)
 
