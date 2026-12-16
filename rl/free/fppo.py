@@ -8,8 +8,11 @@ import math
 
 import torch
 
-ENT_FLOOR = 0.2  # of each head's log(choices)
-ENT_START, ENT_MIN, ENT_MAX, ENT_STEP = 0.005, 3e-4, 0.05, 1.1
+ENT_FLOOR = 0.25  # of each head's log(choices)
+# The coefficient never decays below its start (a head far above its floor
+# early must still be able to react within a few updates once it collapses)
+# and climbs fast while a head is under its floor.
+ENT_START, ENT_MIN, ENT_MAX, ENT_STEP = 0.005, 0.005, 0.15, 1.3
 
 
 class Agent:
