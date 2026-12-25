@@ -17,6 +17,7 @@ then carry what works back into the 3D game.
 - `opponent.js`: bots on the page.
 - `tools/gentle.ps1`: **start every bot test through this.** It holds the processor near 78 C.
 - `tools/depth.js`: does thinking longer keep winning? `tools/tune.js`: compare bot settings.
+- `tools/rules.js`: same bots under different rules, side by side.
 - `tools/exact.js`: solves tiny boards completely and checks the bot's moves against the truth.
 - `original/`: the earlier sandbox prototype and its notes, untouched.
 
