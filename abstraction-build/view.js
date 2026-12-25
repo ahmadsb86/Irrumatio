@@ -1,39 +1,42 @@
-// Drawing the board: a view from above where height lifts a tile up the screen and
-// shows its front face, so floors, ramps and walls read at a glance.
+// Drawing the board straight from above: every piece fills exactly its own cell. Height is
+// shown by brightness and a number; a thick edge is a wall you can't climb from the other side.
 'use strict';
 const $ = id => document.getElementById(id);
 const TEAM = ['blue', 'red'], NAME = ['Blue', 'Red'];
-const CELL = 100, LIFT = 24, SLAB = 9, PAD = 8; // drawing units
+const CELL = 100, PAD = 8; // drawing units
 
 const view = {
-  size(s) { return { w: s.g.W * CELL + PAD * 2, top: s.R.maxHeight * LIFT + 24, h: s.g.L * CELL }; },
+  size(s) { return { w: s.g.W * CELL + PAD * 2, h: s.g.L * CELL }; },
   xy(s, c) { return [PAD + (c % s.g.W) * CELL, ((c / s.g.W) | 0) * CELL]; },
-  // Heights at the four corners: north-west, north-east, south-east, south-west.
-  corners(G, k, h) {
-    if (k === G.FLOOR) return [h, h, h, h];
-    const up = k - G.RAMP;
-    return [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1], [1, 0, 0, 1]][up].map(v => v + h);
-  },
   piece(G, s, c, k, h, own, base, className) {
-    const [x, y] = view.xy(s, c), [nw, ne, se, sw] = view.corners(G, k, h), i = 3, a = x + i, b = x + CELL - i, t = y + i, u = y + CELL - i;
-    const p = (px, py, z) => `${px},${(py - z * LIFT).toFixed(1)}`;
+    const [x, y] = view.xy(s, c), i = 3, w = CELL - 2 * i, ramp = k !== G.FLOOR, up = k - G.RAMP;
     const team = base >= 0 ? TEAM[base] + ' base' : own >= 0 ? TEAM[own] : 'neutral';
-    const level = (nw + ne + se + sw) / 4;
-    let out = `<g class="piece ${team} ${className || ''}" data-cell="${c}" style="--h:${level}">` +
-      `<polygon class="front" points="${p(a, u, sw)} ${p(b, u, se)} ${b},${u + SLAB} ${a},${u + SLAB}"/>` +
-      `<polygon class="top" points="${p(a, t, nw)} ${p(b, t, ne)} ${p(b, u, se)} ${p(a, u, sw)}"/>`;
-    if (k !== G.FLOOR) { // arrows pointing uphill
-      const up = k - G.RAMP, mx = x + CELL / 2, my = y + CELL / 2 - (h + 0.5) * LIFT;
-      out += `<g class="uphill" transform="translate(${mx} ${my}) rotate(${up * 90})"><path d="M-14 13 L0 1 L14 13 M-14 -3 L0 -15 L14 -3"/></g>`;
-    }
-    if (level > 0) out += `<text class="level" x="${a + 8}" y="${y + CELL - 10 - sw * LIFT}">${k === G.FLOOR ? h : h + '–' + (h + 1)}</text>`;
+    let out = `<g class="piece ${team} ${className || ''}" data-cell="${c}" style="--h:${h}">`;
+    if (ramp) { // darker at the low end, lighter at the high end, like the floors it joins
+      const [x1, y1, x2, y2] = [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 0]][up], id = `slope${c}${className === 'ghost' ? 'g' : ''}`;
+      out += `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" class="low"/><stop offset="1" class="high"/></linearGradient>` +
+        `<rect class="top" style="fill:url(#${id})" x="${x + i}" y="${y + i}" width="${w}" height="${w}"/>` +
+        `<g class="uphill" transform="translate(${x + CELL / 2} ${y + CELL / 2}) rotate(${up * 90})"><path d="M-20 26 L0 8 L20 26 M-20 2 L0 -16 L20 2"/></g>`;
+    } else out += `<rect class="top" x="${x + i}" y="${y + i}" width="${w}" height="${w}"/>`;
+    if (base < 0) out += `<text class="level" x="${x + 10}" y="${y + 25}">${ramp ? h + '→' + (h + 1) : h}</text>`;
     return out + '</g>';
   },
-  lift(G, s, c) { return s.kind[c] ? G.standing(s, c) * LIFT : 0; },
+  // Thick edges where a neighbouring piece can't be walked up from.
+  walls(G, s) {
+    let out = '';
+    for (let c = 0; c < s.g.N; c++) if (s.kind[c]) for (let d = 0; d < 4; d++) {
+      const n = s.g.near[c * 4 + d];
+      if (n < 0 || !s.kind[n] || G.canWalk(s, n, G.opp(d))) continue;
+      const [x, y] = view.xy(s, c), e = CELL - 4;
+      const [x1, y1, x2, y2] = [[4, 4, e, 4], [e, 4, e, e], [4, e, e, e], [4, 4, 4, e]][d];
+      out += `<line class="wall" x1="${x + x1}" y1="${y + y1}" x2="${x + x2}" y2="${y + y2}"/>`;
+    }
+    return out;
+  },
 
   // targets: Map cell -> { className, ghost: [kind, height] | null, label }
   board(G, s, targets) {
-    const { w, top, h } = view.size(s), N = s.g.N;
+    const { w, h } = view.size(s), N = s.g.N;
     let out = '';
     for (let c = 0; c < N; c++) {
       const [x, y] = view.xy(s, c);
@@ -41,22 +44,23 @@ const view = {
     }
     const marks = G.marks ? G.marks(s) : [];
     for (let c = 0; c < N; c++) {
-      const [x, y] = view.xy(s, c), t = targets.get(c), z = view.lift(G, s, c);
+      const [x, y] = view.xy(s, c), t = targets.get(c);
       if (s.kind[c]) out += view.piece(G, s, c, s.kind[c], s.ht[c], s.own[c], s.base[c], t ? 'can ' + t.className : '');
       else if (t && t.ghost) out += view.piece(G, s, c, t.ghost[0], t.ghost[1], s.turn, -1, 'ghost');
       if (t) {
-        out += `<g class="target ${t.className}" data-cell="${c}"><circle cx="${x + CELL / 2}" cy="${y + CELL / 2 - z}" r="13"/>` +
-          (t.label ? `<text x="${x + CELL / 2}" y="${y + CELL / 2 - z + 34}">${t.label}</text>` : '') + '</g>';
+        out += `<g class="target ${t.className}" data-cell="${c}"><circle cx="${x + CELL / 2}" cy="${y + CELL / 2}" r="13"/>` +
+          (t.label ? `<text x="${x + CELL / 2}" y="${y + CELL / 2 + 34}">${t.label}</text>` : '') + '</g>';
       }
-      for (const m of marks) if (m.cell === c) out += view.mark(m, x, y - z);
+      for (const m of marks) if (m.cell === c) out += view.mark(m, x, y);
     }
+    out += view.walls(G, s);
     let svg = $('board').querySelector('#pieces');
     if (!svg) {
       $('board').innerHTML = '<g id="pieces"></g><g id="tokens"></g>';
       svg = $('board').querySelector('#pieces');
     }
-    $('board').setAttribute('viewBox', `0 ${-top} ${w} ${h + top + SLAB + 6}`);
-    $('board').style.setProperty('--shape', w / (h + top + SLAB + 6));
+    $('board').setAttribute('viewBox', `0 -${PAD} ${w} ${h + PAD * 2}`);
+    $('board').style.setProperty('--shape', w / (h + PAD * 2));
     svg.innerHTML = out;
     view.players(G, s);
   },
@@ -80,7 +84,7 @@ const view = {
         el = box.querySelector('.' + TEAM[t]);
       }
       const [x, y] = view.xy(s, s.pos[t]), mine = s.turn === t && s.winner < 0;
-      el.style.transform = `translate(${x + CELL / 2}px, ${y + CELL / 2 - view.lift(G, s, s.pos[t])}px)`;
+      el.style.transform = `translate(${x + CELL / 2}px, ${y + CELL / 2}px)`;
       el.classList.toggle('active', mine);
       el.querySelector('text').textContent = mine ? s.left : '';
     }
