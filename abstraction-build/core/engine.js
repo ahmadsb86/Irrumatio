@@ -252,7 +252,20 @@
     return (a >>> 0) * 2097152 + (b >>> 11);
   }
 
-  const api = { DEFAULT_RULES, EMPTY, FLOOR, RAMP, STEP, BUILD_FLOOR, RAMP_UP, RAMP_DOWN, BREAK, END, ACTION_NAMES, TUNE,
+  const INFO = {
+    name: 'Base rules', tagline: 'The plain starting point every other rule set was measured against.',
+    rules: [
+      'Reach the other side\'s platform to score. First to 3 points wins. Builds stay after a point.',
+      'You have 3 actions a turn. Moving one tile costs 1, building costs 1, breaking costs 2.',
+      'You build on an empty tile next to you, joined to the tile you stand on: a floor at your height, or a ramp up or down.',
+      'You can walk on the level, up a ramp, or drop down. You can never climb without a ramp.',
+      'A piece costs 1 build point plus its height. Whoever breaks it gets those points.',
+      'Break the tile under your opponent and they fall and go home.',
+      'Step onto your opponent to duel: 50%, plus 25% for each level you stand above them. The loser goes home and the turn ends.',
+      'After 40 turns without a point, whoever is further along gets it.',
+    ],
+  };
+  const api = { INFO, DEFAULT_RULES, EMPTY, FLOOR, RAMP, STEP, BUILD_FLOOR, RAMP_UP, RAMP_DOWN, BREAK, END, ACTION_NAMES, TUNE,
     typeOf, dirOf, opp, newGame, clone, copy, legal, chance, apply, distance, guess, key, standing, canWalk, joint, outHeight, inHeight, priceAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BuildGame = api;
