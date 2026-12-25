@@ -1,8 +1,8 @@
 # GRID
 
 A 2D, turn-based abstraction of the 3D game: two players race to opposite ends of
-a board, moving pieces that open portals. Open `index.html` in a browser. Two
-people share one keyboard. There is no build step.
+a board, moving pieces that open portals. Open `index.html` in a browser. Each
+side is a human or a bot (New game). There is no build step.
 
 The plan: tune these rules with a search AI until simple rules give deep play,
 then carry what works back into the 3D game.
@@ -13,6 +13,11 @@ then carry what works back into the 3D game.
 - `game.js`, `style.css`, `index.html`: the screen, input and animation.
 - `tests/engine.test.js`: `node --test "tests/*.test.js"`
 - `tools/selfplay.js`: rough balance check, `node tools/selfplay.js 40 '{"walk":"free"}'`
+- `ai/board.js`, `ai/search.js`: the bot, a Monte Carlo tree search. No neural net, no training.
+- `opponent.js`: bots on the page.
+- `tools/gentle.ps1`: **start every bot test through this.** It holds the processor near 78 C.
+- `tools/depth.js`: does thinking longer keep winning? `tools/tune.js`: compare bot settings.
+- `tools/exact.js`: solves tiny boards completely and checks the bot's moves against the truth.
 - `original/`: the earlier sandbox prototype and its notes, untouched.
 
 ## Rules (defaults are in `DEFAULT_RULES`)
@@ -28,6 +33,7 @@ then carry what works back into the 3D game.
 - Moving onto the opponent starts a 50/50 duel. The loser goes home. The turn ends.
 - After a point both players go home, pieces stay, and whoever was scored on moves first.
 - Anyone sent home keeps what they carry.
+- The third time the same position comes up, both go home and nobody scores.
 
 ## Decisions worth knowing
 

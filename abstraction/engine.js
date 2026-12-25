@@ -11,6 +11,10 @@
     movesPerTurn: 3,
     pointsToWin: 5,
     duelChance: 0.5,          // chance that the player who starts the duel wins
+    groundEdge: 0,            // added to a player's duel chance when only they hold the tile
+    repeatLimit: 3,           // the same position this many times: both go home, no point. 0: off
+    repeatPenalty: false,     // true: whoever repeats it the last time also gives away the point
+    pieces: null,             // custom setup: [[team, type, row, col], ...]
     cutMode: 'new-wins',      // 'new-wins' | 'block' | 'shorter' | 'annihilate' | null
     interference: 'universal',// pieces standing on a line block it: 'universal' | 'friendly' | null
     walk: 'rough',            // see stepCost: 'free' | 'rough' | 'enemy-rough' | 'held'
@@ -43,8 +47,9 @@
       ['cross', 0, c1], ['ortho', 0, c2], ['cross', 0, c3],
       ['zone', 1, Math.max(0, c1 - 1)], ['zone', 1, c2], ['zone', 1, Math.min(n - 1, c3 + 1)],
     ];
-    const pieces = [];
-    for (const team of TEAMS) {
+    const pieces = (rules.pieces || []).map(([team, type, row, col], i) =>
+      ({ id: i + 1, team, type, row, col, stamp: 0, heldBy: null, slide: null }));
+    if (!rules.pieces) for (const team of TEAMS) {
       for (const [type, depth, col] of layout) {
         // Blue is red turned by 180 degrees, so neither side has a better setup.
         const row = team === 'red' ? depth : n - 1 - depth;
@@ -60,6 +65,7 @@
       players: { blue: spawnTile(rules, 'blue'), red: spawnTile(rules, 'red') },
       turn: 'blue', moves: rules.movesPerTurn, turnNumber: 1,
       score: { blue: 0, red: 0 }, winner: null, moveCounter: 0,
+      seen: {}, // how often each position has come up since the players last went home
     };
   }
 
@@ -70,6 +76,7 @@
       players: { blue: Object.assign({}, s.players.blue), red: Object.assign({}, s.players.red) },
       turn: s.turn, moves: s.moves, turnNumber: s.turnNumber,
       score: Object.assign({}, s.score), winner: s.winner, moveCounter: s.moveCounter,
+      seen: s.seen, // never changed in place, so sharing it is safe
     };
   }
 
@@ -240,10 +247,41 @@
   const sameAction = (a, b) => a.type === b.type && a.dir === b.dir && a.to === b.to;
   const isLegal = (s, action) => legalActions(s).some(a => sameAction(a, action));
 
-  function passTurn(s, to) {
+  function sendBothHome(s) {
+    for (const t of TEAMS) s.players[t] = spawnTile(s.rules, t);
+    s.seen = {};
+  }
+
+  // What the players would call "the same position": who is where, and whose turn.
+  const positionKey = s => s.turn[0] + '|' + TEAMS.map(t => s.players[t].row + ',' + s.players[t].col).join() + '|' +
+    s.pieces.map(p => (p.heldBy ? 'h' : p.row + ',' + p.col)).join(';');
+
+  // Without the repeat rule, two players standing face to face can shuffle forever:
+  // neither wants to start the coin flip and neither can safely turn away.
+  function passTurn(s, to, events) {
     s.turn = to;
     s.moves = s.rules.movesPerTurn;
     s.turnNumber++;
+    if (!s.rules.repeatLimit) return;
+    const key = positionKey(s), times = ((s.seen && s.seen[key]) || 0) + 1;
+    if (times < s.rules.repeatLimit) { s.seen = Object.assign({}, s.seen, { [key]: times }); return; }
+    events.push({ type: 'repeat' });
+    if (s.rules.repeatPenalty) givePoint(s, to, events);
+    sendBothHome(s);
+  }
+
+  function givePoint(s, team, events) {
+    s.score[team]++;
+    events.push({ type: 'score', team, col: s.players[team].col });
+    if (s.score[team] < s.rules.pointsToWin) return;
+    s.winner = team;
+    events.push({ type: 'win', team });
+  }
+
+  // Chance that `team` wins a duel it starts on this tile.
+  function duelOdds(s, team, r, c) {
+    const mine = isHeld(s, team, r, c), theirs = isHeld(s, other(team), r, c);
+    return s.rules.duelChance + (mine === theirs ? 0 : mine ? s.rules.groundEdge || 0 : -(s.rules.groundEdge || 0));
   }
 
   // `random` returns a number in [0, 1) and is only used by duels.
@@ -252,7 +290,7 @@
     if (!isLegal(prev, action)) throw new Error('Illegal action ' + JSON.stringify(action));
     const s = clone(prev), team = s.turn, foe = other(team), me = s.players[team], events = [];
 
-    if (action.type === 'end') { passTurn(s, foe); return { state: s, events }; }
+    if (action.type === 'end') { passTurn(s, foe, events); return { state: s, events }; }
     if (action.type === 'pickup') {
       pieceAt(s, me.row, me.col).heldBy = team;
       return { state: s, events };
@@ -280,23 +318,17 @@
     const them = s.players[foe];
     if (them.row === me.row && them.col === me.col) {
       duelled = true;
-      const winner = (random || Math.random)() < s.rules.duelChance ? team : foe;
+      const winner = (random || Math.random)() < duelOdds(s, team, me.row, me.col) ? team : foe;
       events.push({ type: 'duel', attacker: team, winner, row: me.row, col: me.col });
       s.players[other(winner)] = spawnTile(s.rules, other(winner));
     }
 
     if (s.players[team].row === goalRow(s.rules, team)) {
-      s.score[team]++;
-      events.push({ type: 'score', team, col: s.players[team].col });
-      for (const t of TEAMS) s.players[t] = spawnTile(s.rules, t);
-      if (s.score[team] >= s.rules.pointsToWin) {
-        s.winner = team;
-        events.push({ type: 'win', team });
-      } else {
-        passTurn(s, foe); // whoever was scored on moves first
-      }
+      givePoint(s, team, events);
+      sendBothHome(s);
+      if (!s.winner) passTurn(s, foe, events); // whoever was scored on moves first
     } else if (duelled) {
-      passTurn(s, foe);   // a duel ends the turn, whoever won it
+      passTurn(s, foe, events);   // a duel ends the turn, whoever won it
     }
     return { state: s, events };
   }
@@ -350,7 +382,7 @@
   }
 
   const api = { DEFAULT_RULES, TEAMS, DIRS, other, homeRow, goalRow, spawnTile, newGame, clone,
-    influences, isHeld, stepCost, pieceAt, carried, crosses, resolveLinks, hopTargets, canPlaceAt,
+    influences, isHeld, stepCost, pieceAt, carried, crosses, resolveLinks, hopTargets, canPlaceAt, putDown, duelOdds, positionKey,
     legalActions, isLegal, apply, reachable, previewPlace };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Grid = api;

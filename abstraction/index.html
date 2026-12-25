@@ -43,6 +43,15 @@
     <button class="btn" id="undo-btn"><span>Undo</span><kbd>Z</kbd></button>
     <button class="btn primary" id="end-btn"><span>End turn</span><kbd>Enter</kbd></button>
 
+    <div class="bot-box" id="bot-box" hidden>
+      <div id="bot-chance"><div class="bot-track"><i id="bot-bar"></i></div><span id="bot-text"></span></div>
+      <label>Bot speed<select id="bot-speed"><option value="900">slow</option><option value="400" selected>normal</option><option value="60">fast</option></select></label>
+      <div class="row" id="bot-controls">
+        <button class="btn small" id="pause-btn">Pause</button>
+        <button class="btn small" id="step-btn">One turn</button>
+      </div>
+    </div>
+
     <div class="rule"></div>
     <dl class="keys">
       <dt><kbd>WASD</kbd></dt><dd>step (or arrows, or click)</dd>
@@ -80,13 +89,16 @@
   <h3>Moving a piece</h3>
   <p>Stand on it, pick it up, carry it, and place it on an empty tile<span id="restrict-text"></span>. You can't place on the row you score in, so the last step is always on foot. You can carry one piece at a time.</p>
   <h3>Duels</h3>
-  <p>Move onto your opponent to duel. It is a <span id="duel-text"></span>. The loser is sent home, still holding whatever they carried, and the turn ends.</p>
+  <p>Move onto your opponent to duel. It is a <span id="duel-text"></span>. The loser is sent home, still holding whatever they carried, and the turn ends.<span id="edge-text"></span></p>
+  <p id="repeat-text"></p>
   <form method="dialog"><button class="btn primary"><span>Play</span></button></form>
 </dialog>
 
 <dialog id="setup">
   <h2>New game</h2>
   <form method="dialog" id="setup-form">
+    <label>Blue<select name="seat-blue" data-seat="blue"><option value="human">Human</option><option value="easy">Easy bot</option><option value="medium">Medium bot</option><option value="hard">Hard bot</option><option value="max">Strongest bot</option></select></label>
+    <label>Red<select name="seat-red" data-seat="red"><option value="human">Human</option><option value="easy">Easy bot</option><option value="medium">Medium bot</option><option value="hard">Hard bot</option><option value="max">Strongest bot</option></select></label>
     <label>First to<select name="pointsToWin"><option>3</option><option>5</option><option>7</option></select></label>
     <label>Board<select name="size"><option value="8">8 × 8</option><option value="10">10 × 10</option><option value="12">12 × 12</option><option value="14">14 × 14</option></select></label>
     <label>Moves per turn<select name="movesPerTurn"><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
@@ -102,6 +114,8 @@
         <option value="universal">any piece</option><option value="friendly">your own pieces</option><option value="">nothing</option></select></label>
       <label>Place pieces<select name="restrict"><option value="true">on your ground</option><option value="false">anywhere</option></select></label>
       <label>Ground reaches<select name="sight"><option value="false">through pieces</option><option value="true">up to the first piece</option></select></label>
+      <label>Duels<select name="groundEdge"><option value="0">always even</option><option value="0.15">65% on your own ground</option><option value="0.25">75% on your own ground</option></select></label>
+      <label>Same position 3 times<select name="repeatPenalty"><option value="false">both go home</option><option value="true">last repeater loses the point</option></select></label>
       <label>Players start<select name="spawn"><option value="center">in the middle</option><option value="corner">in the corners</option></select></label>
     </details>
     <div class="row">
@@ -121,6 +135,9 @@
 </dialog>
 
 <script src="engine.js"></script>
+<script src="ai/board.js"></script>
+<script src="ai/search.js"></script>
+<script src="opponent.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

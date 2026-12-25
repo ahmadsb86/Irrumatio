@@ -23,13 +23,16 @@ const SAVE_KEY = 'grid-game-v1';
 function store(key, value) { try { localStorage.setItem(key, value); } catch { /* private window */ } }
 function load(key) { try { return localStorage.getItem(key); } catch { return null; } }
 
-function start(rules) {
+function start(rules, seats) {
+  if (busy) return;
+  opponent.newGame(seats);
   timeline = [G.newGame(rules)];
   at = 0;
   clearPlans();
   buildBoard();
   store(SAVE_KEY, JSON.stringify(live()));
   draw();
+  opponent.wake();
 }
 function push(state) {
   timeline.push(state);
@@ -38,7 +41,7 @@ function push(state) {
 }
 function canUndo() {
   const prev = timeline[timeline.length - 2];
-  return !busy && !reviewing() && !!prev && prev.turnNumber === live().turnNumber && !live().winner;
+  return !busy && !reviewing() && opponent.myTurn() && !!prev && prev.turnNumber === live().turnNumber && !live().winner;
 }
 function undo() {
   if (!canUndo()) return;
@@ -51,18 +54,20 @@ function review(to) {
   if (busy || to < 0 || to >= timeline.length) return;
   at = to;
   draw();
+  opponent.wake();
 }
 
 // ============ Playing an action ============
-async function play(action) {
-  if (busy || reviewing() || !G.isLegal(live(), action)) return false;
+async function play(action, byBot) {
+  if (busy || (!byBot && !opponent.myTurn()) || reviewing() || !G.isLegal(live(), action)) return false;
   const before = live();
   const { state, events } = G.apply(before, action);
   clearPlans();
   const duel = events.find(e => e.type === 'duel'), score = events.find(e => e.type === 'score');
+  const repeat = events.some(e => e.type === 'repeat');
   sound(action.type);
-  if (duel || score) {
-    busy = true;
+  if (duel || score || repeat) busy = true;
+  if ((duel || score) && action.type !== 'end') {
     // Show the player arriving before showing what it led to.
     const arrive = G.clone(before);
     const target = action.type === 'hop' ? before.pieces.find(p => p.id === action.to) : null;
@@ -73,12 +78,14 @@ async function play(action) {
     draw(arrive);
     await wait(260);
     if (duel) await showDuel(duel);
-    if (score) await showScore(score, state);
-    busy = false;
   }
+  if (repeat) await showBanner('', 'Same position too often: both go home');
+  if (score) await showScore(score, state);
+  busy = false;
   push(state);
   draw();
   if (state.winner) showWinner(state);
+  opponent.wake();
   return true;
 }
 async function follow(path) {
@@ -112,10 +119,13 @@ async function showDuel(e) {
   box.hidden = true;
 }
 async function showScore(e, state) {
-  const b = $('banner');
-  b.className = e.team + ' show';
-  b.textContent = `${NAME[e.team]} scores  ${state.score.blue} – ${state.score.red}`;
   sound('score');
+  await showBanner(e.team, `${NAME[e.team]} scores  ${state.score.blue} – ${state.score.red}`);
+}
+async function showBanner(team, text) {
+  const b = $('banner');
+  b.className = team + ' show';
+  b.textContent = text;
   await wait(1300);
   b.classList.remove('show');
 }
@@ -174,7 +184,7 @@ function put(el, tile) {
 
 function draw(override) {
   const s = override || shown();
-  const active = !busy && !reviewing() && !s.winner;
+  const active = !busy && !reviewing() && !s.winner && opponent.myTurn();
   const me = s.players[s.turn], load = G.carried(s, s.turn);
   const reach = active ? G.reachable(s) : new Map();
   const hops = active && s.moves > 0 ? G.hopTargets(s, s.turn) : [];
@@ -211,6 +221,7 @@ function draw(override) {
 
   drawLines(s, hops);
   drawPanel(s, active, load, hops);
+  drawBots();
 }
 
 function svgLine(a, b, className) {
@@ -225,7 +236,7 @@ function drawLines(s, hops) {
 
   // While carrying, show what placing here (or on the hovered tile) would do.
   let preview = null;
-  if (!busy && !reviewing() && !s.winner) {
+  if (!busy && !reviewing() && !s.winner && opponent.myTurn()) {
     preview = (hover && G.previewPlace(s, hover.row, hover.col)) || G.previewPlace(s, me.row, me.col);
   }
   const stays = preview && new Set(preview.live.map(l => l.key));
@@ -246,6 +257,7 @@ function drawPanel(s, active, load, hops) {
   for (const team of G.TEAMS) {
     const side = $('side-' + team);
     side.classList.toggle('active', s.turn === team);
+    side.querySelector('.name').title = opponent.seatName(team);
     side.querySelector('.num').textContent = s.score[team];
     side.querySelector('.pips').innerHTML = Array.from({ length: s.rules.pointsToWin },
       (_, i) => `<i class="${i < s.score[team] ? 'on' : ''}"></i>`).join('');
@@ -269,7 +281,8 @@ function drawPanel(s, active, load, hops) {
   $('fwd-btn').disabled = busy || !reviewing();
 
   let text = '';
-  if (reviewing()) text = 'Looking back. Press ] until the end to keep playing.';
+  if (!reviewing() && !s.winner && !opponent.myTurn()) text = opponent.paused ? 'Paused.' : `${NAME[s.turn]} (${opponent.seatName(s.turn)}) is playing.`;
+  else if (reviewing()) text = 'Looking back. Press ] until the end to keep playing.';
   else if (active) {
     if (s.moves === 0) text = 'No moves left. Press Enter to end your turn.';
     else if (load && can('place') && !back) text = 'Press Space to place the piece here. Gold lines show what would link.';
@@ -289,7 +302,7 @@ function refuse(text) { hint(text, true); beep(120, .08, .06); }
 // ============ Input ============
 function step(dir) {
   const s = live(), me = s.players[s.turn];
-  if (busy || reviewing() || s.winner) return;
+  if (busy || reviewing() || s.winner || !opponent.myTurn()) return;
   const r = me.row + G.DIRS[dir][0], c = me.col + G.DIRS[dir][1];
   if (r < 0 || c < 0 || r >= s.rules.size || c >= s.rules.size) return;
   if (G.isLegal(s, { type: 'step', dir })) { play({ type: 'step', dir }); return; }
@@ -302,7 +315,7 @@ function step(dir) {
 }
 function carry() {
   const s = live(), me = s.players[s.turn], load = G.carried(s, s.turn);
-  if (busy || reviewing() || s.winner) return;
+  if (busy || reviewing() || s.winner || !opponent.myTurn()) return;
   const type = load ? 'place' : 'pickup';
   if (G.isLegal(s, { type })) { play({ type }); return; }
   if (!load) refuse('Stand on one of your own pieces to pick it up.');
@@ -313,7 +326,7 @@ function carry() {
 }
 function hopNumber(i) {
   const s = live();
-  if (busy || reviewing() || s.winner || s.moves < 1) return;
+  if (busy || reviewing() || s.winner || s.moves < 1 || !opponent.myTurn()) return;
   const target = G.hopTargets(s, s.turn)[i];
   if (target) play({ type: 'hop', to: target.id });
 }
@@ -346,7 +359,7 @@ const tileOf = e => {
 };
 $('board').addEventListener('click', e => {
   const t = tileOf(e);
-  if (!t || busy || reviewing()) return;
+  if (!t || busy || reviewing() || !opponent.myTurn()) return;
   const s = live(), me = s.players[s.turn];
   if (plans.arrows.length || plans.tiles.size) { clearPlans(); draw(); }
   if (t.row === me.row && t.col === me.col) { carry(); return; }
@@ -355,7 +368,7 @@ $('board').addEventListener('click', e => {
 });
 $('board').addEventListener('mousemove', e => {
   const t = tileOf(e);
-  if (busy || reviewing() || (t && hover && t.row === hover.row && t.col === hover.col)) return;
+  if (busy || reviewing() || !opponent.myTurn() || (t && hover && t.row === hover.row && t.col === hover.col)) return;
   hover = t;
   const s = live(), to = t && G.reachable(s).get(t.row + ',' + t.col);
   document.querySelectorAll('.cell.route').forEach(el => el.classList.remove('route'));
@@ -452,23 +465,27 @@ function openHelp() {
     'new-wins': 'If your link crosses an opponent\'s link, the newer one cuts the older one. A link is as new as the last piece placed on it. A cut link comes back if whatever cut it goes away.',
     block: 'A new link can\'t form across an opponent\'s older one.', shorter: 'If two opposing links cross, the shorter one survives.',
     annihilate: 'If two opposing links cross, both vanish.' }[r.cutMode] || 'Links may cross freely.';
+  $('repeat-text').textContent = !r.repeatLimit ? 'Positions may repeat forever.' : `If the same position comes up ${r.repeatLimit} times, ` +
+    (r.repeatPenalty ? 'whoever repeated it last gives away a point and both players go home.' : 'both players go home and nobody scores.');
   $('restrict-text').textContent = r.restrict ? ' that your team already holds' : '';
+  $('edge-text').textContent = r.groundEdge ? ` A player who is the only one holding the tile gets ${Math.round(r.groundEdge * 100)}% better odds.` : '';
   $('duel-text').textContent = r.duelChance === .5 ? '50/50 chance' : `${Math.round(r.duelChance * 100)}% chance for the attacker`;
   $('help').showModal();
 }
 function openSetup() {
   const r = live().rules, form = $('setup-form');
-  for (const el of form.querySelectorAll('select')) el.value = String(r[el.name] ?? '');
+  for (const el of form.querySelectorAll('select')) el.value = el.dataset.seat ? opponent.seats[el.dataset.seat] : String(r[el.name] ?? '');
   $('setup').returnValue = '';
   $('setup').showModal();
 }
 $('setup').addEventListener('close', () => {
   if ($('setup').returnValue !== 'start') return;
-  const rules = {};
+  const rules = {}, seats = {};
   for (const [name, v] of new FormData($('setup-form'))) {
-    rules[name] = v === '' ? null : v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? Number(v) : v;
+    if (name.startsWith('seat-')) { seats[name.slice(5)] = v; continue; }
+    rules[name] = v === '' ? null : v === 'true' ? true : v === 'false' ? false : /^[\d.]+$/.test(v) ? Number(v) : v;
   }
-  start(rules);
+  start(rules, seats);
 });
 $('over').addEventListener('close', () => { if ($('over').returnValue === 'again') start(live().rules); });
 
@@ -482,16 +499,20 @@ click('help-btn', openHelp);
 click('new-btn', () => { if (!busy) openSetup(); });
 click('fs-btn', toggleBoardOnly);
 click('sound-btn', () => { muted = !muted; store('grid-muted', muted ? '1' : '0'); drawSound(); });
+click('pause-btn', () => { opponent.paused = !opponent.paused; draw(); opponent.wake(); });
+click('step-btn', () => opponent.wake(true));
 addEventListener('resize', fit);
 
 // ============ Boot ============
 drawSound();
+opponent.load();
 let saved = null;
 try { saved = JSON.parse(load(SAVE_KEY)); } catch { /* unreadable save: start fresh */ }
 if (saved && saved.rules && !saved.winner) {
   timeline = [saved];
   buildBoard();
   draw();
+  opponent.wake();
 } else {
   start();
   openHelp();

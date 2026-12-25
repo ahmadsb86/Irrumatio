@@ -158,6 +158,27 @@ test('reaching the target ends the game', () => {
   assert.deepEqual(G.legalActions(state), []);
 });
 
+test('the third time a position comes up, both go home and nobody scores', () => {
+  const s0 = board([], [6, 5], [5, 5]);
+  const both = s => run(s, [{ type: 'end' }, { type: 'end' }]);
+  const s = both(both(s0)); // blue to move here: the start itself was never counted
+  assert.deepEqual(s.players, s0.players);
+  const { state, events } = G.apply(G.apply(s, { type: 'end' }).state, { type: 'end' });
+  const homes = { blue: G.spawnTile(s.rules, 'blue'), red: G.spawnTile(s.rules, 'red') };
+  assert.ok(events.some(e => e.type === 'repeat') || state.players.blue.row === homes.blue.row);
+  assert.deepEqual(state.players, homes);
+  assert.deepEqual(state.score, { blue: 0, red: 0 });
+  const off = both(both(both(both(board([], [6, 5], [5, 5], { repeatLimit: 0 })))));
+  assert.deepEqual(off.players, s0.players);
+});
+
+test('ground edge: the only holder of the tile gets better duel odds', () => {
+  const mine = board([piece(1, 'blue', 'zone', 5, 6)], [5, 5], [5, 7], { groundEdge: 0.25 });
+  assert.equal(G.duelOdds(mine, 'blue', 5, 7), 0.75);
+  assert.equal(G.duelOdds(mine, 'red', 5, 7), 0.25);
+  assert.equal(G.duelOdds(mine, 'blue', 9, 9), 0.5);
+});
+
 test('random games: every reachable path is legal and invariants hold', () => {
   let seed = 7;
   const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;

@@ -181,3 +181,11 @@ dialog .btn { justify-content: center; }
   .keys { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { :root { --move: 0ms; } }
+
+/* Computer players */
+.bot-box { margin-top: 14px; }
+.bot-box label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+.bot-box select { padding: 5px; background: var(--bg); color: var(--ink); border: 1px solid #3b3e4a; font: inherit; }
+.bot-track { height: 6px; margin-bottom: 6px; border-radius: 3px; background: var(--red); overflow: hidden; }
+.bot-track i { display: block; height: 100%; background: var(--blue); transition: width .3s; }
+[hidden] { display: none !important; }
