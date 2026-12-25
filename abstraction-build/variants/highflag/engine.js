@@ -356,6 +356,7 @@
     return [0, 1].map(t => ({ cell: s.held[1 - t] ? s.pos[1 - t] : s.flag[t], kind: 'flag', team: t, label: s.held[1 - t] ? s.burn[1 - t] : '' }));
   }
   const INFO = { name: 'High flag', tagline: 'Capture the flag, where height wins fights.',
+    hintGoal: true, // shown in the hint line
     goal: s => (s.held[s.turn] ? 'You have the flag: get back to your own platform.' : 'Take the flag from the far platform and bring it home.'),
     rules: [
       'Step onto the other side\'s flag to take it, then reach any tile of your own platform to score. First to 3. Builds stay after a point.',

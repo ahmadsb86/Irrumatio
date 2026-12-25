@@ -9,7 +9,8 @@
     explore: 0.25,  // how much to favour rarely tried moves
     trust: 2,       // how many visits the first guess about a move is worth
     hurry: 0.01,    // how much a lead fades per action, so a bot that is ahead cashes it in
-    ban: [],        // things this bot never does: 'ramp', 'break', 'floor', 'duel' (it expects the other side to)
+    ban: [],        // things this bot never does: 'ramp', 'break', 'floor', 'duel', 'wide' (building outside
+                    // the three middle columns). It expects the other side to do them
     luck: 0,        // what it believes about its own duel luck, in log-odds
     jitter: 0,      // blurs the first guess a little (log-odds), differently every game, so games differ
     opening: 0,     // for this many turns, pick among good moves at random so games differ
@@ -50,6 +51,10 @@
       if (!o.ban.length || s.turn !== me || a === G.END) return false;
       if (o.ban.includes('duel') && G.chance(s, a) >= 0) return true;
       const name = G.ACTION_NAMES[a >> 2];
+      if (o.ban.includes('wide') && (a >> 2 === G.BEAM || (a >> 2 >= G.BUILD_FLOOR && a >> 2 <= G.RAMP_DOWN))) {
+        const W = s.g.W, n = s.g.near[s.pos[me] * 4 + (a & 3)];
+        if (Math.abs(n % W - (W >> 1)) > 1) return true;
+      }
       return o.ban.includes(name) || (o.ban.includes('ramp') && name.startsWith('ramp'));
     };
     function reach(s, a, won) {

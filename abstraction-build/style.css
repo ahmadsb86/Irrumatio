@@ -68,6 +68,12 @@ body.turn-red .board-wrap { border-color: rgba(217,96,85,.6); }
 .mark.flag.red path { fill: var(--red); }
 .mark text { fill: var(--ink); font: 600 18px var(--mono); text-anchor: middle; }
 .mark { pointer-events: none; }
+.mark.lamp path { stroke-width: 4; fill: #0d0e12; stroke: var(--gold); }
+.mark.lamp .halo { stroke: none; fill: var(--gold); opacity: .13; }
+.mark.lamp.blue path { fill: #cfe2ff; stroke: var(--blue); }
+.mark.lamp.red path { fill: #ffd6d1; stroke: var(--red); }
+.mark.lamp.blue .halo { fill: var(--blue); opacity: .55; }
+.mark.lamp.red .halo { fill: var(--red); opacity: .55; }
 .player { transition: transform var(--move) ease-out; pointer-events: none; }
 .player circle { fill: var(--team); stroke: #0d0e12; stroke-width: 4; }
 .player.active circle { stroke: var(--ink); }

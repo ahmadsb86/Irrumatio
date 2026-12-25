@@ -5,7 +5,7 @@ const fs = require('node:fs'), path = require('node:path'), { Worker } = require
 if (process.env.BUILD_GUARDED !== '1') { console.error('Start this through tools/guard.ps1.'); process.exit(1); }
 const dir = path.join(__dirname, '..', 'runs', 'queue'), beat = path.join(dir, '..', 'farm-alive');
 fs.mkdirSync(dir, { recursive: true });
-const THREADS = 12, LIMIT = 15 * 60000, open = new Map();
+const THREADS = 10, LIMIT = 15 * 60000, open = new Map();
 let turn = 0;
 
 function scan() {

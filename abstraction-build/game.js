@@ -5,7 +5,7 @@ const LEVELS = { // futures looked at per action
   easy: { name: 'Easy bot', visits: 60 }, medium: { name: 'Medium bot', visits: 600 },
   hard: { name: 'Hard bot', visits: 6000 }, max: { name: 'Strongest bot', visits: 40000 },
 };
-const TOOLS = { step: 'Move', floor: 'Floor', rampUp: 'Ramp up', rampDown: 'Ramp down', break: 'Break', leap: 'Leap' };
+const TOOLS = { step: 'Move', floor: 'Floor', rampUp: 'Ramp up', rampDown: 'Ramp down', break: 'Break', leap: 'Leap', beam: 'Beam' };
 const SAVE = 'build-setup-v1';
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 const recall = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -119,11 +119,11 @@ function drawBots() {
 }
 
 // ============ Drawing ============
-const extraTools = () => G.ACTION_NAMES.map((name, i) => ({ name, i })).filter(x => x.i !== 5 && x.name && G.ACTION_NAMES.indexOf(x.name) === x.i);
+const extraTools = () => G.ACTION_NAMES.map((name, i) => ({ name, i })).filter(x => x.i !== 5 && x.name && x.name !== 'run' && G.ACTION_NAMES.indexOf(x.name) === x.i);
 // The cell an action is about: next to you, or two away for leaps and long breaks.
 const landing = (s, a) => {
   const c = s.pos[s.turn], type = a >> 2, d = a & 3;
-  return type === G.LEAP && G.leapTo ? G.leapTo(s, c, d) : type === G.FAR && G.farPiece ? G.farPiece(s, c, d) : s.g.near[c * 4 + d];
+  return type === G.RUN && G.runTo ? G.runTo(s, s.turn, c, d) : type === G.LEAP && G.leapTo ? G.leapTo(s, c, d) : type === G.FAR && G.farPiece ? G.farPiece(s, c, d) : s.g.near[c * 4 + d];
 };
 // Did going from s to y score or take a flag for whoever moved?
 const scores = (s, y) => y.score[s.turn] > s.score[s.turn] || !!(y.held && y.held[s.turn] > s.held[s.turn]);
@@ -147,8 +147,8 @@ function walks(s) {
   while (queue.length) {
     const [x, path] = queue.shift();
     for (const a of G.legal(x)) {
-      if (a >= 4) continue;
-      const n = x.g.near[x.pos[x.turn] * 4 + a];
+      if (a >= 4 && a >> 2 !== G.RUN) continue;
+      const n = landing(x, a);
       if (n === s.pos[s.turn] || found.has(n)) continue;
       const duel = G.chance(x, a), way = path.concat(a);
       const y = G.clone(x);
@@ -169,6 +169,10 @@ function targetsNow() {
   for (const a of options(tool)) {
     const n = landing(s, a), y = G.clone(s), p = G.chance(s, a);
     G.apply(y, a, true);
+    if (G.BEAM && a >> 2 === G.BEAM) { // a beam is several cells: click any of them
+      for (let c = 0; c < s.g.N; c++) if (y.kind[c] && !s.kind[c]) out.set(c, { path: [a], className: 'build', ghost: [y.kind[c], y.ht[c]], label: '' });
+      continue;
+    }
     const className = tool === 'break' ? 'break' : tool === 'leap' ? (p >= 0 ? 'duel' : scores(s, y) ? 'goal' : 'walk') : 'build';
     out.set(n, { path: [a], className, ghost: className === 'build' ? [y.kind[n], y.ht[n]] : null, label: p >= 0 ? Math.round(p * 100) + '%' : '' });
   }
@@ -203,8 +207,9 @@ function draw(still) {
   $('review-label').textContent = reviewing() ? `turn ${s.turnNo} of ${live().turnNo}` : `turn ${s.turnNo}`;
   $('back-btn').disabled = busy || at === 0;
   $('fwd-btn').disabled = busy || !reviewing();
+  $('goal').textContent = mode.info.goal && !mode.info.hintGoal ? mode.info.goal(s) : '';
   hint(reviewing() ? 'Looking back. Press ] until the end to keep playing.' : s.winner >= 0 ? '' : !mine ? (busy ? '' : paused ? 'Paused.' : `${NAME[s.turn]} (${seatName(s.turn)}) is thinking.`)
-    : tool === 'step' ? `${mode.info.goal ? mode.info.goal(s) : `${NAME[s.turn]} scores at the ${s.turn ? 'bottom' : 'top'}.`} Click a tile to move there, or an empty one beside you to build a floor.`
+    : tool === 'step' ? `${mode.info.hintGoal ? mode.info.goal(s) : `${NAME[s.turn]} scores at the ${s.turn ? 'bottom' : 'top'}.`} Click a tile to move there, or an empty one beside you to build a floor.`
       : `${toolLabel(tool)}: choose a direction. Escape to cancel.`);
   drawBots();
 }

@@ -12,6 +12,7 @@ const ARMS = {
   skillVsLuck: v => ({ a: {}, b: {}, visits: [v * 4, v], luck: -LUCK, text: '4x thinking but unlucky beats 1x lucky' }),
   noRamp: v => ({ a: {}, b: { ban: ['ramp'] }, visits: [v, v], text: 'full bot beats one that never builds ramps' }),
   noBreak: v => ({ a: {}, b: { ban: ['break'] }, visits: [v, v], text: 'full bot beats one that never breaks' }),
+  narrow: v => ({ a: {}, b: { ban: ['wide'] }, visits: [v, v], text: 'full bot beats one that only builds in the three middle columns' }),
   noDuel: v => ({ a: {}, b: { ban: ['duel'] }, visits: [v, v], text: 'full bot beats one that never starts a duel' }),
 };
 const pct = x => (100 * x).toFixed(0) + '%';
@@ -36,6 +37,12 @@ function describe(rs) {
     `per point: duels ${(sum(r => r.duels) / (pts.length || 1)).toFixed(2)}, falls ${(sum(r => r.falls) / (pts.length || 1)).toFixed(2)}; points with a duel ${share(pts, p => p.duels > 0)}, last duel winner got ${share(pts.filter(p => p.lastDuel !== null), p => p.lastDuel)} of those`,
     `duel odds taken by the attacker: ${share(rs.flatMap(r => r.odds), x => x >= 0.99)} certain, ${share(rs.flatMap(r => r.odds), x => x > 0.6 && x < 0.99)} good, ${share(rs.flatMap(r => r.odds), x => x <= 0.6)} even or worse`,
     `highest level reached ${(sum(r => Math.max(r.by[0].high, r.by[1].high)) / n).toFixed(1)}, pieces standing at the end ${(sum(r => r.built) / n).toFixed(0)}, choices ${(sum(r => r.choices) / sum(r => r.thinks)).toFixed(1)} an action, looks ahead ${(sum(r => r.by[0].depth + r.by[1].depth) / sum(r => r.thinks)).toFixed(0)} actions`,
+    (() => {
+      const sh = pts.flatMap(p => (p.shapes || []).map((x, t) => x && Object.assign({ won: p.team === t }, x)).filter(Boolean));
+      const mean = (xs, f) => (xs.reduce((t, x) => t + f(x), 0) / (xs.length || 1)).toFixed(1), W = sh.filter(x => x.won), L = sh.filter(x => !x.won);
+      return !sh.length ? '' : 'biggest structure in a point, winner / loser: ' + [['pieces', x => x.pieces], ['columns', x => x.cols], ['% outside the middle', x => 100 * x.wide / (x.pieces || 1)], ['loops', x => x.loops], ['arms', x => x.tips]]
+        .map(([n, f]) => `${n} ${mean(W, f)} / ${mean(L, f)}`).join(', ');
+    })(),
     extra.length ? 'events per game: ' + extra.map(k => k + ' ' + (sum(r => r[k] || 0) / n).toFixed(1)).join(', ') : '',
   ].filter(Boolean);
 }
