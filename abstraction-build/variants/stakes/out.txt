@@ -1,0 +1,10 @@
+stakes {}  40 games a line, 400 futures an action, 6.2 min
+luck          38% ±15%  LUCK: lucky bot beats an equal unlucky one
+deeper        80% ±12%  4x thinking beats 1x
+noBreak       78% ±13%  full bot beats one that never breaks
+unfinished 0%, blue (first) wins 35%, whoever starts a point gets it 44%
+turns a game 73, turns a point 18.4, points by hold 57%, walk 37%, clock 6%
+per point: end 9.2, rampUp 4.2, step 13.2, break 6.6, rampDown 2.3, floor 2.8
+per point: duels 0.20, falls 0.05; points with a duel 14%, last duel winner got 82% of those
+duel odds taken by the attacker: 0% certain, 90% good, 10% even or worse
+highest level reached 2.9, pieces standing at the end 11, choices 5.2 an action, looks ahead 12 actions

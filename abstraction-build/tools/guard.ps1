@@ -4,7 +4,7 @@
 # than $Target and takes cores away at once when it is hotter. At $KillAt, or if the
 # sensor is lost, the farm is stopped; it starts again only once the CPU is cool.
 # Requests survive a restart. Create the file runs\stop to end it.
-$Target = 78; $KillAt = 92; $StartCores = 4
+$Target = 74; $KillAt = 88; $StartCores = 4; $MaxCores = 12 # capped after the PC shut off on 2026-12-25
 $Order = (16..23) + (0, 2, 4, 6, 8, 10, 12, 14) + (1, 3, 5, 7) # i7-13700K; four are always left free
 
 function Get-Mask($cores) {
@@ -63,7 +63,7 @@ try {
     elseif ($c -gt $Target + 1) { $want = [Math]::Max(2, $cores - 2) }
     # Only grow under real load, or an idle spell would let the next burst start on every core.
     elseif ($now['CPU usage'] -lt 10) { $want = $StartCores }
-    elseif ($c -lt $Target - 3 -and $tick % 4 -eq 0) { $want = [Math]::Min($Order.Count, $cores + 1) }
+    elseif ($c -lt $Target - 3 -and $tick % 4 -eq 0) { $want = [Math]::Min($MaxCores, $cores + 1) }
     if ($want -ne $cores) { $cores = $want; try { $run.ProcessorAffinity = Get-Mask $cores } catch { } }
     if ($tick % 5 -eq 0) { "$([DateTime]::Now.ToString('HH:mm:ss')),$([Math]::Round($c)),$([Math]::Round($now['CPU usage'])),$cores" | Out-File $log -Append -Encoding ascii }
     Start-Sleep 1
