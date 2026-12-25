@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GRID — a prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0d0e12;
+    --bg-soft:   #16181f;
+    --ink:       #e9e4d6;
+    --ink-dim:   #8a8576;
+    --line:      #2a2c35;
+    --blue:      #4f8bd9;
+    --blue-glow: rgba(79, 139, 217, 0.22);
+    --blue-soft: rgba(79, 139, 217, 0.10);
+    --red:       #d96055;
+    --red-glow:  rgba(217, 96, 85, 0.22);
+    --red-soft:  rgba(217, 96, 85, 0.10);
+    --gold:      #c9a96e;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Cormorant Garamond', serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body {
+    background:
+      radial-gradient(ellipse at top, rgba(201, 169, 110, 0.04), transparent 60%),
+      radial-gradient(ellipse at bottom, rgba(79, 139, 217, 0.03), transparent 60%),
+      var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 3rem;
+    gap: 1.5rem;
+  }
+
+  /* subtle grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,0.015) 1px, transparent 0);
+    background-size: 3px 3px;
+    z-index: 1;
+  }
+
+  header {
+    text-align: center;
+    z-index: 2;
+  }
+
+  .title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-style: italic;
+    font-size: clamp(2.5rem, 5vw, 3.5rem);
+    letter-spacing: 0.02em;
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .title .ampersand {
+    color: var(--gold);
+    font-weight: 400;
+  }
+
+  .subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-top: 0.6rem;
+  }
+
+  .frame {
+    display: flex;
+    gap: 2.5rem;
+    align-items: flex-start;
+    z-index: 2;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* ============ BOARD ============ */
+  .board-wrap {
+    position: relative;
+    padding: 1.25rem;
+    background: var(--bg-soft);
+    border: 1px solid var(--line);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.02),
+      0 30px 80px rgba(0,0,0,0.5);
+  }
+
+  /* corner ornaments */
+  .board-wrap::before,
+  .board-wrap::after {
+    content: '';
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--gold);
+    opacity: 0.5;
+  }
+  .board-wrap::before { top: 6px; left: 6px; border-right: none; border-bottom: none; }
+  .board-wrap::after  { bottom: 6px; right: 6px; border-left: none; border-top: none; }
+
+  .board-row {
+    display: flex;
+    align-items: center;
+  }
+  .row-label {
+    width: 20px;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.55rem;
+    color: var(--ink-dim);
+    letter-spacing: 0.1em;
+  }
+
+  #board-grid {
+    position: relative;
+  }
+
+  #connections {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 4;
+    overflow: visible;
+  }
+
+  #connections .conn-line {
+    filter:
+      drop-shadow(0 0 2px rgba(255,255,255,0.9))
+      drop-shadow(0 0 5px rgba(255,255,255,0.5))
+      drop-shadow(0 0 10px rgba(255,255,255,0.25));
+  }
+
+  #connections .plan-arrow {
+    filter:
+      drop-shadow(0 0 3px rgba(255, 132, 50, 0.9))
+      drop-shadow(0 0 8px rgba(255, 132, 50, 0.45));
+  }
+
+  #connections .plan-arrow-preview {
+    /* no filter — preview shouldn't glow */
+    opacity: 0.35;
+  }
+
+  #board {
+    --cell: 42px;
+    display: grid;
+    grid-template-columns: repeat(12, var(--cell));
+    grid-template-rows: repeat(12, var(--cell));
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .cell {
+    position: relative;
+    width: var(--cell);
+    height: var(--cell);
+    border-right: 1px solid rgba(42, 44, 53, 0.5);
+    border-bottom: 1px solid rgba(42, 44, 53, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 120ms ease;
+    background-color: transparent;
+  }
+  .cell.row-last  { border-bottom: none; }
+  .cell.col-last  { border-right: none; }
+
+  /* checker hint — very faint */
+  .cell.dark {
+    background-color: rgba(255, 255, 255, 0.012);
+  }
+
+  /* highlight states (set as background-color via CSS vars on the cell) */
+  .cell.hl-blue { background-color: var(--blue-soft); }
+  .cell.hl-red  { background-color: var(--red-soft); }
+  .cell.hl-both {
+    background-color: rgba(140, 100, 180, 0.14);
+  }
+
+  .cell.drop-ok {
+    box-shadow: inset 0 0 0 2px var(--gold);
+    z-index: 3;
+  }
+  .cell.drop-bad {
+    box-shadow: inset 0 0 0 2px #5a2a26;
+    z-index: 3;
+  }
+
+  /* planning: orange tile highlight (chess.com style right-click) */
+  .cell.plan-mark::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 132, 50, 0.55);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* piece styling */
+  .piece {
+    width: 78%;
+    height: 78%;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    font-size: 1.25rem;
+    cursor: grab;
+    user-select: none;
+    position: relative;
+    transition: transform 120ms ease, box-shadow 120ms ease;
+    z-index: 2;
+  }
+  .piece:active { cursor: grabbing; }
+  .piece:hover {
+    transform: scale(1.08);
+  }
+  .piece.dragging {
+    opacity: 0.4;
+  }
+
+  .piece.blue {
+    color: var(--blue);
+    background: rgba(79, 139, 217, 0.08);
+    border: 1px solid rgba(79, 139, 217, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.06),
+      0 2px 8px rgba(79, 139, 217, 0.25);
+    text-shadow: 0 0 12px rgba(79, 139, 217, 0.6);
+  }
+  .piece.red {
+    color: var(--red);
+    background: rgba(217, 96, 85, 0.08);
+    border: 1px solid rgba(217, 96, 85, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.06),
+      0 2px 8px rgba(217, 96, 85, 0.25);
+    text-shadow: 0 0 12px rgba(217, 96, 85, 0.6);
+  }
+
+  /* player marker — small disc tucked in the top-left corner of the cell so
+     the piece on the same tile (if any) stays fully visible. */
+  .player-marker {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 30%;
+    height: 30%;
+    min-width: 12px;
+    min-height: 12px;
+    max-width: 18px;
+    max-height: 18px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 0.6rem;
+    cursor: grab;
+    user-select: none;
+    z-index: 3;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.45), 0 1px 4px rgba(0,0,0,0.45);
+  }
+  .player-marker:active { cursor: grabbing; }
+  .player-marker.dragging { opacity: 0.4; }
+  .player-marker.blue {
+    background: var(--blue);
+    color: #0b0d12;
+    box-shadow: 0 0 0 1px #0b0d12, 0 0 8px rgba(79, 139, 217, 0.7);
+  }
+  .player-marker.red {
+    background: var(--red);
+    color: #0b0d12;
+    box-shadow: 0 0 0 1px #0b0d12, 0 0 8px rgba(217, 96, 85, 0.7);
+  }
+  .player-marker.active-turn {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
+  /* badge: letter of the piece currently in the marker's hand */
+  .player-marker .hand {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: #0b0d12;
+    color: #fff;
+    font-size: 0.55rem;
+    line-height: 14px;
+    text-align: center;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.4);
+  }
+  .player-marker .hand.blue { color: var(--blue); }
+  .player-marker .hand.red  { color: var(--red); }
+
+  /* held-piece display — top-right corner of the board wrap */
+  #held-pieces {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .held-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+    background: #0b0d12;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.35);
+  }
+  .held-badge.blue { color: var(--blue); }
+  .held-badge.red  { color: var(--red); }
+
+  /* drop-ok styling for marker moves (different from piece moves — markers
+     can land on occupied tiles). */
+  .cell.marker-ok { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.45); }
+  .cell.marker-bad { box-shadow: inset 0 0 0 2px rgba(217, 96, 85, 0.45); }
+
+  /* turn panel */
+  .turn-info {
+    font-size: 0.85rem;
+    line-height: 1.4;
+    margin-bottom: 0.5rem;
+  }
+  .turn-info .who {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .turn-info .who.blue { color: var(--blue); }
+  .turn-info .who.red  { color: var(--red); }
+  button.reset-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  /* ============ LEGEND ============ */
+  .legend {
+    width: 240px;
+    padding: 1.5rem;
+    background: var(--bg-soft);
+    border: 1px solid var(--line);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--ink-dim);
+    z-index: 2;
+  }
+
+  .legend h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+    font-size: 1.4rem;
+    color: var(--ink);
+    margin-bottom: 1rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+
+  .legend-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 1rem 0;
+    opacity: 0.4;
+  }
+
+  .legend-item {
+    display: grid;
+    grid-template-columns: 32px 1fr;
+    gap: 0.75rem;
+    align-items: center;
+    margin-bottom: 0.85rem;
+    line-height: 1.5;
+  }
+  .legend-item .demo {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(79, 139, 217, 0.08);
+    border: 1px solid rgba(79, 139, 217, 0.45);
+    border-radius: 3px;
+    color: var(--blue);
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+  .legend-item .demo.circle { border-radius: 50%; }
+  .legend-name {
+    color: var(--ink);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    font-size: 0.65rem;
+  }
+  .legend-desc {
+    color: var(--ink-dim);
+    font-size: 0.6rem;
+    line-height: 1.4;
+    margin-top: 0.15rem;
+    font-family: 'Cormorant Garamond', serif;
+    letter-spacing: 0;
+    font-size: 0.85rem;
+  }
+
+  .scores {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .score {
+    flex: 1;
+    text-align: center;
+    padding: 0.6rem 0.4rem;
+    border: 1px solid var(--line);
+  }
+  .score.blue { border-color: rgba(79, 139, 217, 0.3); }
+  .score.red  { border-color: rgba(217, 96, 85, 0.3); }
+  .score .label {
+    font-size: 0.55rem;
+    letter-spacing: 0.2em;
+    color: var(--ink-dim);
+  }
+  .score .count {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.6rem;
+    font-style: italic;
+    margin-top: 0.2rem;
+  }
+  .score.blue .count { color: var(--blue); }
+  .score.red  .count { color: var(--red); }
+
+  .reset-btn {
+    width: 100%;
+    margin-top: 1rem;
+    padding: 0.7rem;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .reset-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  .reset-btn.active {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(201, 169, 110, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(201, 169, 110, 0.3);
+  }
+  .reset-btn.active::before {
+    content: '◆ ';
+    color: var(--gold);
+  }
+
+  /* ============ MODE SELECTOR ============ */
+  .mode-section {
+    margin-top: 1rem;
+  }
+  .mode-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.25em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+    padding-left: 0.1rem;
+  }
+  .mode-btn {
+    margin-top: 0.35rem !important;
+  }
+  .mode-btn:first-of-type {
+    margin-top: 0 !important;
+  }
+
+  /* ============ SIZE CONTROL ============ */
+  .size-val {
+    flex: 1;
+    text-align: center;
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+    font-size: 1.4rem;
+    color: var(--ink);
+    pointer-events: none;
+  }
+
+  /* ============ HISTORY NAV ============ */
+  .hist-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .hist-btn {
+    flex: 1;
+    padding: 0.6rem;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .hist-btn:hover:not(:disabled) {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .hist-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+
+  /* ============ FULLSCREEN ============ */
+  .fs-btn {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    width: 28px;
+    height: 28px;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    transition: all 150ms ease;
+    padding: 0;
+  }
+  .fs-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .fs-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.5;
+  }
+
+  /* When fullscreen, hide everything except the board, and let it scale. */
+  body.fs > *:not(.frame) { display: none; }
+  body.fs .frame > .legend { display: none; }
+  body.fs {
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  body.fs .frame {
+    gap: 0;
+    width: 100vw;
+    height: 100vh;
+    align-items: center;
+  }
+  body.fs .board-wrap {
+    padding: 1rem;
+  }
+
+  footer {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.3em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    z-index: 2;
+    opacity: 0.5;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 class="title">grid <span class="ampersand">·</span> <em>prototype</em></h1>
+  <p class="subtitle">a tactical exercise in influence</p>
+</header>
+
+<div class="frame">
+
+  <div class="board-wrap">
+    <button class="fs-btn" id="fs-btn" title="fullscreen">
+      <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+        <path d="M2 6 V2 H6 M10 2 H14 V6 M14 10 V14 H10 M6 14 H2 V10" />
+      </svg>
+    </button>
+    <div id="board-grid"></div>
+    <div id="held-pieces"></div>
+  </div>
+
+  <aside class="legend">
+    <div class="scores">
+      <div class="score blue">
+        <div class="label">blue</div>
+        <div class="count" id="count-blue">0</div>
+      </div>
+      <div class="score red">
+        <div class="label">red</div>
+        <div class="count" id="count-red">0</div>
+      </div>
+    </div>
+
+    <div class="legend-divider"></div>
+
+    <div class="mode-section">
+      <div class="mode-label">turn</div>
+      <div class="turn-info">
+        <div>turn: <span class="who" id="turn-who">blue</span></div>
+        <div>move budget: <span id="turn-budget">3</span></div>
+      </div>
+      <button class="reset-btn" id="pickup-btn">pick up</button>
+      <button class="reset-btn" id="drop-btn" style="margin-top:0.35rem">drop</button>
+      <button class="reset-btn" id="endturn-btn" style="margin-top:0.35rem">end turn</button>
+    </div>
+
+    <div class="legend-divider"></div>
+
+    <div class="mode-section">
+      <div class="mode-label">cut rules</div>
+      <button class="reset-btn mode-btn" data-mode="annihilate">mutual annihilation</button>
+      <button class="reset-btn mode-btn" data-mode="block">blocking</button>
+      <button class="reset-btn mode-btn" data-mode="shorter">shorter wins</button>
+      <button class="reset-btn mode-btn" data-mode="new-wins">new connection wins</button>
+    </div>
+
+    <div class="mode-section" style="margin-top:0.75rem">
+      <div class="mode-label">interference</div>
+      <button class="reset-btn intf-btn" data-intf="friendly">friendly pieces</button>
+      <button class="reset-btn intf-btn" data-intf="universal" style="margin-top:0.35rem">all pieces</button>
+    </div>
+
+    <button class="reset-btn" id="restrict-mode" style="margin-top:0.75rem">restrict mode</button>
+
+  </aside>
+
+</div>
+
+<footer>12 × 12 · two players · no rules but one</footer>
+
+<script>
+  // ============================================================
+  //   GRID — prototype
+  // ============================================================
+  let SIZE = 12;
+  const ZONE_RADIUS = 1;
+
+  // pieces: { id, team:'blue'|'red', type:'ortho'|'cross'|'zone', row, col, heldBy }
+  // `heldBy` is null when on the board, or 'blue'/'red' when picked up by that
+  // team's player marker. Held pieces are filtered out of all influence,
+  // connection, render, and interference computations — they project nothing.
+  let pieces = [];
+  let nextId = 1;
+  // Currently-dragged piece id, or null. Declared here (not next to the drag
+  // handlers) so computeHighlights can reference it safely.
+  let draggingId = null;
+
+  // Player markers — one per team. A marker can sit on any tile (occupied or
+  // not) and is moved with a Chebyshev-distance budget per turn. The marker
+  // can pick up at most one same-team piece from its tile, hold it, and drop
+  // it on an empty tile. Held pieces live in `pieces[]` with heldBy set.
+  let playerMarkers = { blue: { row: 0, col: 0 }, red: { row: 0, col: 0 } };
+  // Whose turn it is and how many tiles of Chebyshev movement remain.
+  let currentTurn = 'blue';
+  const TURN_BUDGET = 3;
+  let movementBudget = TURN_BUDGET;
+  // While a marker is being dragged, this is its team; otherwise null.
+  let draggingMarker = null;
+
+  function makePiece(team, type, row, col) {
+    return { id: nextId++, team, type, row, col, stamp: 0,
+             slideTarget: null, slideFromRow: null, slideFromCol: null, slideFromStamp: null,
+             movedFromRow: null, movedFromCol: null,
+             heldBy: null };
+  }
+
+  function initialSetup() {
+    pieces = [];
+    nextId = 1;
+    moveCounter = 0;
+
+    // Piece columns scale with board size (quarters of the board width)
+    const c1 = Math.round(SIZE * 0.25);
+    const c2 = Math.round(SIZE * 0.5);
+    const c3 = Math.round(SIZE * 0.75);
+    const z1 = Math.max(0, c1 - 1);
+    const z2 = c2;
+    const z3 = Math.min(SIZE - 1, c3 + 1);
+
+    // RED team — top two rows
+    pieces.push(makePiece('red', 'cross', 0, c1));
+    pieces.push(makePiece('red', 'ortho', 0, c2));
+    pieces.push(makePiece('red', 'cross', 0, c3));
+    pieces.push(makePiece('red', 'zone',  1, z1));
+    pieces.push(makePiece('red', 'zone',  1, z2));
+    pieces.push(makePiece('red', 'zone',  1, z3));
+
+    // BLUE team — bottom two rows (mirrored)
+    pieces.push(makePiece('blue', 'zone',  SIZE - 2, z1));
+    pieces.push(makePiece('blue', 'zone',  SIZE - 2, z2));
+    pieces.push(makePiece('blue', 'zone',  SIZE - 2, z3));
+    pieces.push(makePiece('blue', 'cross', SIZE - 1, c1));
+    pieces.push(makePiece('blue', 'ortho', SIZE - 1, c2));
+    pieces.push(makePiece('blue', 'cross', SIZE - 1, c3));
+
+    // Player markers start at the far corners of each team's back row.
+    playerMarkers = {
+      red:  { row: 0,        col: 0 },
+      blue: { row: SIZE - 1, col: SIZE - 1 },
+    };
+    currentTurn = 'blue';
+    movementBudget = TURN_BUDGET;
+  }
+
+  // ============================================================
+  //   Highlight computation
+  // ============================================================
+  // Returns array of [r, c] tiles this piece highlights (excluding its own tile).
+  function pieceHighlightTiles(p) {
+    const tiles = [];
+    const push = (r, c) => {
+      if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return;
+      if (r === p.row && c === p.col) return;
+      tiles.push([r, c]);
+    };
+    if (p.type === 'ortho') {
+      for (let i = 0; i < SIZE; i++) {
+        push(p.row, i);
+        push(i, p.col);
+      }
+    } else if (p.type === 'cross') {
+      for (let d = -SIZE; d <= SIZE; d++) {
+        if (d === 0) continue;
+        push(p.row + d, p.col + d);
+        push(p.row + d, p.col - d);
+      }
+    } else if (p.type === 'zone') {
+      for (let dr = -ZONE_RADIUS; dr <= ZONE_RADIUS; dr++) {
+        for (let dc = -ZONE_RADIUS; dc <= ZONE_RADIUS; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          push(p.row + dr, p.col + dc);
+        }
+      }
+    }
+    return tiles;
+  }
+
+  // returns Map<"r,c", {blue:bool, red:bool}>
+  function computeHighlights() {
+    const map = new Map();
+    const mark = (r, c, team) => {
+      const key = r + ',' + c;
+      const cur = map.get(key) || { blue: false, red: false };
+      cur[team] = true;
+      map.set(key, cur);
+    };
+    for (const p of pieces) {
+      // While a piece is being dragged, hide its influence — both its own tile
+      // and the tiles it would normally hold. The board reads as "what would
+      // it look like without this piece," which is what the player needs to
+      // see to plan the move.
+      if (p.id === draggingId) continue;
+      if (p.heldBy) continue;
+      mark(p.row, p.col, p.team);
+      for (const [r, c] of pieceHighlightTiles(p)) {
+        mark(r, c, p.team);
+      }
+    }
+    return map;
+  }
+
+  // ============================================================
+  //   Rendering
+  // ============================================================
+  const boardEl = document.getElementById('board-grid');
+  const grid = document.createElement('div');
+  grid.id = 'board';
+  boardEl.appendChild(grid);
+
+  // SVG overlay for connection lines between same-team pieces
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const connSvg = document.createElementNS(svgNS, 'svg');
+  connSvg.id = 'connections';
+  boardEl.appendChild(connSvg);
+
+  // cellEls[r][c] — rebuilt by buildBoard() whenever SIZE changes
+  const cellEls = [];
+
+  function buildBoard() {
+    grid.style.gridTemplateColumns = `repeat(${SIZE}, var(--cell))`;
+    grid.style.gridTemplateRows    = `repeat(${SIZE}, var(--cell))`;
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
+    cellEls.length = 0;
+    for (let r = 0; r < SIZE; r++) {
+      cellEls[r] = [];
+      for (let c = 0; c < SIZE; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if ((r + c) % 2 === 1) cell.classList.add('dark');
+        if (c === SIZE - 1) cell.classList.add('col-last');
+        if (r === SIZE - 1) cell.classList.add('row-last');
+        cell.dataset.row = r;
+        cell.dataset.col = c;
+        cell.addEventListener('dragover', onDragOver);
+        cell.addEventListener('dragleave', onDragLeave);
+        cell.addEventListener('drop', onDrop);
+        grid.appendChild(cell);
+        cellEls[r][c] = cell;
+      }
+    }
+  }
+
+  // Update only the cell highlight classes (not piece children). Safe to call
+  // during an active drag, since rebuilding piece DOM nodes mid-drag would
+  // cancel the drag operation. Also refreshes connection lines so the dragged
+  // piece's connections disappear with its highlights.
+  function renderHighlights() {
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const cell = cellEls[r][c];
+        cell.classList.remove('hl-blue','hl-red','hl-both');
+      }
+    }
+    const hl = computeHighlights();
+    for (const [key, val] of hl.entries()) {
+      const [r, c] = key.split(',').map(Number);
+      const cell = cellEls[r][c];
+      if (val.blue && val.red) cell.classList.add('hl-both');
+      else if (val.blue)       cell.classList.add('hl-blue');
+      else if (val.red)        cell.classList.add('hl-red');
+    }
+    drawConnections();
+  }
+
+  function render() {
+    // 1. clear highlights and pieces inside cells
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const cell = cellEls[r][c];
+        cell.classList.remove('hl-blue','hl-red','hl-both');
+        // remove any piece child
+        while (cell.firstChild) cell.removeChild(cell.firstChild);
+      }
+    }
+
+    // 2. compute highlights
+    const hl = computeHighlights();
+    for (const [key, val] of hl.entries()) {
+      const [r, c] = key.split(',').map(Number);
+      const cell = cellEls[r][c];
+      if (val.blue && val.red) cell.classList.add('hl-both');
+      else if (val.blue)       cell.classList.add('hl-blue');
+      else if (val.red)        cell.classList.add('hl-red');
+    }
+
+    // 3. place pieces (skip held — they live in a marker's hand instead)
+    for (const p of pieces) {
+      if (p.heldBy) continue;
+      const cell = cellEls[p.row][p.col];
+      const el = document.createElement('div');
+      el.className = `piece ${p.team} ${p.type}`;
+      el.draggable = true;
+      el.dataset.id = p.id;
+      const letter = p.type === 'ortho'  ? 'O'
+                   : p.type === 'cross'  ? 'X'
+                   :                       'Z';
+      el.textContent = letter;
+      el.title = `${p.team} ${p.type}`;
+      el.addEventListener('dragstart', onDragStart);
+      el.addEventListener('dragend', onDragEnd);
+      el.addEventListener('dblclick', onPieceDblClick);
+      cell.appendChild(el);
+    }
+
+    // 3b. place player markers. Label shows remaining movement budget for the
+    // active player, or full budget for the waiting player.
+    for (const team of ['blue', 'red']) {
+      const m = playerMarkers[team];
+      if (!m) continue;
+      const cell = cellEls[m.row][m.col];
+      const el = document.createElement('div');
+      el.className = `player-marker ${team}` + (currentTurn === team ? ' active-turn' : '');
+      el.draggable = true;
+      el.dataset.team = team;
+      el.textContent = team === currentTurn ? String(movementBudget) : String(TURN_BUDGET);
+      el.title = `${team} player`;
+      el.addEventListener('dragstart', onMarkerDragStart);
+      el.addEventListener('dragend', onMarkerDragEnd);
+      cell.appendChild(el);
+    }
+
+    // 3c. show held pieces in the top-right overlay (not on the marker itself,
+    // so the marker remains fully visible).
+    const heldEl = document.getElementById('held-pieces');
+    if (heldEl) {
+      heldEl.innerHTML = '';
+      for (const team of ['blue', 'red']) {
+        const heldPiece = pieces.find(p => p.heldBy === team);
+        if (!heldPiece) continue;
+        const badge = document.createElement('div');
+        badge.className = `held-badge ${team}`;
+        badge.textContent = heldPiece.type === 'ortho' ? 'O'
+                          : heldPiece.type === 'cross' ? 'X'
+                          :                              'Z';
+        badge.title = `${team} holding ${heldPiece.type}`;
+        heldEl.appendChild(badge);
+      }
+    }
+
+    // 4. update scores (count only deployed pieces — held ones aren't on board)
+    const blueCount = pieces.filter(p => p.team === 'blue' && !p.heldBy).length;
+    const redCount  = pieces.filter(p => p.team === 'red'  && !p.heldBy).length;
+    document.getElementById('count-blue').textContent = blueCount;
+    document.getElementById('count-red').textContent  = redCount;
+
+    // 4b. update turn panel
+    updateTurnPanel();
+
+    // 5. draw connection lines between same-team pieces
+    drawConnections();
+  }
+
+  // ============================================================
+  //   Interference mode
+  // ============================================================
+  // null = off | 'friendly' = own pieces block | 'universal' = all pieces block
+  let interferenceMode = null;
+
+  // True if (pr,pc) lies strictly on the segment from (ar,ac) to (br,bc).
+  // Uses exact integer arithmetic since all grid positions are integers.
+  function isStrictlyBetween(pr, pc, ar, ac, br, bc) {
+    const dr1 = pr - ar, dc1 = pc - ac;
+    const dr2 = br - ar, dc2 = bc - ac;
+    if (dr1 * dc2 !== dc1 * dr2) return false;        // not collinear
+    const dot  = dr1 * dr2 + dc1 * dc2;
+    const len2 = dr2 * dr2 + dc2 * dc2;
+    return dot > 0 && dot < len2;                      // strictly interior
+  }
+
+  // True if any blocking piece lies strictly between (rowA,colA) and (rowB,colB).
+  // 'friendly' mode: only same-team pieces block. 'universal': all pieces block.
+  function isBlockedByInterference(rowA, colA, rowB, colB, team) {
+    for (const p of pieces) {
+      if (p.id === draggingId) continue;
+      if (p.heldBy) continue;
+      if (p.row === rowA && p.col === colA) continue;
+      if (p.row === rowB && p.col === colB) continue;
+      if (interferenceMode === 'friendly' && p.team !== team) continue;
+      if (isStrictlyBetween(p.row, p.col, rowA, colA, rowB, colB)) return true;
+    }
+    return false;
+  }
+
+  // ============================================================
+  //   Cut mode
+  // ============================================================
+  // ============================================================
+  //   Modes: cut-rule resolution
+  // ============================================================
+  // Exactly one of these is active at a time (or none). Set via the side panel.
+  // Each rule decides, from the set of all potential connections this render,
+  // which ones actually exist. The decision is purely a function of the current
+  // board state plus per-piece freshness stamps — no hidden cut history.
+  let mode = null;  // null | 'annihilate' | 'block' | 'shorter' | 'new-wins'
+
+  // Per-piece move counter. Every successful drop bumps `moveCounter` and the
+  // moved piece's `stamp` becomes that value. Higher stamp = more recently
+  // moved. A connection's freshness is max of its two pieces' stamps. Pieces
+  // that haven't moved keep stamp 0.
+  let moveCounter = 0;
+
+  function pairKey(idA, idB) {
+    const a = Math.min(idA, idB), b = Math.max(idA, idB);
+    return a + ',' + b;
+  }
+
+  // Strict 2D segment intersection. Returns true if AB and CD cross in their
+  // open interiors. Shared endpoints don't count.
+  function segmentsIntersect(A, B, C, D) {
+    const rx = B.x - A.x, ry = B.y - A.y;
+    const sx = D.x - C.x, sy = D.y - C.y;
+    const denom = rx * sy - ry * sx;
+    if (denom === 0) return false;
+    const qpx = C.x - A.x, qpy = C.y - A.y;
+    const t = (qpx * sy - qpy * sx) / denom;
+    const u = (qpx * ry - qpy * rx) / denom;
+    const eps = 1e-6;
+    return t > eps && t < 1 - eps && u > eps && u < 1 - eps;
+  }
+
+  // Build the list of all *potential* connections — i.e. pairs of same-team
+  // pieces where one's tile is in the other's influence. The mode resolver
+  // then decides which of these actually exist (render as lines).
+  function computeConnections() {
+    const cellRect = cellEls[0][0].getBoundingClientRect();
+    const cellW = cellRect.width;
+    const cellH = cellRect.height;
+    const center = (r, c) => ({
+      x: c * cellW + cellW / 2,
+      y: r * cellH + cellH / 2,
+    });
+    const pieceByCell = new Map();
+    for (const p of pieces) {
+      if (p.heldBy) continue;
+      pieceByCell.set(p.row + ',' + p.col, p);
+    }
+
+    const out = [];
+    const seen = new Set();
+    for (const p of pieces) {
+      if (p.id === draggingId) continue;
+      if (p.heldBy) continue;
+      for (const [r, c] of pieceHighlightTiles(p)) {
+        const q = pieceByCell.get(r + ',' + c);
+        if (!q) continue;
+        if (q.team !== p.team) continue;
+        if (q.id === draggingId) continue;
+        const key = pairKey(p.id, q.id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // Interference: a piece between p and q blocks this connection
+        if (interferenceMode !== null &&
+            isBlockedByInterference(p.row, p.col, q.row, q.col, p.team)) continue;
+        const A = center(p.row, p.col);
+        const B = center(q.row, q.col);
+        const dx = B.x - A.x, dy = B.y - A.y;
+        // Base freshness; boost if the most-recently moved piece cleared this segment
+        let freshness = Math.max(p.stamp || 0, q.stamp || 0);
+        if (interferenceMode !== null) {
+          for (const blocker of pieces) {
+            if (blocker.id === draggingId) continue;
+            if (blocker.heldBy) continue;
+            if (blocker.movedFromRow === null || blocker.stamp !== moveCounter) continue;
+            if ((blocker.row === p.row && blocker.col === p.col) ||
+                (blocker.row === q.row && blocker.col === q.col)) continue;
+            const teamOk = interferenceMode === 'universal' || blocker.team === p.team;
+            if (teamOk &&
+                isStrictlyBetween(blocker.movedFromRow, blocker.movedFromCol,
+                                   p.row, p.col, q.row, q.col) &&
+                !isStrictlyBetween(blocker.row, blocker.col, p.row, p.col, q.row, q.col)) {
+              freshness = Math.max(freshness, blocker.stamp);
+            }
+          }
+        }
+        // Slide metadata for new-wins exception
+        let slidePart = null;
+        const sliderPiece = (p.slideTarget === q.id && p.slideFromRow !== null) ? p
+                          : (q.slideTarget === p.id && q.slideFromRow !== null) ? q
+                          : null;
+        if (sliderPiece) {
+          const otherPiece = sliderPiece === p ? q : p;
+          slidePart = {
+            oldA: center(sliderPiece.slideFromRow, sliderPiece.slideFromCol),
+            oldB: center(otherPiece.row, otherPiece.col),
+            oldFreshness: Math.max(sliderPiece.slideFromStamp || 0, otherPiece.stamp || 0),
+          };
+        }
+        out.push({
+          key,
+          team: p.team,
+          A, B,
+          length: Math.hypot(dx, dy),
+          freshness,
+          slidePart,
+        });
+      }
+    }
+    return out;
+  }
+
+  // Decide which connections in `all` should actually render under the current
+  // mode. Returns a Set of pair keys that ARE allowed to render.
+  function resolveConnections(all) {
+    if (mode === null) {
+      // No rule active — every potential connection renders.
+      return new Set(all.map(c => c.key));
+    }
+
+    if (mode === 'annihilate') {
+      // Any two opposing connections that cross both vanish. Symmetric, no
+      // priority needed: gather all crossing-victim keys, then exclude them.
+      const dead = new Set();
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          const a = all[i], b = all[j];
+          if (a.team === b.team) continue;
+          if (segmentsIntersect(a.A, a.B, b.A, b.B)) {
+            dead.add(a.key);
+            dead.add(b.key);
+          }
+        }
+      }
+      return new Set(all.filter(c => !dead.has(c.key)).map(c => c.key));
+    }
+
+    if (mode === 'block') {
+      // Older connections win. Greedy admit in order of ascending freshness;
+      // each candidate forms only if it doesn't cross any already-admitted
+      // opposing connection. Freshness ties broken arbitrarily by pair key
+      // for determinism — ties only matter at game start (everyone stamp 0).
+      const sorted = [...all].sort((a, b) =>
+        a.freshness - b.freshness || a.key.localeCompare(b.key));
+      const admitted = [];
+      for (const c of sorted) {
+        let blocked = false;
+        for (const adm of admitted) {
+          if (adm.team === c.team) continue;
+          if (segmentsIntersect(adm.A, adm.B, c.A, c.B)) { blocked = true; break; }
+        }
+        if (!blocked) admitted.push(c);
+      }
+      return new Set(admitted.map(c => c.key));
+    }
+
+    if (mode === 'shorter') {
+      // Shorter wins; ties broken by recency (newer wins). Greedy admit in
+      // priority order: shortest first, then highest freshness first.
+      const sorted = [...all].sort((a, b) =>
+        a.length - b.length || b.freshness - a.freshness || a.key.localeCompare(b.key));
+      const admitted = [];
+      for (const c of sorted) {
+        let blocked = false;
+        for (const adm of admitted) {
+          if (adm.team === c.team) continue;
+          if (segmentsIntersect(adm.A, adm.B, c.A, c.B)) { blocked = true; break; }
+        }
+        if (!blocked) admitted.push(c);
+      }
+      return new Set(admitted.map(c => c.key));
+    }
+
+    if (mode === 'new-wins') {
+      // Pairwise: for each crossing opposing pair, the newer connection wins.
+      // Slide exception: a slide that re-establishes a connection cannot cut
+      // back the opposing connection that had severed it. It can only reform
+      // by sliding clear of the intersection entirely.
+      const dead = new Set();
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          const a = all[i], b = all[j];
+          if (a.team === b.team) continue;
+          if (!segmentsIntersect(a.A, a.B, b.A, b.B)) continue;
+          // Higher freshness wins; ties broken by key for determinism.
+          let winner = (a.freshness > b.freshness ||
+                        (a.freshness === b.freshness && a.key < b.key)) ? a : b;
+          let loser  = winner === a ? b : a;
+          // Slide exception: if winner is a slide re-establishing a connection,
+          // and loser was the connection that originally severed it, loser wins.
+          if (winner.slidePart) {
+            const sp = winner.slidePart;
+            if (loser.freshness > sp.oldFreshness &&
+                segmentsIntersect(sp.oldA, sp.oldB, loser.A, loser.B)) {
+              [winner, loser] = [loser, winner];
+            }
+          }
+          dead.add(loser.key);
+        }
+      }
+      return new Set(all.filter(c => !dead.has(c.key)).map(c => c.key));
+    }
+
+    return new Set(all.map(c => c.key));
+  }
+
+  function drawConnections() {
+    Array.from(connSvg.querySelectorAll('.conn-line')).forEach(n => n.remove());
+
+    const cellRect = cellEls[0][0].getBoundingClientRect();
+    const cellW = cellRect.width;
+    const cellH = cellRect.height;
+    const gridW = cellW * SIZE;
+    const gridH = cellH * SIZE;
+    connSvg.setAttribute('viewBox', `0 0 ${gridW} ${gridH}`);
+    connSvg.setAttribute('width',  gridW);
+    connSvg.setAttribute('height', gridH);
+    connSvg.style.left = '0px';
+    connSvg.style.top  = '0px';
+
+    const all = computeConnections();
+    const live = resolveConnections(all);
+
+    const pieceHalfW = cellW * 0.78 / 2;
+    const pieceHalfH = cellH * 0.78 / 2;
+    const edgePoint = (from, to, halfW, halfH) => {
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      if (dx === 0 && dy === 0) return from;
+      const adx = Math.abs(dx), ady = Math.abs(dy);
+      const sx = adx > 0 ? halfW / adx : Infinity;
+      const sy = ady > 0 ? halfH / ady : Infinity;
+      const s = Math.min(sx, sy);
+      return { x: from.x + dx * s, y: from.y + dy * s };
+    };
+
+    for (const c of all) {
+      if (!live.has(c.key)) continue;
+      const A2 = edgePoint(c.A, c.B, pieceHalfW, pieceHalfH);
+      const B2 = edgePoint(c.B, c.A, pieceHalfW, pieceHalfH);
+      const line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('class', 'conn-line');
+      line.setAttribute('x1', A2.x);
+      line.setAttribute('y1', A2.y);
+      line.setAttribute('x2', B2.x);
+      line.setAttribute('y2', B2.y);
+      line.setAttribute('stroke', 'rgba(255, 255, 255, 0.95)');
+      line.setAttribute('stroke-width', '1.5');
+      line.setAttribute('stroke-linecap', 'round');
+      connSvg.appendChild(line);
+    }
+  }
+
+  // ============================================================
+  //   Planning (right-click highlights & arrows, chess.com style)
+  // ============================================================
+  const planHighlights = new Set();        // "r,c" strings
+  const planArrows    = [];                // [{r1,c1,r2,c2}, ...]
+
+  function arrowKey(a) { return `${a.r1},${a.c1}->${a.r2},${a.c2}`; }
+
+  function togglePlanHighlight(r, c) {
+    const k = r + ',' + c;
+    if (planHighlights.has(k)) planHighlights.delete(k);
+    else planHighlights.add(k);
+    renderPlanHighlights();
+  }
+
+  function togglePlanArrow(r1, c1, r2, c2) {
+    const k = arrowKey({r1, c1, r2, c2});
+    const idx = planArrows.findIndex(a => arrowKey(a) === k);
+    if (idx >= 0) planArrows.splice(idx, 1);
+    else planArrows.push({ r1, c1, r2, c2 });
+    drawArrows();
+  }
+
+  function clearPlanning() {
+    planHighlights.clear();
+    planArrows.length = 0;
+    renderPlanHighlights();
+    drawArrows();
+  }
+
+  function renderPlanHighlights() {
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const cell = cellEls[r][c];
+        if (planHighlights.has(r + ',' + c)) cell.classList.add('plan-mark');
+        else cell.classList.remove('plan-mark');
+      }
+    }
+  }
+
+  // Build the SVG group for an arrow from start to end (board coords).
+  // Returns the <g> element. Used by both committed arrows and the preview.
+  function buildArrow(start, end, klass) {
+    const cellRect = cellEls[0][0].getBoundingClientRect();
+    const cellW = cellRect.width;
+    const cellH = cellRect.height;
+    const center = (r, c) => ({
+      x: c * cellW + cellW / 2,
+      y: r * cellH + cellH / 2,
+    });
+    const A = center(start.r, start.c);
+    const B = center(end.r, end.c);
+    const dx = B.x - A.x, dy = B.y - A.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) return null;
+    const ux = dx / len, uy = dy / len;
+
+    const tipBack = cellW * 0.20;
+    const tip   = { x: B.x - ux * tipBack, y: B.y - uy * tipBack };
+    const tailOut = cellW * 0.15;
+    const tail = { x: A.x + ux * tailOut, y: A.y + uy * tailOut };
+    const headLen = cellW * 0.45;
+    const headHalf = cellW * 0.22;
+    const baseX = tip.x - ux * headLen;
+    const baseY = tip.y - uy * headLen;
+    const px = -uy, py = ux;
+    const leftX  = baseX + px * headHalf, leftY  = baseY + py * headHalf;
+    const rightX = baseX - px * headHalf, rightY = baseY - py * headHalf;
+
+    const g = document.createElementNS(svgNS, 'g');
+    g.setAttribute('class', klass);
+
+    const shaft = document.createElementNS(svgNS, 'line');
+    shaft.setAttribute('x1', tail.x);
+    shaft.setAttribute('y1', tail.y);
+    shaft.setAttribute('x2', baseX);
+    shaft.setAttribute('y2', baseY);
+    shaft.setAttribute('stroke', 'rgba(255, 132, 50, 0.95)');
+    shaft.setAttribute('stroke-width', Math.max(3, cellW * 0.14));
+    shaft.setAttribute('stroke-linecap', 'round');
+
+    const head = document.createElementNS(svgNS, 'polygon');
+    head.setAttribute('points',
+      `${tip.x},${tip.y} ${leftX},${leftY} ${rightX},${rightY}`);
+    head.setAttribute('fill', 'rgba(255, 132, 50, 0.95)');
+    head.setAttribute('stroke', 'none');
+
+    g.appendChild(shaft);
+    g.appendChild(head);
+    return g;
+  }
+
+  function drawArrows() {
+    // Clear previous planning arrows (not the preview — that has its own class)
+    Array.from(connSvg.querySelectorAll('.plan-arrow')).forEach(n => n.remove());
+    for (const a of planArrows) {
+      const g = buildArrow({r: a.r1, c: a.c1}, {r: a.r2, c: a.c2}, 'plan-arrow');
+      if (g) connSvg.appendChild(g);
+    }
+  }
+
+  // ---- live preview while shift+right-drag ----
+  function showArrowPreview(start, end) {
+    clearArrowPreview();
+    const g = buildArrow(start, end, 'plan-arrow-preview');
+    if (g) connSvg.appendChild(g);
+  }
+  function clearArrowPreview() {
+    Array.from(connSvg.querySelectorAll('.plan-arrow-preview')).forEach(n => n.remove());
+  }
+
+  // ----- right-click event wiring -----
+  // suppress the browser context menu over the board area
+  boardEl.addEventListener('contextmenu', e => e.preventDefault());
+
+  let rightDownCell = null;   // {r, c} where right-mouse went down
+
+  // helper: figure out which cell (if any) the event is over
+  function cellFromEvent(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    if (!el) return null;
+    const cellEl = el.closest('.cell');
+    if (!cellEl || !boardEl.contains(cellEl)) return null;
+    return {
+      r: Number(cellEl.dataset.row),
+      c: Number(cellEl.dataset.col),
+    };
+  }
+
+  boardEl.addEventListener('mousedown', e => {
+    if (e.button !== 2) return;   // only right mouse
+    const cell = cellFromEvent(e);
+    if (!cell) return;
+    rightDownCell = cell;
+    e.preventDefault();
+  });
+
+  // Live preview: while right-mouse is held, show a faded arrow tracking the
+  // current target. With shift, it snaps to the nearest 45° direction.
+  let lastMouseEvent = null;
+  function updatePreview(e) {
+    if (e && e.clientX != null) lastMouseEvent = e;
+    const ev = e && e.clientX != null ? e : lastMouseEvent;
+    if (!rightDownCell || !ev) return;
+    const shiftHeld = e && 'shiftKey' in e ? e.shiftKey
+                    : (lastMouseEvent && lastMouseEvent.shiftKey) || false;
+    const end = cellFromEvent(ev);
+    if (!end) { clearArrowPreview(); return; }
+    if (end.r === rightDownCell.r && end.c === rightDownCell.c) {
+      clearArrowPreview();
+      return;
+    }
+    const resolved = resolveArrowEnd(rightDownCell, end, shiftHeld);
+    if (!resolved) { clearArrowPreview(); return; }
+    showArrowPreview(rightDownCell, resolved);
+  }
+
+  document.addEventListener('mousemove', updatePreview);
+  // Pressing or releasing shift mid-drag should re-render the preview
+  // (snap state changes without the mouse moving).
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Shift' && rightDownCell && lastMouseEvent) {
+      updatePreview({
+        clientX: lastMouseEvent.clientX,
+        clientY: lastMouseEvent.clientY,
+        shiftKey: true,
+      });
+    }
+  });
+  document.addEventListener('keyup', e => {
+    if (e.key === 'Shift' && rightDownCell && lastMouseEvent) {
+      updatePreview({
+        clientX: lastMouseEvent.clientX,
+        clientY: lastMouseEvent.clientY,
+        shiftKey: false,
+      });
+    }
+  });
+
+  // Given a start cell, an end cell, and whether to snap, returns the (possibly
+  // snapped) end cell {r, c} — clamped to the board. Returns null if the snap
+  // collapses the arrow onto its start.
+  function resolveArrowEnd(start, end, snap) {
+    let r = end.r, c = end.c;
+    if (!snap) return { r, c };
+    const dr = r - start.r;
+    const dc = c - start.c;
+    if (dr === 0 && dc === 0) return null;
+    const DIRS = [
+      [-1,  0], [-1,  1], [ 0,  1], [ 1,  1],
+      [ 1,  0], [ 1, -1], [ 0, -1], [-1, -1],
+    ];
+    const len = Math.hypot(dr, dc) || 1;
+    const ux = dr / len, uy = dc / len;
+    let best = DIRS[0], bestDot = -Infinity;
+    for (const d of DIRS) {
+      const dl = Math.hypot(d[0], d[1]);
+      const dot = (d[0] * ux + d[1] * uy) / dl;
+      if (dot > bestDot) { bestDot = dot; best = d; }
+    }
+    const dist = Math.max(Math.abs(dr), Math.abs(dc));
+    r = start.r + best[0] * dist;
+    c = start.c + best[1] * dist;
+    r = Math.max(0, Math.min(SIZE - 1, r));
+    c = Math.max(0, Math.min(SIZE - 1, c));
+    if (r === start.r && c === start.c) return null;
+    return { r, c };
+  }
+
+  // mouseup on document so we catch releases outside the board too
+  document.addEventListener('mouseup', e => {
+    if (e.button !== 2) return;
+    if (!rightDownCell) return;
+    const start = rightDownCell;
+    rightDownCell = null;
+    clearArrowPreview();
+    const end = cellFromEvent(e);
+    if (!end) return;
+
+    if (start.r === end.r && start.c === end.c) {
+      togglePlanHighlight(start.r, start.c);
+    } else {
+      const resolved = resolveArrowEnd(start, end, e.shiftKey);
+      if (!resolved) return;
+      togglePlanArrow(start.r, start.c, resolved.r, resolved.c);
+    }
+  });
+
+  // left-click anywhere on the board clears all planning marks (chess.com behavior)
+  boardEl.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (planHighlights.size === 0 && planArrows.length === 0) return;
+    clearPlanning();
+  });
+
+
+  // ============================================================
+  //   Move history (back/forward via arrow keys)
+  // ============================================================
+  // Each snapshot captures all game state needed to fully restore a position:
+  // piece positions+stamps and the move counter. Connection state is purely a
+  // function of these, so no cut bookkeeping needs to be saved.
+  //
+  // index 0 is the starting position; each subsequent index is the state
+  // after one move. `historyIdx` points at the currently-displayed state.
+  // Making a new move while not at the end truncates everything after.
+  const history = [];
+  let historyIdx = 0;
+
+  function snapshotState() {
+    return {
+      pieces: pieces.map(p => ({ ...p })),
+      nextId,
+      moveCounter,
+      playerMarkers: {
+        blue: { ...playerMarkers.blue },
+        red:  { ...playerMarkers.red  },
+      },
+      currentTurn,
+      movementBudget,
+    };
+  }
+
+  function restoreState(snap) {
+    pieces = snap.pieces.map(p => ({ ...p }));
+    nextId = snap.nextId;
+    moveCounter = snap.moveCounter;
+    if (snap.playerMarkers) {
+      playerMarkers = {
+        blue: { ...snap.playerMarkers.blue },
+        red:  { ...snap.playerMarkers.red  },
+      };
+    }
+    if (snap.currentTurn)             currentTurn = snap.currentTurn;
+    if (snap.movementBudget != null)  movementBudget = snap.movementBudget;
+  }
+
+  function pushHistory() {
+    // Truncate any "future" if we navigated back and then made a new move.
+    history.length = historyIdx + 1;
+    history.push(snapshotState());
+    historyIdx = history.length - 1;
+    updateHistoryButtons();
+  }
+
+  function gotoHistory(targetIdx) {
+    if (targetIdx < 0 || targetIdx >= history.length) return;
+    if (targetIdx === historyIdx) return;
+    historyIdx = targetIdx;
+    restoreState(history[historyIdx]);
+    render();
+    updateHistoryButtons();
+  }
+
+  function resetHistory() {
+    history.length = 0;
+    historyIdx = 0;
+    history.push(snapshotState());
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    // History buttons were removed from the UI; this is a no-op now but
+    // kept so the rest of the history code can call it unconditionally.
+  }
+
+  // Arrow keys navigate history. Ignore when an input is focused or when in
+  // the middle of a drag.
+  document.addEventListener('keydown', e => {
+    if (draggingId != null) return;
+    if (draggingMarker) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft')  { gotoHistory(historyIdx - 1); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { gotoHistory(historyIdx + 1); e.preventDefault(); }
+  });
+
+  // ============================================================
+  //   Restrict mode
+  // ============================================================
+  let restrictMode = false;
+
+  // Is tile (r, c) controlled by `team`, ignoring the piece with `ignoreId`?
+  // Used by restrict mode so the piece being moved doesn't count toward its
+  // own destination's control.
+  function isTileControlledBy(r, c, team, ignoreId) {
+    for (const p of pieces) {
+      if (p.id === ignoreId) continue;
+      if (p.heldBy) continue;
+      if (p.team !== team) continue;
+      if (p.row === r && p.col === c) return true;
+      for (const [hr, hc] of pieceHighlightTiles(p)) {
+        if (hr === r && hc === c) return true;
+      }
+    }
+    return false;
+  }
+
+  // ============================================================
+  //   Slide move detection (used by new-wins mode)
+  // ============================================================
+  // A slide: piece P moves along the line of control of a same-team piece Q
+  // that P is currently geometrically connected to (one sits on a tile the other
+  // holds). Lines of control: ortho → its row & column; cross → both diagonals;
+  // zone → none (no line to slide along).
+  function isAlongLineOfControl(fromRow, fromCol, toRow, toCol, pivot) {
+    if (fromRow === toRow && fromCol === toCol) return false;
+    if (pivot.type === 'ortho') {
+      if (fromCol === pivot.col && toCol === pivot.col) return true;
+      if (fromRow === pivot.row && toRow === pivot.row) return true;
+    } else if (pivot.type === 'cross') {
+      if ((fromRow - fromCol === pivot.row - pivot.col) &&
+          (toRow   - toCol   === pivot.row - pivot.col)) return true;
+      if ((fromRow + fromCol === pivot.row + pivot.col) &&
+          (toRow   + toCol   === pivot.row + pivot.col)) return true;
+    }
+    return false;
+  }
+
+  function detectSlideTarget(piece, newRow, newCol) {
+    for (const other of pieces) {
+      if (other.id === piece.id) continue;
+      if (other.heldBy) continue;
+      if (other.team !== piece.team) continue;
+      const inOtherInfluence = pieceHighlightTiles(other).some(([r, c]) => r === piece.row && c === piece.col);
+      const otherInMyInfluence = pieceHighlightTiles(piece).some(([r, c]) => r === other.row && c === other.col);
+      if (!inOtherInfluence && !otherInMyInfluence) continue;
+      if (isAlongLineOfControl(piece.row, piece.col, newRow, newCol, other)) return other;
+    }
+    return null;
+  }
+
+  // ============================================================
+  //   Drag & drop
+  // ============================================================
+
+  // 1x1 transparent png — used to suppress the browser's drag ghost image
+  const EMPTY_DRAG_IMG = new Image();
+  EMPTY_DRAG_IMG.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+  function onDragStart(e) {
+    draggingId = Number(e.currentTarget.dataset.id);
+    e.currentTarget.classList.add('dragging');
+    // suppress the default drag ghost next to the cursor
+    if (e.dataTransfer.setDragImage) {
+      e.dataTransfer.setDragImage(EMPTY_DRAG_IMG, 0, 0);
+    }
+    // for Firefox
+    e.dataTransfer.setData('text/plain', String(draggingId));
+    e.dataTransfer.effectAllowed = 'move';
+    // hide the dragged piece's influence while it's in motion
+    renderHighlights();
+  }
+  function onDragEnd(e) {
+    e.currentTarget.classList.remove('dragging');
+    // clear any leftover drop indicators
+    document.querySelectorAll('.cell.drop-ok, .cell.drop-bad')
+      .forEach(c => c.classList.remove('drop-ok','drop-bad'));
+    draggingId = null;
+    // restore highlights for the piece (in case the drop was refused; if it
+    // succeeded, onDrop's render() already restored them).
+    renderHighlights();
+  }
+
+  function onPieceDblClick(e) {
+    const id = Number(e.currentTarget.dataset.id);
+    const piece = pieces.find(p => p.id === id);
+    if (!piece) return;
+    piece.team = piece.team === 'blue' ? 'red' : 'blue';
+    render();
+  }
+
+  // Player-marker drag — separate state machine from piece drag because the
+  // rules are different: markers can land on occupied tiles, are budgeted by
+  // Chebyshev distance per turn, and only the active team's marker can move.
+  function onMarkerDragStart(e) {
+    draggingMarker = e.currentTarget.dataset.team;
+    e.currentTarget.classList.add('dragging');
+    if (e.dataTransfer.setDragImage) {
+      e.dataTransfer.setDragImage(EMPTY_DRAG_IMG, 0, 0);
+    }
+    e.dataTransfer.setData('text/plain', 'marker-' + draggingMarker);
+    e.dataTransfer.effectAllowed = 'move';
+  }
+  function onMarkerDragEnd(e) {
+    e.currentTarget.classList.remove('dragging');
+    document.querySelectorAll('.cell.marker-ok, .cell.marker-bad')
+      .forEach(c => c.classList.remove('marker-ok','marker-bad'));
+    draggingMarker = null;
+  }
+
+  function onDragOver(e) {
+    e.preventDefault();
+    const r = Number(e.currentTarget.dataset.row);
+    const c = Number(e.currentTarget.dataset.col);
+
+    // Marker drag: budgeted Chebyshev move; occupied tiles are fine.
+    if (draggingMarker) {
+      const m = playerMarkers[draggingMarker];
+      const dist = Math.max(Math.abs(r - m.row), Math.abs(c - m.col));
+      const allowed = currentTurn === draggingMarker && dist > 0 && dist <= movementBudget;
+      e.currentTarget.classList.remove('marker-ok','marker-bad');
+      e.currentTarget.classList.add(allowed ? 'marker-ok' : 'marker-bad');
+      e.dataTransfer.dropEffect = allowed ? 'move' : 'none';
+      return;
+    }
+
+    const occupied = pieces.find(p => !p.heldBy && p.row === r && p.col === c && p.id !== draggingId);
+    let blocked = !!occupied;
+    if (!blocked && restrictMode && draggingId != null) {
+      const piece = pieces.find(p => p.id === draggingId);
+      if (piece && !isTileControlledBy(r, c, piece.team, piece.id)) {
+        blocked = true;
+      }
+    }
+    e.currentTarget.classList.remove('drop-ok','drop-bad');
+    e.currentTarget.classList.add(blocked ? 'drop-bad' : 'drop-ok');
+    e.dataTransfer.dropEffect = blocked ? 'none' : 'move';
+  }
+  function onDragLeave(e) {
+    e.currentTarget.classList.remove('drop-ok','drop-bad','marker-ok','marker-bad');
+  }
+  function onDrop(e) {
+    e.preventDefault();
+    const r = Number(e.currentTarget.dataset.row);
+    const c = Number(e.currentTarget.dataset.col);
+    e.currentTarget.classList.remove('drop-ok','drop-bad','marker-ok','marker-bad');
+
+    // Marker drop: validate Chebyshev distance against the remaining budget.
+    if (draggingMarker) {
+      const team = draggingMarker;
+      draggingMarker = null;
+      if (currentTurn !== team) return;
+      const m = playerMarkers[team];
+      const dist = Math.max(Math.abs(r - m.row), Math.abs(c - m.col));
+      if (dist === 0 || dist > movementBudget) return;
+      m.row = r;
+      m.col = c;
+      movementBudget -= dist;
+      render();
+      pushHistory();
+      return;
+    }
+
+    if (draggingId == null) return;
+    // is this tile occupied by another piece (held pieces don't count)?
+    const occupied = pieces.find(p => !p.heldBy && p.row === r && p.col === c && p.id !== draggingId);
+    if (occupied) return; // refuse
+
+    const piece = pieces.find(p => p.id === draggingId);
+    if (!piece) return;
+
+    // restrict mode: only move onto tiles controlled by your own team
+    if (restrictMode && !isTileControlledBy(r, c, piece.team, piece.id)) {
+      return;
+    }
+
+    // Detect slide move before updating position (piece still at old coords)
+    const slidePartner = (mode === 'new-wins') ? detectSlideTarget(piece, r, c) : null;
+    const preSlideRow = piece.row, preSlideCol = piece.col, preSlideStamp = piece.stamp;
+    piece.row = r;
+    piece.col = c;
+    // Bump freshness stamp: the moved piece is now the most-recently moved
+    // piece on the board. Used by 'block' and 'shorter' modes as a tiebreaker.
+    moveCounter++;
+    piece.stamp = moveCounter;
+    piece.movedFromRow = preSlideRow;
+    piece.movedFromCol = preSlideCol;
+    if (slidePartner) {
+      piece.slideTarget    = slidePartner.id;
+      piece.slideFromRow   = preSlideRow;
+      piece.slideFromCol   = preSlideCol;
+      piece.slideFromStamp = preSlideStamp;
+    } else {
+      piece.slideTarget    = null;
+      piece.slideFromRow   = null;
+      piece.slideFromCol   = null;
+      piece.slideFromStamp = null;
+    }
+    // Clear drag state BEFORE render so the cut pipeline runs on commit
+    // (the render path skips cut updates while draggingId is set, since
+    // mid-drag the dragged piece is excluded from computed connections).
+    draggingId = null;
+    render();
+    pushHistory();
+  }
+
+  // ============================================================
+  //   Turn / pickup / drop
+  // ============================================================
+  // Pickup and drop are FREE actions (do not consume movement budget); only
+  // marker moves consume budget. Both actions are gated by the current turn.
+  function updateTurnPanel() {
+    const whoEl = document.getElementById('turn-who');
+    if (whoEl) {
+      whoEl.textContent = currentTurn;
+      whoEl.className = 'who ' + currentTurn;
+    }
+    const budgetEl = document.getElementById('turn-budget');
+    if (budgetEl) budgetEl.textContent = movementBudget;
+
+    const m = playerMarkers[currentTurn];
+    const held = pieces.find(p => p.heldBy === currentTurn);
+    const samePieceHere = pieces.find(p =>
+      !p.heldBy && p.row === m.row && p.col === m.col && p.team === currentTurn);
+    const anyPieceHere  = pieces.find(p =>
+      !p.heldBy && p.row === m.row && p.col === m.col);
+
+    const pickBtn = document.getElementById('pickup-btn');
+    const dropBtn = document.getElementById('drop-btn');
+    if (pickBtn) pickBtn.disabled = !(samePieceHere && !held);
+    if (dropBtn) dropBtn.disabled = !(!anyPieceHere && held);
+  }
+
+  function doPickup() {
+    const m = playerMarkers[currentTurn];
+    const held = pieces.find(p => p.heldBy === currentTurn);
+    if (held) return;
+    const piece = pieces.find(p =>
+      !p.heldBy && p.row === m.row && p.col === m.col && p.team === currentTurn);
+    if (!piece) return;
+    piece.heldBy = currentTurn;
+    render();
+    pushHistory();
+  }
+
+  function doDrop() {
+    const m = playerMarkers[currentTurn];
+    const held = pieces.find(p => p.heldBy === currentTurn);
+    if (!held) return;
+    const anyPieceHere = pieces.find(p =>
+      !p.heldBy && p.row === m.row && p.col === m.col);
+    if (anyPieceHere) return;
+    held.heldBy = null;
+    held.row = m.row;
+    held.col = m.col;
+    // Treat as a freshly placed piece for cut-rule freshness purposes.
+    moveCounter++;
+    held.stamp = moveCounter;
+    held.movedFromRow = null;
+    held.movedFromCol = null;
+    held.slideTarget = null;
+    held.slideFromRow = null;
+    held.slideFromCol = null;
+    held.slideFromStamp = null;
+    render();
+    pushHistory();
+  }
+
+  function doEndTurn() {
+    currentTurn = currentTurn === 'blue' ? 'red' : 'blue';
+    movementBudget = TURN_BUDGET;
+    render();
+    pushHistory();
+  }
+
+  document.getElementById('pickup-btn').addEventListener('click', doPickup);
+  document.getElementById('drop-btn').addEventListener('click', doDrop);
+  document.getElementById('endturn-btn').addEventListener('click', doEndTurn);
+
+  // ============================================================
+  //   Side panel wiring
+  // ============================================================
+  const restrictBtn = document.getElementById('restrict-mode');
+  restrictBtn.addEventListener('click', () => {
+    restrictMode = !restrictMode;
+    restrictBtn.classList.toggle('active', restrictMode);
+  });
+
+  // Mode buttons: mutually exclusive. Clicking the active mode turns it off.
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  function setMode(next) {
+    mode = next;
+    for (const b of modeBtns) {
+      b.classList.toggle('active', b.dataset.mode === mode);
+    }
+    render();
+  }
+  for (const b of modeBtns) {
+    b.addEventListener('click', () => {
+      setMode(b.dataset.mode === mode ? null : b.dataset.mode);
+    });
+  }
+
+  // Interference buttons: mutually exclusive; independent of cut modes.
+  const intfBtns = Array.from(document.querySelectorAll('.intf-btn'));
+  function setInterference(next) {
+    interferenceMode = next;
+    for (const b of intfBtns) {
+      b.classList.toggle('active', b.dataset.intf === interferenceMode);
+    }
+    render();
+  }
+  for (const b of intfBtns) {
+    b.addEventListener('click', () => {
+      setInterference(b.dataset.intf === interferenceMode ? null : b.dataset.intf);
+    });
+  }
+
+
+  // ============================================================
+  //   Fullscreen
+  // ============================================================
+  const fsBtn = document.getElementById('fs-btn');
+  // Cache the original inline cell size so we can restore it on exit.
+  const board = document.getElementById('board');
+  const originalCellSize = getComputedStyle(board).getPropertyValue('--cell').trim() || '42px';
+
+  function fitBoardToViewport() {
+    if (!document.body.classList.contains('fs')) return;
+    // Board-wrap has 1rem padding (16px) on each side in fs mode, and we want
+    // a little margin from the viewport edge too. Account for both.
+    const wrap = document.querySelector('.board-wrap');
+    const wrapPad = 16 * 2;
+    const margin = 40;
+    const availW = window.innerWidth  - wrapPad - margin;
+    const availH = window.innerHeight - wrapPad - margin;
+    // Each row also has a 1px grid border on top/left; close enough to ignore.
+    const cell = Math.floor(Math.min(availW, availH) / SIZE);
+    board.style.setProperty('--cell', cell + 'px');
+    drawConnections();
+    drawArrows();
+  }
+
+  fsBtn.addEventListener('click', () => {
+    const entering = !document.body.classList.contains('fs');
+    document.body.classList.toggle('fs', entering);
+    if (entering) {
+      fitBoardToViewport();
+    } else {
+      board.style.setProperty('--cell', originalCellSize);
+      // Redraw overlays at the restored size.
+      requestAnimationFrame(() => { drawConnections(); drawArrows(); });
+    }
+  });
+
+  // Exit fullscreen on Escape.
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('fs')) {
+      document.body.classList.remove('fs');
+      board.style.setProperty('--cell', originalCellSize);
+      requestAnimationFrame(() => { drawConnections(); drawArrows(); });
+    }
+  });
+
+  // 'f' toggles fullscreen (ignored while typing or dragging).
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'f' && e.key !== 'F') return;
+    if (draggingId != null) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    fsBtn.click();
+    e.preventDefault();
+  });
+
+  // WASD: move the active player's marker one step (costs 1 budget).
+  // Space: pick up (if standing on own piece) or drop (if already holding).
+  // E: end turn.
+  document.addEventListener('keydown', e => {
+    if (draggingId != null || draggingMarker) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+
+    if (key === 'w' || key === 'a' || key === 's' || key === 'd') {
+      if (movementBudget <= 0) { e.preventDefault(); return; }
+      const m = playerMarkers[currentTurn];
+      const nr = m.row + (key === 'w' ? -1 : key === 's' ? 1 : 0);
+      const nc = m.col + (key === 'a' ? -1 : key === 'd' ? 1 : 0);
+      if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) { e.preventDefault(); return; }
+      m.row = nr;
+      m.col = nc;
+      movementBudget -= 1;
+      render();
+      pushHistory();
+      e.preventDefault();
+      return;
+    }
+
+    if (e.key === ' ') {
+      const held = pieces.find(p => p.heldBy === currentTurn);
+      if (held) { doDrop(); } else { doPickup(); }
+      e.preventDefault();
+      return;
+    }
+
+    if (e.shiftKey) {
+      doEndTurn();
+      e.preventDefault();
+    }
+  });
+
+  // ============================================================
+  //   Boot
+  // ============================================================
+  buildBoard();
+  initialSetup();
+  render();
+  resetHistory();
+  setMode('new-wins');
+  setInterference('universal');
+  restrictMode = true;
+  restrictBtn.classList.add('active');
+
+  // redraw connection lines on resize so they stay aligned
+  window.addEventListener('resize', () => {
+    if (document.body.classList.contains('fs')) fitBoardToViewport();
+    else drawConnections();
+  });
+</script>
+</body>
+</html>
