@@ -54,7 +54,7 @@ body.turn-red .board-wrap { border-color: rgba(217,96,85,.6); }
 .uphill path { fill: none; stroke: rgba(255,255,255,.7); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 .level { fill: #fff; stroke: rgba(0,0,0,.6); stroke-width: 4; paint-order: stroke; font: 600 19px var(--mono); }
 .target { cursor: pointer; --mark: var(--ink); }
-.target circle { fill: var(--mark); opacity: .35; }
+.target circle { fill: var(--mark); opacity: .6; stroke: #0d0e12; stroke-width: 4; paint-order: stroke; }
 .target:hover circle { opacity: .9; }
 .target text { fill: var(--mark); font: 600 20px var(--mono); text-anchor: middle; }
 .target.duel, .target.goal, .target.build { --mark: var(--gold); }

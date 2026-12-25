@@ -5,7 +5,7 @@ const LEVELS = { // futures looked at per action
   easy: { name: 'Easy bot', visits: 60 }, medium: { name: 'Medium bot', visits: 600 },
   hard: { name: 'Hard bot', visits: 6000 }, max: { name: 'Strongest bot', visits: 40000 },
 };
-const TOOLS = { step: 'Move', floor: 'Floor', rampUp: 'Ramp up', rampDown: 'Ramp down', break: 'Break' };
+const TOOLS = { step: 'Move', floor: 'Floor', rampUp: 'Ramp up', rampDown: 'Ramp down', break: 'Break', leap: 'Leap' };
 const SAVE = 'build-setup-v1';
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 const recall = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -41,9 +41,9 @@ async function play(a) {
   busy = true;
   tool = 'step';
   if (p >= 0) {
-    const arrive = G.clone(before), n = before.g.near[before.pos[before.turn] * 4 + (a & 3)];
-    arrive.pos[before.turn] = n;
-    if (a < 4) { view.players(G, arrive); await wait(260); }
+    const arrive = G.clone(before);
+    arrive.pos[before.turn] = landing(before, a);
+    { view.players(G, arrive); await wait(260); }
     await showDuel(before.turn, won, p);
   }
   if (now !== game) return false;
@@ -119,7 +119,14 @@ function drawBots() {
 }
 
 // ============ Drawing ============
-const extraTools = () => G.ACTION_NAMES.map((name, i) => ({ name, i })).filter(x => x.i !== 5 && x.name);
+const extraTools = () => G.ACTION_NAMES.map((name, i) => ({ name, i })).filter(x => x.i !== 5 && x.name && G.ACTION_NAMES.indexOf(x.name) === x.i);
+// The cell an action is about: next to you, or two away for leaps and long breaks.
+const landing = (s, a) => {
+  const c = s.pos[s.turn], type = a >> 2, d = a & 3;
+  return type === G.LEAP && G.leapTo ? G.leapTo(s, c, d) : type === G.FAR && G.farPiece ? G.farPiece(s, c, d) : s.g.near[c * 4 + d];
+};
+// Did going from s to y score or take a flag for whoever moved?
+const scores = (s, y) => y.score[s.turn] > s.score[s.turn] || !!(y.held && y.held[s.turn] > s.held[s.turn]);
 const toolLabel = name => (mode.info.actions && mode.info.actions[name]) || TOOLS[name] || name;
 function buildTools() {
   $('tools').innerHTML = extraTools().map((x, k) => `<button class="btn small tool" data-tool="${x.name}"><span>${toolLabel(x.name)}</span><kbd>${k + 1}</kbd></button>`).join('');
@@ -132,7 +139,7 @@ function pickTool(name) {
   tool = tool === name ? 'step' : name;
   draw();
 }
-const options = name => { const i = G.ACTION_NAMES.indexOf(name); return G.legal(live()).filter(a => a >> 2 === i); };
+const options = name => G.legal(live()).filter(a => a !== G.END && G.ACTION_NAMES[a >> 2] === name);
 
 // Cells reachable by walking on this turn, with the way there. Stops at duels and points.
 function walks(s) {
@@ -144,9 +151,10 @@ function walks(s) {
       const n = x.g.near[x.pos[x.turn] * 4 + a];
       if (n === s.pos[s.turn] || found.has(n)) continue;
       const duel = G.chance(x, a), way = path.concat(a);
-      found.set(n, { path: way, duel, score: s.base[n] === 1 - s.turn });
       const y = G.clone(x);
-      if (duel < 0) { G.apply(y, a, true); if (y.turn === s.turn && y.winner < 0 && y.score[0] === s.score[0] && y.score[1] === s.score[1]) queue.push([y, way]); }
+      G.apply(y, a, true);
+      found.set(n, { path: way, duel, score: scores(s, y) });
+      if (duel < 0) { if (y.turn === s.turn && y.winner < 0 && y.score[0] === s.score[0] && y.score[1] === s.score[1]) queue.push([y, way]); }
     }
   }
   return found;
@@ -154,15 +162,15 @@ function walks(s) {
 function targetsNow() {
   const out = new Map(), s = live();
   if (!myTurn()) return out;
-  const me = s.pos[s.turn];
   if (tool === 'step') {
     for (const [c, w] of walks(s)) out.set(c, { path: w.path, className: w.duel >= 0 ? 'duel' : w.score ? 'goal' : 'walk', label: w.duel >= 0 ? Math.round(w.duel * 100) + '%' : '' });
     return out;
   }
   for (const a of options(tool)) {
-    const n = s.g.near[me * 4 + (a & 3)], y = G.clone(s);
+    const n = landing(s, a), y = G.clone(s), p = G.chance(s, a);
     G.apply(y, a, true);
-    out.set(n, { path: [a], className: tool === 'break' ? 'break' : 'build', ghost: !s.kind[n] && y.kind[n] ? [y.kind[n], y.ht[n]] : null, label: '' });
+    const className = tool === 'break' ? 'break' : tool === 'leap' ? (p >= 0 ? 'duel' : scores(s, y) ? 'goal' : 'walk') : 'build';
+    out.set(n, { path: [a], className, ghost: className === 'build' ? [y.kind[n], y.ht[n]] : null, label: p >= 0 ? Math.round(p * 100) + '%' : '' });
   }
   return out;
 }
@@ -196,7 +204,7 @@ function draw(still) {
   $('back-btn').disabled = busy || at === 0;
   $('fwd-btn').disabled = busy || !reviewing();
   hint(reviewing() ? 'Looking back. Press ] until the end to keep playing.' : s.winner >= 0 ? '' : !mine ? (busy ? '' : paused ? 'Paused.' : `${NAME[s.turn]} (${seatName(s.turn)}) is thinking.`)
-    : tool === 'step' ? `${NAME[s.turn]} scores at the ${s.turn ? 'bottom' : 'top'}. Click a tile to move there, or an empty one beside you to build a floor.`
+    : tool === 'step' ? `${mode.info.goal ? mode.info.goal(s) : `${NAME[s.turn]} scores at the ${s.turn ? 'bottom' : 'top'}.`} Click a tile to move there, or an empty one beside you to build a floor.`
       : `${toolLabel(tool)}: choose a direction. Escape to cancel.`);
   drawBots();
 }
@@ -205,11 +213,11 @@ function hint(text, warn) { $('hint').textContent = text; $('hint').className = 
 // ============ Input ============
 function direction(d) {
   if (!myTurn()) return;
-  const a = G.ACTION_NAMES.indexOf(tool) * 4 + d;
-  if (G.legal(live()).includes(a)) { play(a); return; }
+  const a = options(tool).find(x => (x & 3) === d);
+  if (a !== undefined) { play(a); return; }
   const s = live(), n = s.g.near[s.pos[s.turn] * 4 + d];
   hint(tool !== 'step' ? `You can't use ${toolLabel(tool).toLowerCase()} there.` : n < 0 ? 'That is the edge of the board.'
-    : !s.kind[n] ? 'Nothing to stand on there. Build a floor or a ramp first.' : 'That tile is too high. You need a ramp up to it.', true);
+    : !s.kind[n] ? 'Nothing to stand on there. Build a floor or a ramp first.' : 'You can\'t step there. If it is higher than you, you need a ramp up to it.', true);
 }
 async function follow(path) { for (const a of path) { if (!G.legal(live()).includes(a) || !await play(a)) return; if (path.length > 1) await wait(120); } }
 $('board').addEventListener('click', e => {

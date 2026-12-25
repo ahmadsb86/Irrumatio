@@ -312,9 +312,21 @@
   }
 
   function marks(s) {
-    return [0, 1].map(t => ({ cell: s.held[1 - t] ? s.pos[1 - t] : s.flag[t], kind: 'flag', team: t, label: t ? 'red flag' : 'blue flag' }));
+    return [0, 1].map(t => ({ cell: s.held[1 - t] ? s.pos[1 - t] : s.flag[t], kind: 'flag', team: t, label: s.held[1 - t] ? s.burn[1 - t] : '' }));
   }
-  const INFO = { name: 'Capture the flag', tagline: 'Steal their flag. Then get home.', rules: [] };
+  const INFO = { name: 'Capture the flag', tagline: 'Steal their flag. Then get home.',
+    goal: s => (s.held[s.turn] ? 'You have the flag: get back to your own platform.' : 'Take the flag from the far platform and bring it home.'),
+    rules: [
+      'Step onto the other side\'s flag to take it, then reach any tile of your own platform to score. First to 3. Builds stay after a point.',
+      'You have 3 actions a turn. Moving one tile costs 1, building costs 1, breaking costs 2. Taking the flag gives you a full set of actions again.',
+      'Build a floor or a ramp on an empty tile next to you, joined to the tile you stand on. It costs 1 build point plus its height, and whoever breaks it gets those points.',
+      'Walk level, go up a ramp, or drop down. You can never climb without a ramp, so check that your way out is also a way back.',
+      'Only a player carrying a flag can be attacked, or dropped by breaking the tile under them. Anyone else just stands in the way.',
+      'Step onto a flag carrier to duel: 50%, plus 50% for each level you stand above them. Carrying a flag counts as standing one level lower, so attacking a carrier on level ground always works. The loser goes home and the turn ends.',
+      'A carrier who is sent home loses the flag, and it flies back to its place. You have 4 of your own turns to bring it in, counting the one you took it in, or you are sent home without it.',
+      'Every 6 turns without a point, both sides get one more action a turn. After 40 turns, the point goes to whoever took a flag last.',
+      'You can\'t step on the tile your own flag belongs to, even while it is gone. So a thief is safe there until they leave it.',
+    ] };
 
   const api = { INFO, marks, DEFAULT_RULES, EMPTY, FLOOR, RAMP, STEP, BUILD_FLOOR, RAMP_UP, RAMP_DOWN, BREAK, END, ACTION_NAMES, TUNE,
     typeOf, dirOf, opp, newGame, clone, copy, legal, chance, apply, distance, guess, key, standing, canWalk, joint, outHeight, inHeight, priceAt };

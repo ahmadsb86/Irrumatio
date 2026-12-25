@@ -51,9 +51,9 @@ const view = {
         out += `<g class="target ${t.className}" data-cell="${c}"><circle cx="${x + CELL / 2}" cy="${y + CELL / 2}" r="13"/>` +
           (t.label ? `<text x="${x + CELL / 2}" y="${y + CELL / 2 + 34}">${t.label}</text>` : '') + '</g>';
       }
-      for (const m of marks) if (m.cell === c) out += view.mark(m, x, y);
     }
     out += view.walls(G, s);
+    for (const m of marks) out += view.mark(m, ...view.xy(s, m.cell));
     let svg = $('board').querySelector('#pieces');
     if (!svg) {
       $('board').innerHTML = '<g id="pieces"></g><g id="tokens"></g>';
