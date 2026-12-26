@@ -506,7 +506,8 @@
     ],
   };
 
-  const api = { INFO, DEFAULT_RULES, EMPTY, FLOOR, RAMP, STEP, BUILD_FLOOR, RAMP_UP, RAMP_DOWN, BREAK, END, LEAP, FAR, RUN, BEAM, beamCells: (s, t, c, d) => { survey(s); return beamCells(s, t, c, d); }, leapTo, farPiece, runTo, joins, survey, landOf, land, rooms, marks, ACTION_NAMES, TUNE,
+  const BOT = { explore: 0.25 }; // search settings that suit this game, see core/search.js
+  const api = { BOT, INFO, DEFAULT_RULES, EMPTY, FLOOR, RAMP, STEP, BUILD_FLOOR, RAMP_UP, RAMP_DOWN, BREAK, END, LEAP, FAR, RUN, BEAM, beamCells: (s, t, c, d) => { survey(s); return beamCells(s, t, c, d); }, leapTo, farPiece, runTo, joins, survey, landOf, land, rooms, marks, ACTION_NAMES, TUNE,
     typeOf, dirOf, opp, newGame, clone, copy, legal, chance, apply, distance, guess, key, standing, canWalk, joint, outHeight, inHeight, priceAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BuildGame = api;

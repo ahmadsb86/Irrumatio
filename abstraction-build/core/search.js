@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const DEFAULTS = {
-    explore: 0.25,  // how much to favour rarely tried moves
+    explore: 0.07,  // how much to favour rarely tried moves. At 0.25 bots that thought longer passed too much and lost
     trust: 2,       // how many visits the first guess about a move is worth
     hurry: 0.01,    // how much a lead fades per action, so a bot that is ahead cashes it in
     ban: [],        // things this bot never does: 'ramp', 'break', 'floor', 'duel', 'wide' (building outside
@@ -30,7 +30,7 @@
   }
 
   function makeBot(G, rules, options, random) {
-    const o = Object.assign({}, DEFAULTS, options), rnd = random || Math.random;
+    const o = Object.assign({}, DEFAULTS, G.BOT, options), rnd = random || Math.random;
     const salt = (rnd() * 4294967296) | 0, scratch = G.newGame(rules), walk = G.newGame(rules), target = scratch.R.pointsToWin;
     // Blue's chance of winning the match from a score, if every point were a coin flip.
     const match = Array.from({ length: target + 2 }, () => new Float64Array(target + 2));
