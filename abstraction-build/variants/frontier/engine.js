@@ -21,7 +21,8 @@
     stockMax: 30,            // never more than this from those two
     edge: true,              // the edge of the board helps to close land (false: only full rings count)
     room: 0,                 // one closed area counts for at most this many cells (0: no limit)
-    goal: 250,               // every turn that ends moves the light by the lead in land; this far is a point
+    tall: 60,                // an area with at most this many open cells that both sides touch goes to whoever touches it with the taller piece (0: to nobody)
+    goal: 180,               // every turn that ends moves the light by the lead in land; this far is a point
     run: true,               // one action takes you along a straight line of your own pieces, to its end or a side branch
     beam: 3,                 // one action also lays a straight row of up to this many floors at your height (0: off)
     fall: false,             // true: pieces cut off from their owner's platform fall when a turn ends
@@ -37,7 +38,7 @@
     scar: 3,                 // where a piece was broken nobody can build for this many turns, counting that one (0: off)
     breakUp: 0,              // how far above your feet you can break
     pointsToWin: 2,
-    clock: 80,               // turns without a point: it goes to whoever has the light, then whoever is further along
+    clock: 60,               // turns without a point: it goes to whoever has the light, then whoever is further along
     wipe: true,              // true: all builds vanish after a point
   };
   // Directions: 0 up the screen (blue's way), 1 right, 2 down, 3 left.
@@ -194,18 +195,22 @@
     for (const c of s.springAt) worth[c] = R.springWorth;
     for (let from = 0; from < N; from++) {
       if (wall[from] >= 0 || landOf[from] !== -2) continue;
-      let head = 0, n = 0, touch = 0, empty = 0;
+      let head = 0, n = 0, touch = 0, empty = 0, open = 0, top0 = -1, top1 = -1;
       stack[n++] = from; landOf[from] = -1;
       while (head < n) {
         const c = stack[head++];
-        if (s.kind[c] === EMPTY) empty += worth[c];
+        if (s.kind[c] === EMPTY) { empty += worth[c]; open++; }
         for (let d = 0; d < 4; d++) {
           const x = near[c * 4 + d];
           if (x < 0) { if (!R.edge) touch |= 4; }
-          else if (wall[x] >= 0) touch |= 1 << wall[x];
+          else if (wall[x] >= 0) {
+            touch |= 1 << wall[x];
+            if (wall[x]) { if (s.ht[x] > top1) top1 = s.ht[x]; } else if (s.ht[x] > top0) top0 = s.ht[x];
+          }
           else if (landOf[x] === -2) { landOf[x] = -1; stack[n++] = x; }
         }
       }
+      if (touch === 3 && open <= R.tall && top0 !== top1) touch = top0 > top1 ? 1 : 2;
       if (touch !== 1 && touch !== 2) continue;
       const t = touch - 1;
       land[t] += R.room ? Math.min(R.room, empty) : empty;
@@ -690,13 +695,14 @@
 
   const INFO = {
     name: 'Frontier',
-    tagline: 'Wall in the springs. Every wall is a promise you have to keep.',
+    tagline: 'Wall in the springs. The taller wall takes the room.',
     goal: s => { survey(s); return `Light: ${s.light ? `${Math.abs(s.light)} of ${s.R.goal} toward ${s.light > 0 ? 'Blue' : 'Red'}` : 'even'}. Land ${land[0]} – ${land[1]}. ${s.R.gate ? (land[0] === land[1] ? 'Both gates shut.' : land[0] > land[1] ? "Red's gate is open to Blue." : "Blue's gate is open to Red.") : ''}`; },
     rules: [
       `Two ways to a point: hold more land than the other side for long enough, or walk onto their platform while you hold more. First to ${DEFAULT_RULES.pointsToWin} points.`,
       'The far platform has a gate: you can step or leap onto it only while you own more land than the other side at that moment. Equal land, or none, keeps it shut.',
       'An area of void is yours when everything around it is the edge of the board, your platform, or pieces of yours that a chain of your own pieces joins to your platform. Your marks show it. Corners do not leak: only the four sides count.',
-      'Pieces cut off from their platform count as void around them: they close nothing and spoil nothing until joined again. One linked piece or platform of the other side touching an area makes it nobody\'s.',
+      'Pieces cut off from their platform count as void around them: they close nothing and spoil nothing until joined again. One linked piece or platform of the other side touching an area spoils it.',
+      `Height settles it: when both sides touch an area of at most ${DEFAULT_RULES.tall} open cells, whoever touches it with the taller joined piece owns it. If they are equally tall, nobody does.`,
       `The diamonds are springs. A spring inside your land counts for ${DEFAULT_RULES.springWorth} cells. A piece built on it covers it, and then it counts for nothing.`,
       'The grey cells are a chasm: nobody can build there, but it still counts as land for whoever walls it in.',
       'You cannot build inside land the other side owns. Break a piece of its wall first: then it is no longer land.',
