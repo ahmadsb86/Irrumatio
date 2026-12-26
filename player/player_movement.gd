@@ -70,6 +70,9 @@ var knocked_back := false
 var slam_cell: Variant = null
 var _slam_seen := false
 
+## The direction the movement keys held on the last tick (unit length or zero).
+var held_direction := Vector3.ZERO
+
 var is_drifting := false
 var drift_dir := Vector3.ZERO  # the direction actually used for movement while drifting
 var drift_zoom_t := 0.0  # time spent drifting, drives the speed-line zoom
@@ -100,6 +103,7 @@ func physics_step(delta: float) -> void:
 	elif keys.key(KEY_D):
 		direction += basis.x
 	var move_dir := direction.normalized()
+	held_direction = move_dir
 
 	# 1b. Bunny-hop tracking. Any break in the chain resets it.
 	var holding_movt_key := (
@@ -235,9 +239,14 @@ func start_knockback() -> void:
 
 
 ## The push that just landed came from an impulse grenade: its speed is kept
-## until the player walks on the ground again (AirMomentum).
-func keep_momentum() -> void:
-	var flight := momentum.start(Vector2(body.velocity.x, body.velocity.z))
+## until the player walks on the ground again (AirMomentum). One's own grenade
+## `underfoot` sends a running player on the way they run: a few centimetres
+## either side of the feet mustn't decide between a boost and a dead stop.
+func keep_momentum(underfoot := false) -> void:
+	var push := Vector2(body.velocity.x, body.velocity.z)
+	if underfoot and held_direction != Vector3.ZERO:
+		push = Vector2(held_direction.x, held_direction.z) * AirMomentum.MAX_SPEED
+	var flight := momentum.start(push)
 	body.velocity.x = flight.x
 	body.velocity.z = flight.y
 	time_on_ground = 0.0

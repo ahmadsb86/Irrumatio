@@ -9,9 +9,9 @@ extends RefCounted
 ## peer (count shown, the HUD's blue arc) and by the server (the pushes);
 ## player.gd does the networking. Never sends RPCs.
 ##
-## Tuning knobs: PER_LIFE, RADIUS, STRENGTH, LIFT.
+## Tuning knobs: PER_LIFE, RADIUS, STRENGTH, LIFT, UNDERFOOT.
 
-## Impulse grenades a player carries; all come back on respawn.
+## Most impulse grenades a player can carry in one life.
 const PER_LIFE := 2
 ## A player whose origin (the centre of its collision capsule) is within this
 ## many metres of the blast is pushed.
@@ -21,6 +21,9 @@ const RADIUS := 1.0
 const STRENGTH := 6.0
 ## Upward share added to the push direction: about a level's worth of lift.
 const LIFT := 0.9
+## One's own blast this close to the feet (metres, sideways) boosts a run
+## instead of pushing away from it.
+const UNDERFOOT := 0.4
 
 
 ## The push for a player at `origin` from a blast at `blast`, or ZERO when out
@@ -35,6 +38,10 @@ static func push_for(blast: Vector3, origin: Vector3) -> Vector3:
 	else:
 		away = away.normalized()
 	return (away + Vector3.UP * LIFT).normalized() * STRENGTH
+
+
+static func is_underfoot(blast: Vector3, origin: Vector3) -> bool:
+	return Vector2(origin.x - blast.x, origin.z - blast.z).length() <= UNDERFOOT
 
 
 ## Launch velocity: the same throw strength as the smoke.

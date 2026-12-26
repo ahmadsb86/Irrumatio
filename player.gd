@@ -336,7 +336,7 @@ func _on_impulse_blast(pos: Vector3) -> void:
 		if p.player_hud and ImpulseThrow.push_for(pos, p.global_position) != Vector3.ZERO:
 			p.player_hud.hit_feedback.on_impulse(pos)
 		if p.synchronizer.is_multiplayer_authority() and p._just_blasted(pos):
-			p.movement.keep_momentum()
+			p.movement.keep_momentum(p == self and ImpulseThrow.is_underfoot(pos, p.global_position))
 
 
 ## Owning peer: the server judged the blast on its own copy of the player, so

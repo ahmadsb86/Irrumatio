@@ -36,7 +36,7 @@ func _ready() -> void:
 
 func on_opponent_down(target: Player, fell: bool, mine: bool) -> void:
 	if fell:
-		_add("%s fell off the map" % _name(target), HudStyle.TEXT_DIM)
+		_add("%s fell" % _name(target), HudStyle.TEXT_DIM)
 	elif mine:
 		_add("You knocked out %s" % _name(target), HudStyle.ACCENT)
 		_ko_banner.show_ko(_name(target))
@@ -46,7 +46,7 @@ func on_opponent_down(target: Player, fell: bool, mine: bool) -> void:
 
 func on_self_down(fell: bool) -> void:
 	if fell:
-		_add("You fell off the map", HudStyle.DANGER)
+		_add("You fell", HudStyle.DANGER)
 	else:
 		_add("You were knocked out", HudStyle.DANGER)
 

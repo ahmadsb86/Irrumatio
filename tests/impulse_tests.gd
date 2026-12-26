@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_thrown_bat_hits_a_build_like_a_light_swing",
 	"test_impulse_speed_lasts_in_the_air",
 	"test_impulse_speed_lasts_through_hops_until_walking",
+	"test_own_impulse_underfoot_boosts_the_run",
 	"test_impulse_speed_can_be_steered",
 	"test_bat_hit_does_not_keep_its_speed",
 ]
@@ -210,6 +211,29 @@ func test_impulse_speed_lasts_through_hops_until_walking() -> bool:
 		await t.physics_frame
 	t.check(_flat_speed() < PlayerMovement.SPEED, "staying on the ground drops it at once (%.2f)" % _flat_speed())
 	t.check(not t.player.movement.momentum.active, "and it is over")
+	return true
+
+
+func test_own_impulse_underfoot_boosts_the_run() -> bool:
+	await _push_over_field(Vector3.ZERO)
+	var keys := t.player.movement.keys
+	keys.scripted = true
+	keys.held_keys[KEY_W] = true
+	keys.held_actions["ui_accept"] = true
+	for ahead: bool in [true, false]:
+		t.player.global_position = Vector3(0, -0.6, 0)
+		t.player.movement.momentum.stop()
+		for i in 10:
+			await t.physics_frame
+		var blast := t.player.global_position + Vector3(0, -0.3, -0.2 if ahead else 0.2)
+		t.player.receive_knockback_rpc(ImpulseThrow.push_for(blast, t.player.global_position))
+		t.player.impulse_blast(blast)
+		var slowest := INF
+		for i in 150:
+			await t.physics_frame
+			slowest = minf(slowest, _flat_speed())
+		t.check(t.player.velocity.z < 0.0, "carried on the way it ran")
+		t.check(slowest >= AirMomentum.MIN_SPEED, "at speed all the way (slowest %.2f)" % slowest)
 	return true
 
 
