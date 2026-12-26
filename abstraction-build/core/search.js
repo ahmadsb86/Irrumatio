@@ -52,8 +52,9 @@
       if (o.ban.includes('duel') && G.chance(s, a) >= 0) return true;
       const name = G.ACTION_NAMES[a >> 2];
       if (o.ban.includes('wide') && (a >> 2 === G.BEAM || (a >> 2 >= G.BUILD_FLOOR && a >> 2 <= G.RAMP_DOWN))) {
-        const W = s.g.W, n = s.g.near[s.pos[me] * 4 + (a & 3)];
-        if (Math.abs(n % W - (W >> 1)) > 1) return true;
+        const W = s.g.W, d = a & 3;
+        let n = s.g.near[s.pos[me] * 4 + d];
+        for (let k = a >> 2 === G.BEAM ? G.beamCells(s, me, s.pos[me], d) : 1; k > 0; k--, n = s.g.near[n * 4 + d]) if (Math.abs(n % W - (W >> 1)) > 1) return true;
       }
       return o.ban.includes(name) || (o.ban.includes('ramp') && name.startsWith('ramp'));
     };
