@@ -68,6 +68,9 @@ body.turn-red .board-wrap { border-color: rgba(217,96,85,.6); }
 .mark.flag.red path { fill: var(--red); }
 .mark text { fill: var(--ink); font: 600 18px var(--mono); text-anchor: middle; }
 .mark { pointer-events: none; }
+.mark.land rect { fill: var(--blue); opacity: .2; }
+.mark.land.red rect { fill: var(--red); }
+.mark.chasm rect { fill: #2b2a28; opacity: .8; }
 .mark.lamp path { stroke-width: 4; fill: #0d0e12; stroke: var(--gold); }
 .mark.lamp .halo { stroke: none; fill: var(--gold); opacity: .13; }
 .mark.lamp.blue path { fill: #cfe2ff; stroke: var(--blue); }
@@ -114,7 +117,8 @@ h1 { font-size: 36px; }
 .turnbox { padding: 6px 0 4px; min-height: 100px; }
 .turnbox .who { font-family: var(--serif); font-size: 26px; color: var(--team); }
 .moves { display: flex; align-items: center; gap: 6px; margin: 8px 0; color: var(--ink-dim); }
-.moves i { width: 22px; height: 7px; border: 1px solid var(--team); }
+.moves span { white-space: nowrap; }
+.moves i { width: 22px; flex-shrink: 1; height: 7px; border: 1px solid var(--team); }
 .moves i.on { background: var(--team); }
 .hand { color: var(--ink-dim); line-height: 1.4; }
 .btn {

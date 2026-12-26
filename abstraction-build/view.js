@@ -3,6 +3,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const TEAM = ['blue', 'red'], NAME = ['Blue', 'Red'];
+const UNDER = new Set(['lamp', 'land', 'chasm']); // marks drawn below the targets
 const CELL = 100, PAD = 8; // drawing units
 
 const view = {
@@ -47,14 +48,14 @@ const view = {
       const [x, y] = view.xy(s, c), t = targets.get(c);
       if (s.kind[c]) out += view.piece(G, s, c, s.kind[c], s.ht[c], s.own[c], s.base[c], t ? 'can ' + t.className : '');
       else if (t && t.ghost) out += view.piece(G, s, c, t.ghost[0], t.ghost[1], s.turn, -1, 'ghost');
-      for (const m of marks) if (m.cell === c && m.kind === 'lamp') out += view.mark(m, x, y); // under the targets
+      for (const m of marks) if (m.cell === c && UNDER.has(m.kind)) out += view.mark(m, x, y); // under the targets
       if (t) {
         out += `<g class="target ${t.className}" data-cell="${c}"><circle cx="${x + CELL / 2}" cy="${y + CELL / 2}" r="13"/>` +
           (t.label ? `<text x="${x + CELL / 2}" y="${y + CELL / 2 + 34}">${t.label}</text>` : '') + '</g>';
       }
     }
     out += view.walls(G, s);
-    out += marks.filter(m => m.kind !== 'lamp').map(m => view.mark(m, ...view.xy(s, m.cell))).join('');
+    out += marks.filter(m => !UNDER.has(m.kind)).map(m => view.mark(m, ...view.xy(s, m.cell))).join('');
     let svg = $('board').querySelector('#pieces');
     if (!svg) {
       $('board').innerHTML = '<g id="pieces"></g><g id="tokens"></g>';
@@ -73,6 +74,8 @@ const view = {
       shield: '<path d="M-38 -30 H-18 V-16 Q-18 -4 -28 0 Q-38 -4 -38 -16 Z"/>',
       crack: '<path d="M-34 -30 L-14 -10 L-24 2 L-4 30"/>',
       lamp: '<circle class="halo" r="42"/><path d="M0 -30 L26 0 L0 30 L-26 0 Z"/>',
+      land: '<rect x="-50" y="-50" width="100" height="100"/>',
+      chasm: '<rect x="-50" y="-50" width="100" height="100"/>',
       dot: '<circle r="9" cx="30" cy="-30"/>',
     }[m.kind] || '<circle r="9" cx="30" cy="-30"/>';
     return `<g class="mark ${m.kind} ${team}" ${at}>${shape}${m.label !== undefined && m.label !== '' ? `<text x="30" y="40">${m.label}</text>` : ''}</g>`;

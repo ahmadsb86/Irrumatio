@@ -5,7 +5,7 @@ const LEVELS = { // futures looked at per action
   easy: { name: 'Easy bot', visits: 60 }, medium: { name: 'Medium bot', visits: 600 },
   hard: { name: 'Hard bot', visits: 6000 }, max: { name: 'Strongest bot', visits: 40000 },
 };
-const TOOLS = { step: 'Move', floor: 'Floor', rampUp: 'Ramp up', rampDown: 'Ramp down', break: 'Break', leap: 'Leap', beam: 'Beam' };
+const TOOLS = { step: 'Move', floor: 'Floor', rampUp: 'Ramp up', rampDown: 'Ramp down', break: 'Break', leap: 'Leap', beam: 'Beam', pillar: 'Pillar' };
 const SAVE = 'build-setup-v1';
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 const recall = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -135,7 +135,7 @@ function pickTool(name) {
   if (!myTurn()) return;
   const list = options(name);
   if (!list.length) { hint(`${toolLabel(name)}: nothing to do from here.`, true); return; }
-  if (mode.info.instant && mode.info.instant.includes(name)) { play(list[0]); return; }
+  if (name === 'pillar' || (mode.info.instant && mode.info.instant.includes(name))) { play(list[0]); return; }
   tool = tool === name ? 'step' : name;
   draw();
 }
