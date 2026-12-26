@@ -15,7 +15,9 @@ function scan() {
     if (!f.endsWith('.json') || open.has(f)) continue;
     try {
       const q = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), out = path.join(dir, f.replace('.json', '.jsonl'));
-      const done = new Set(fs.existsSync(out) ? fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).i) : []);
+      const good = (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '').split('\n').filter(l => { try { return l && JSON.parse(l); } catch { return false; } });
+      if (good.length) fs.writeFileSync(out, good.join('\n') + '\n'); // a power cut can garble the last line
+      const done = new Set(good.map(l => JSON.parse(l).i));
       open.set(f, { f, out, q, todo: q.jobs.map((_, i) => i).filter(i => !done.has(i)), who: q.who || f });
     } catch { /* still being written */ }
   }

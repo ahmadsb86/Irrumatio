@@ -48,7 +48,7 @@ function describe(rs) {
 }
 async function card(file, games, visits, rules, only, who) {
   const names = only && only.length ? only : Object.keys(ARMS), jobs = [], cut = [];
-  for (const name of names) { const js = jobsFor(ARMS[name](visits), games, rules, 1); cut.push([name, jobs.length, js.length]); jobs.push(...js); }
+  for (const name of names) { const js = jobsFor(ARMS[name](visits), games, rules, +process.env.SEED || 1); cut.push([name, jobs.length, js.length]); jobs.push(...js); }
   const all = await runGames(file, jobs, who), report = {};
   for (const [name, from, n] of cut) {
     const rs = all.slice(from, from + n).filter(r => !r.error);

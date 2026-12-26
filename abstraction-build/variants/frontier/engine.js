@@ -27,6 +27,7 @@
     beam: 3,                 // one action also lays a straight row of up to this many floors at your height (0: off)
     fall: false,             // true: pieces cut off from their owner's platform fall when a turn ends
     evenChance: 0.3,         // attacker's chance when less than a full level above; a full level always wins
+    homeChance: 1,           // the same when the other side stands on a piece or platform of yours (0: no difference). A chance of 0 forbids the attack
     leap: true,              // from above you can jump over one cell onto something a level or more lower
     leapCost: 1,
     farBreak: true,          // from above you can also break a piece two cells away that is a level or more lower
@@ -34,6 +35,8 @@
     springWorth: 12,         // cells of land a walled-in spring counts for. A piece built on it covers it: then it counts for nothing
     chasm: [[5, 8], [6, 8], [7, 8], [6, 7], [6, 9]], // [column, row] cells nobody can ever build on; for land they are void like any other
     gate: true,              // you can enter the far platform only while you own more land than the other side
+    raid: 0,                 // > 0: with the gate shut you can still step in. No point: the light moves this far your way and you go home
+    occupy: 2,               // while you stand on the other side's joined piece, the closed areas it touches count for nobody (1) or for you (2)
     guarded: true,           // nobody builds inside the other side's closed land: breach the wall first
     scar: 3,                 // where a piece was broken nobody can build for this many turns, counting that one (0: off)
     breakUp: 0,              // how far above your feet you can break
@@ -195,7 +198,7 @@
     for (const c of s.springAt) worth[c] = R.springWorth;
     for (let from = 0; from < N; from++) {
       if (wall[from] >= 0 || landOf[from] !== -2) continue;
-      let head = 0, n = 0, touch = 0, empty = 0, open = 0, top0 = -1, top1 = -1;
+      let head = 0, n = 0, touch = 0, empty = 0, open = 0, held = 0, top0 = -1, top1 = -1;
       stack[n++] = from; landOf[from] = -1;
       while (head < n) {
         const c = stack[head++];
@@ -205,6 +208,7 @@
           if (x < 0) { if (!R.edge) touch |= 4; }
           else if (wall[x] >= 0) {
             touch |= 1 << wall[x];
+            if (x === s.pos[1 - wall[x]]) held |= 1 << wall[x];
             if (wall[x]) { if (s.ht[x] > top1) top1 = s.ht[x]; } else if (s.ht[x] > top0) top0 = s.ht[x];
           }
           else if (landOf[x] === -2) { landOf[x] = -1; stack[n++] = x; }
@@ -212,7 +216,8 @@
       }
       if (touch === 3 && open <= R.tall && top0 !== top1) touch = top0 > top1 ? 1 : 2;
       if (touch !== 1 && touch !== 2) continue;
-      const t = touch - 1;
+      let t = touch - 1;
+      if (R.occupy && held & touch) { if (R.occupy === 1) continue; t = 1 - t; }
       land[t] += R.room ? Math.min(R.room, empty) : empty;
       rooms[t]++;
       for (let i = 0; i < n; i++) landOf[stack[i]] = t;
@@ -228,7 +233,7 @@
     if (s.winner >= 0) return out;
     const R = s.R, t = s.turn, c = s.pos[t], foe = s.pos[1 - t], near = s.g.near, stock = s.stock[t];
     if (R.guarded || R.gate) survey(s);
-    const barred = n => R.gate && s.base[n] === 1 - t && land[t] <= land[1 - t]; // the gate of the far platform
+    const barred = n => R.gate && !R.raid && s.base[n] === 1 - t && land[t] <= land[1 - t]; // the gate of the far platform
     for (let d = 0; d < 4; d++) {
       const n = near[c * 4 + d];
       if (n < 0) continue;
@@ -240,7 +245,7 @@
       if (R.farBreak && s.left >= R.breakCost && farPiece(s, c, d) >= 0) out.push(FAR * 4 + d);
       if (s.kind[n] !== EMPTY) {
         // Never strike upward.
-        if (!barred(n) && outHeight(s, c, d) >= inHeight(s, n, opp(d)) && (n !== foe || standing(s, c) >= standing(s, n))) out.push(d);
+        if (!barred(n) && outHeight(s, c, d) >= inHeight(s, n, opp(d)) && (n !== foe || (standing(s, c) >= standing(s, n) && odds(s, t, c, n) > 0))) out.push(d);
         if (s.left >= R.breakCost && s.base[n] < 0 && s.ht[n] <= standing(s, c) + R.breakUp) out.push(BREAK * 4 + d);
       } else {
         const h = joint(s, c, d);
@@ -257,13 +262,15 @@
     return out;
   }
 
+  const odds = (s, t, c, n) => (standing(s, c) - standing(s, n) >= 1 ? 1
+    : s.R.homeChance && (s.own[n] === t || s.base[n] === t) ? s.R.homeChance : s.R.evenChance);
   // The attacker's chance if this action starts a duel, else -1.
   function chance(s, a) {
     const type = a >> 2;
     if (type !== STEP && type !== LEAP) return -1;
     const t = s.turn, c = s.pos[t], n = type === LEAP ? leapTo(s, c, a & 3) : s.g.near[c * 4 + a];
     if (n !== s.pos[1 - t]) return -1;
-    return standing(s, c) - standing(s, n) >= 1 ? 1 : s.R.evenChance;
+    return odds(s, t, c, n);
   }
 
   function sendHome(s, t) { s.pos[t] = s.home[t]; }
@@ -309,6 +316,21 @@
     }
   }
 
+  // Player t stands on the far platform: a point, or a raid when the gate is shut.
+  function enter(s, t) {
+    if (s.R.gate && s.R.raid) {
+      survey(s);
+      if (land[t] <= land[1 - t]) {
+        if (s.log) s.log.push({ type: 'raid', team: t });
+        s.light += t ? -s.R.raid : s.R.raid;
+        sendHome(s, t);
+        passTurn(s);
+        return;
+      }
+    }
+    givePoint(s, t, 'walk');
+  }
+
   // Changes s. `won` says how a duel ends (true: the attacker wins); see chance().
   function apply(s, a, won) {
     const t = s.turn, foe = 1 - t, c = s.pos[t];
@@ -330,11 +352,11 @@
         if (!won) { sendHome(s, t); passTurn(s); return s; }
         sendHome(s, foe);
         s.pos[t] = n;
-        if (s.base[n] === foe) givePoint(s, t, 'walk'); else passTurn(s);
+        if (s.base[n] === foe) enter(s, t); else passTurn(s);
         return s;
       }
       s.pos[t] = n;
-      if (s.base[n] === foe) { givePoint(s, t, 'walk'); return s; }
+      if (s.base[n] === foe) { enter(s, t); return s; }
     } else if (type === BREAK || type === FAR) {
       if (type === FAR && s.log) s.log.push({ type: 'farBreak' });
       s.left -= s.R.breakCost;
@@ -616,11 +638,14 @@
   function features(s) {
     const R = s.R, G = R.goal, A = R.actions, W = s.g.W, m = s.turn, f = feat;
     survey(s);
-    const d0 = arrival(s, 0) + shutGate(s, 0), d1 = arrival(s, 1) + shutGate(s, 1);
+    const a0 = arrival(s, 0), a1 = arrival(s, 1), g0 = shutGate(s, 0), g1 = shutGate(s, 1), d0 = a0 + g0, d1 = a1 + g1;
     // Actions until each arrives, counted from now: the side to move has `left` in hand.
     const e0 = d0 - (m ? 0 : s.left), e1 = d1 - (m ? s.left : 0), close = d => 1 / (1 + Math.exp((d - 4) / 2));
-    f[0] = close(e0) - close(e1);
-    f[1] = m ? (e1 <= 0 ? -1 : 0) : (e0 <= 0 ? 1 : 0);
+    // A raid through a shut gate is worth its share of the light, or all of it when it would finish the point.
+    const raid = t => (!R.raid ? 0 : (t ? -s.light : s.light) + R.raid >= G ? 1 : R.raid / G);
+    const threat = (e, g, t) => (g && R.raid ? Math.max(close(e), raid(t) * close(e - g)) : close(e));
+    f[0] = threat(e0, g0, 0) - threat(e1, g1, 1);
+    f[1] = m ? (e1 <= 0 ? -1 : g1 && e1 - g1 <= 0 ? -raid(1) : 0) : (e0 <= 0 ? 1 : g0 && e0 - g0 <= 0 ? raid(0) : 0);
     f[2] = Math.tanh((d1 - d0) / 8);
     f[3] = (m ? -1 : 1) * s.left / A;
     f[4] = Math.sqrt(s.stock[0]) - Math.sqrt(s.stock[1]);
@@ -695,7 +720,7 @@
 
   const INFO = {
     name: 'Frontier',
-    tagline: 'Wall in the springs. The taller wall takes the room.',
+    tagline: 'Wall in the springs, or go and stand on the other side\'s wall.',
     goal: s => { survey(s); return `Light: ${s.light ? `${Math.abs(s.light)} of ${s.R.goal} toward ${s.light > 0 ? 'Blue' : 'Red'}` : 'even'}. Land ${land[0]} – ${land[1]}. ${s.R.gate ? (land[0] === land[1] ? 'Both gates shut.' : land[0] > land[1] ? "Red's gate is open to Blue." : "Blue's gate is open to Red.") : ''}`; },
     rules: [
       `Two ways to a point: hold more land than the other side for long enough, or walk onto their platform while you hold more. First to ${DEFAULT_RULES.pointsToWin} points.`,
@@ -703,6 +728,7 @@
       'An area of void is yours when everything around it is the edge of the board, your platform, or pieces of yours that a chain of your own pieces joins to your platform. Your marks show it. Corners do not leak: only the four sides count.',
       'Pieces cut off from their platform count as void around them: they close nothing and spoil nothing until joined again. One linked piece or platform of the other side touching an area spoils it.',
       `Height settles it: when both sides touch an area of at most ${DEFAULT_RULES.tall} open cells, whoever touches it with the taller joined piece owns it. If they are equally tall, nobody does.`,
+      'Stand on a joined piece of the other side, and every area they own that it touches counts as yours for as long as you stay there.',
       `The diamonds are springs. A spring inside your land counts for ${DEFAULT_RULES.springWorth} cells. A piece built on it covers it, and then it counts for nothing.`,
       'The grey cells are a chasm: nobody can build there, but it still counts as land for whoever walls it in.',
       'You cannot build inside land the other side owns. Break a piece of its wall first: then it is no longer land.',
@@ -712,7 +738,7 @@
       `You start a point with ${DEFAULT_RULES.stock} build points and get ${DEFAULT_RULES.wage} at the start of each turn, plus 1 for every ${DEFAULT_RULES.pay} cells of land you own, up to ${DEFAULT_RULES.stockMax}. Whoever breaks a piece gets what it cost.`,
       `Where a piece was broken a hole stays: nobody can build there for the rest of that turn and the next ${DEFAULT_RULES.scar - 1}.`,
       'Walk on anyone\'s pieces: level, up a ramp, or down a drop. From a full level above you can also leap over one tile, or break a piece two tiles away. You cannot break a piece above you.',
-      'Breaking the tile under the other player sends them home. Moving onto them is a fight: a full level above always wins, otherwise 30%, and never from below. The loser goes home and the turn ends.',
+      'Breaking the tile under the other player sends them home. Moving onto them is a fight: you always win from a full level above, or when they stand on a piece of yours. Otherwise it is 30%, and never from below. The loser goes home and the turn ends.',
       `After a point all pieces vanish and both start at home. ${DEFAULT_RULES.clock} turns without a point: whoever the light leans toward gets it, or if it is even whoever is further forward.`,
     ],
   };
