@@ -84,7 +84,7 @@ func update(delta: float) -> void:
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
 	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
 	var items := player.held_items
-	hotbar.update(items.equipped, items.has_bat, items.smoke_left, items.impulse_left)
+	hotbar.update(items)
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)

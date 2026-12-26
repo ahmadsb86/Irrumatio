@@ -79,6 +79,9 @@ func _initialize() -> void:
 	var smoke_tests := SmokeTests.new(self)
 	for t: String in SmokeTests.TESTS:
 		suites[t] = smoke_tests
+	var teleport_tests := TeleportTests.new(self)
+	for t: String in TeleportTests.TESTS:
+		suites[t] = teleport_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

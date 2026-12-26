@@ -59,6 +59,7 @@ func _server_welcome(peer_id: int) -> void:
 		)
 	for cell: Vector3 in state.mint_owner:
 		host.set_mint.rpc_id(peer_id, cell, state.mint_owner[cell])
+	host.set_teleports.rpc_id(peer_id, _to_data(TeleportWorld.of(get_tree()).all()))
 	for p: PlayerMatchNet in _players():
 		p.set_points.rpc_id(peer_id, p.points)
 	_server_respawn(true, MatchRules.buy_time)
@@ -70,6 +71,7 @@ func _server_start_match() -> void:
 	_win_left = 0.0
 	BuildWorld.of(get_tree()).apply_snapshot(SeedLayout.pieces())
 	receive_world_state.rpc(SeedLayout.pieces(), {})
+	set_teleports.rpc([])
 	for team in MatchRules.TEAMS:
 		_server_send_flag_home(team)
 	for cell: Vector3 in SeedLayout.mint_cells():

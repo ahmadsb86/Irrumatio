@@ -43,10 +43,13 @@ const CUT_FROM := Vector3(18, -1, 1)
 ## Where the client is knocked out, and where the host stands to do it.
 const KO_SPOT := Vector3(20, -1, 0)
 const HIT_FROM := Vector3(21, -1, 0)
+## What is left after buying a bat and an impulse.
+const AFTER_SHOP := ShopRules.START_CREDITS - ShopRules.BAT_PRICE - ShopRules.IMPULSE_PRICE
 const HIT_PAUSE := 0.45
 const MAX_SWINGS := 30
 
 var me: Player
+var teleports: TeleportSmoke
 var _role := ""
 ## How often this peer's player has come back from a countdown.
 var _respawns := 0
@@ -59,6 +62,7 @@ static func start(main: Node, is_host: bool) -> void:
 	smoke.name = "MatchSmoke"
 	smoke._role = "host" if is_host else "client"
 	main.add_child(smoke)
+	smoke.teleports = TeleportSmoke.new(smoke)
 	if is_host:
 		smoke._play_host()
 	else:
@@ -75,9 +79,11 @@ func _play_host() -> void:
 	await _until("the client joins", func() -> bool: return _client() != null)
 	await _match_starts("start")
 	me.buy(HeldItems.BAT)
-	await _until("the client buys", func() -> bool: return _client().credits == 10)
-	await _until("the client gets its credits back", func() -> bool: return _client().credits == 40)
-	await _until("the client buys again", func() -> bool: return _client().credits == 10)
+	await _until("the client buys", func() -> bool: return _client().credits == AFTER_SHOP)
+	await _until(
+		"the client gets its credits back", func() -> bool: return _client().credits == ShopRules.START_CREDITS
+	)
+	await _until("the client buys again", func() -> bool: return _client().credits == AFTER_SHOP)
 	_tell("wallet_before_spawn", _wallet(_client()))
 	_check("the client has nothing yet on the server", _items(_client()) == "bat false, impulse 0, smoke 0")
 	await _until("the host spawns", func() -> bool: return _respawns == 1)
@@ -97,6 +103,7 @@ func _play_host() -> void:
 	await _stand_on(SeedLayout.team_spawn_cell(HOST_TEAM))
 	await _until("the client lives again", func() -> bool: return not _client().respawn_pending)
 	_tell("items_second_life", _items(_client()))
+	await teleports.watch_host()
 	await _until("the client has the flag again", _flag_is.bind(MatchState.Flag.CARRIED))
 	await _captures()
 
@@ -138,7 +145,10 @@ func _play_client() -> void:
 	_tell("wallet_after_spawn", _wallet(me))
 	_tell("items_after_spawn", _items(me))
 	_check("the client's hand holds them", _hand() == _items(me))
-	_check("the client isn't told of the host's purchase", _wallet(_host()) == "40 credits, bat false, pending []")
+	_check(
+		"the client isn't told of the host's purchase",
+		_wallet(_host()) == "%d credits, bat false, pending []" % ShopRules.START_CREDITS
+	)
 
 	await _build_path()
 	await _path_pays()
@@ -148,9 +158,11 @@ func _play_client() -> void:
 	_tell("flag_taken", _flag_text())
 	await _hold_spot_until_dead()
 	_tell("flag_dropped", _flag_text())
+	await teleports.buy()
 	await _until("the client spawns again", func() -> bool: return _respawns == 2)
 	_tell("items_second_life", _items(me))
 	_check("the client's hand holds them", _hand() == _items(me))
+	await teleports.play_client()
 	await _stand_on(KO_SPOT)
 	await _until("the client has the flag again", _flag_is.bind(MatchState.Flag.CARRIED))
 	await _captures()
@@ -159,14 +171,14 @@ func _play_client() -> void:
 func _shop() -> void:
 	me.buy(HeldItems.BAT)
 	me.buy(HeldItems.IMPULSE)
-	await _until("the purchase comes through", func() -> bool: return me.credits == 10)
+	await _until("the purchase comes through", func() -> bool: return me.credits == AFTER_SHOP)
 	me.refund(HeldItems.BAT)
 	me.refund(HeldItems.IMPULSE)
-	await _until("the refund comes through", func() -> bool: return me.credits == 40)
+	await _until("the refund comes through", func() -> bool: return me.credits == ShopRules.START_CREDITS)
 	await _wait(0.1)
 	me.buy(HeldItems.IMPULSE)
 	me.buy(HeldItems.BAT)
-	await _until("the second purchase comes through", func() -> bool: return me.credits == 10)
+	await _until("the second purchase comes through", func() -> bool: return me.credits == AFTER_SHOP)
 
 
 # Each floor from the one before it, starting on the spawn floor.
@@ -200,21 +212,24 @@ func _hold_spot_until_dead() -> void:
 # --- Steps both peers watch -------------------------------------------------------
 
 
-# A new match: a clean arena, no captures, 40 credits and time to buy.
+# A new match: a clean arena, no captures, starting credits and time to buy.
 func _match_starts(label: String) -> void:
 	var clean := func() -> bool: return _world().registry.size() == SeedLayout.pieces().size()
 	await _until("the arena is clean", clean)
 	await _until("the buying time starts", func() -> bool: return me.movement.respawn_left > 0.0)
 	await _until("the captures are cleared", func() -> bool: return _client().points == 0)
 	_check("it is the buying time", me.movement.respawn_left <= BUY_TIME)
-	_check("the match starts with 40 credits", _wallet(me) == "40 credits, bat false, pending []")
+	_check(
+		"the match starts with the starting credits",
+		_wallet(me) == "%d credits, bat false, pending []" % ShopRules.START_CREDITS
+	)
 	_tell(label, "%s; %s; %s; captures %d" % [_world_text(), _mints_text(), _flag_text(), _client().points])
 
 
 func _path_pays() -> void:
 	await _until("the mint is taken", func() -> bool: return _mint_holder() == CLIENT_TEAM)
 	_tell("mint_taken", "%s; %s" % [_mints_text(), _world_text()])
-	await _until("the mint pays", func() -> bool: return _client().credits == 10 + MatchRules.MINT_PAY)
+	await _until("the mint pays", func() -> bool: return _client().credits == AFTER_SHOP + MatchRules.MINT_PAY)
 	_tell("wallet_after_pay", _wallet(_client()))
 
 
@@ -240,6 +255,7 @@ func _captures() -> void:
 	await _match_starts("next_match")
 	var spawned := _respawns
 	await _until("the next match's players spawn", func() -> bool: return _respawns == spawned + 1)
+	_check("without the last match's teleports", TeleportWorld.of(get_tree()).pieces.is_empty())
 	_check("without the last match's bat", _hand() == "bat false, impulse 0, smoke 0")
 	print("[match] %s done" % _role)
 	if _role == "host":

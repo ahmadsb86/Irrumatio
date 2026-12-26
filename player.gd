@@ -5,7 +5,7 @@ extends PlayerMatchNet
 ## state, swing and throw requests, and respawns. Applying hits,
 ## health and stuns live in its base class PlayerCombatNet
 ## (player_combat_net.gd), the grenades in PlayerSmokeNet and PlayerImpulseNet
-## (player_smoke_net.gd, player_impulse_net.gd), the shop in PlayerShopNet, flags,
+## (player_smoke_net.gd, player_impulse_net.gd), teleports in PlayerTeleportNet, the shop in PlayerShopNet, flags,
 ## mints and captures in PlayerMatchNet, and the building RPCs in PlayerBuildNet
 ## (player_build_net.gd), all on this same node. Local-only behaviour lives in
 ## components (player/, building/) that never send or receive RPCs; see
@@ -26,6 +26,8 @@ var held_items: HeldItems
 ## Peers that don't own this player: hides it while it waits to respawn.
 var presence: RemotePresence
 var build_controller: BuildController
+var teleport_step: TeleportStep
+var teleport_aim: TeleportAim
 var player_hud: PlayerHud
 var player_input: PlayerInput
 var animation: PlayerAnimation
@@ -71,6 +73,8 @@ func _ready() -> void:
 	animation = PlayerAnimation.new(self)
 	if synchronizer.is_multiplayer_authority():
 		build_controller = BuildController.new(self, build_ray)
+		teleport_step = TeleportStep.new(self)
+		teleport_aim = TeleportAim.new(self)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
 		player_input = PlayerInput.new(self)
 		var machine := (hand_cam_tree.tree_root as AnimationNodeBlendTree).get_node("StateMachine")
@@ -90,6 +94,7 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		player_hud = PlayerHud.new(self)
 		MatchView.of(get_tree())
+		TeleportView.of(get_tree())
 	else:
 		PlayerHud.hide_for_remote(self)
 	if free_items:
@@ -110,6 +115,7 @@ func _physics_process(delta: float) -> void:
 	_tick_stun(delta)
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
+		teleport_step.tick()
 		# Update sync vars for others
 		sync_position = global_position
 		sync_velocity = velocity
@@ -118,6 +124,7 @@ func _physics_process(delta: float) -> void:
 		build_controller.tick(delta)
 		var build_tool_held := held_items.equipped == HeldItems.BUILD
 		build_controller.update_preview(build_tool_held)
+		teleport_aim.update(held_items.equipped == HeldItems.TELEPORT and movement.respawn_left <= 0.0)
 		var drag_kind := build_controller.drag_build_kind(build_tool_held)
 		if not drag_kind.is_empty() and not player_input.blocked():
 			_build_now(drag_kind)  # button held and the target moved to a new cell
@@ -155,6 +162,18 @@ func _build_now(kind: String) -> void:
 		request_floor.rpc_id(1, p.pos)
 	else:
 		request_ramp.rpc_id(1, p.pos, p.dir)
+
+
+func _place_teleport() -> void:
+	var cell: Variant = teleport_aim.place_cell()
+	if cell != null and not is_stunned():
+		request_place_teleport.rpc_id(1, held_items.teleport_kind, cell)
+
+
+func _lift_teleport() -> void:
+	var cell: Variant = teleport_aim.lift_cell()
+	if cell != null and not is_stunned():
+		request_lift_teleport.rpc_id(1, cell)
 
 
 # --- Network: combat --------------------------------------------------------

@@ -7,11 +7,16 @@ extends RefCounted
 ## (item id -> how many were bought but not yet spawned with). No networking.
 
 ## All provisional: tune here, nowhere else.
-const START_CREDITS := 40
+const START_CREDITS := 100
 const BAT_PRICE := 20
 const IMPULSE_PRICE := 10
 const SMOKE_PRICE := 5
+const CROSS_PRICE := 25
+const ORTHO_PRICE := 25
+const ZONE_PRICE := 15
 const MAX_PER_GRENADE := 2
+## Of each kind, counting the ones placed and in stock: teleports are kept for the match.
+const MAX_PER_TELEPORT := 2
 ## The bat is kept once bought, so there is never a second one to buy.
 const MAX_BATS := 1
 
@@ -28,6 +33,12 @@ static func price(item: String) -> int:
 			return IMPULSE_PRICE
 		HeldItems.SMOKE:
 			return SMOKE_PRICE
+		TeleportPiece.CROSS:
+			return CROSS_PRICE
+		TeleportPiece.ORTHO:
+			return ORTHO_PRICE
+		TeleportPiece.ZONE:
+			return ZONE_PRICE
 	return NOT_SOLD
 
 
@@ -38,15 +49,20 @@ static func pending_count(pending: Dictionary, item: String) -> int:
 
 
 ## True when no more of `item` can be bought, however many credits are left.
-static func is_maxed(owns_bat: bool, pending: Dictionary, item: String) -> bool:
+## `teleports` is teleport kind -> how many the player has already.
+static func is_maxed(owns_bat: bool, pending: Dictionary, item: String, teleports: Dictionary = {}) -> bool:
 	if item == HeldItems.BAT:
 		return owns_bat or pending_count(pending, item) >= MAX_BATS
+	if item in TeleportPiece.KINDS:
+		return pending_count(pending, item) + pending_count(teleports, item) >= MAX_PER_TELEPORT
 	return pending_count(pending, item) >= MAX_PER_GRENADE
 
 
-static func can_buy(credits: int, owns_bat: bool, pending: Dictionary, item: String) -> bool:
+static func can_buy(
+	credits: int, owns_bat: bool, pending: Dictionary, item: String, teleports: Dictionary = {}
+) -> bool:
 	var cost := price(item)
-	return cost != NOT_SOLD and credits >= cost and not is_maxed(owns_bat, pending, item)
+	return cost != NOT_SOLD and credits >= cost and not is_maxed(owns_bat, pending, item, teleports)
 
 
 ## Only what hasn't been spawned with yet can go back.

@@ -1,7 +1,7 @@
 class_name HeldItems
 extends RefCounted
 
-## The bat, build tool, smoke grenade and impulse grenade shown in the
+## The bat, build tool, grenades and teleport pieces shown in the
 ## first-person hand (the HUD arm rig).
 ## Local only, and not synced: other players don't see what you hold yet.
 ## Without a bat (not bought yet, or thrown this life) the BAT slot is bare
@@ -15,10 +15,12 @@ const BAT := "bat"
 const BUILD := "build"
 const SMOKE := "smoke"
 const IMPULSE := "impulse"
+## The teleport pieces share one slot: `teleport_kind` is the one in hand.
+const TELEPORT := "teleport"
 ## Slot order: the hotbar and the mouse wheel's cycle.
-const ORDER: Array[String] = [BAT, BUILD, SMOKE, IMPULSE]
+const ORDER: Array[String] = [BAT, BUILD, SMOKE, IMPULSE, TELEPORT]
 ## The key that takes each item out (PlayerInput); the hotbar shows them.
-const KEYS: Dictionary[String, Key] = {BAT: KEY_1, BUILD: KEY_2, SMOKE: KEY_E, IMPULSE: KEY_Q}
+const KEYS: Dictionary[String, Key] = {BAT: KEY_1, BUILD: KEY_2, SMOKE: KEY_E, IMPULSE: KEY_Q, TELEPORT: KEY_3}
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
@@ -32,12 +34,16 @@ var has_bat := false
 var smoke_left := 0
 ## Impulse grenades left this life (the server keeps the real count).
 var impulse_left := 0
+var teleport_kind := TeleportPiece.CROSS
 var windup: ArmWindup
 var motion: ViewmodelMotion
 var _bat: Node3D
 var _build_tool: Node3D
 var _smoke: Node3D
 var _impulse: Node3D
+## Teleport kind -> its model, and how many are in stock.
+var _teleports: Dictionary[String, Node3D] = {}
+var _teleport_counts: Dictionary[String, int] = {}
 
 
 func _init(skeleton: Skeleton3D) -> void:
@@ -56,6 +62,10 @@ func _init(skeleton: Skeleton3D) -> void:
 	slot.add_child(_build_tool)
 	slot.add_child(_smoke)
 	slot.add_child(_impulse)
+	for kind in TeleportPiece.KINDS:
+		_teleports[kind] = TeleportModel.scene(kind).instantiate()
+		_teleport_counts[kind] = 0
+		slot.add_child(_teleports[kind])
 	_show(equipped)
 	motion = ViewmodelMotion.new(skeleton)
 
@@ -105,6 +115,33 @@ func set_impulse_left(value: int) -> void:
 		_play_equip()
 
 
+## Sets what is in stock of each teleport kind; the hand moves on to another
+## kind when the one it holds has run out.
+func set_teleport_counts(counts: Dictionary[String, int]) -> void:
+	_teleport_counts = counts
+	if teleports_left() == 0:
+		next_teleport()
+	_show(equipped)
+
+
+## How many of the kind in hand are in stock.
+func teleports_left() -> int:
+	return _teleport_counts[teleport_kind]
+
+
+## Takes the next kind there is any of in hand.
+func next_teleport() -> void:
+	var at := TeleportPiece.KINDS.find(teleport_kind)
+	for step in range(1, TeleportPiece.KINDS.size()):
+		var kind := TeleportPiece.KINDS[(at + step) % TeleportPiece.KINDS.size()]
+		if _teleport_counts[kind] > 0:
+			teleport_kind = kind
+			_show(equipped)
+			if equipped == TELEPORT:
+				_play_equip()
+			return
+
+
 ## True when the held item can be thrown now: the bat, or a grenade.
 func can_throw() -> bool:
 	if equipped == BAT:
@@ -120,6 +157,8 @@ func _show(item: String) -> void:
 	_build_tool.visible = item == BUILD
 	_smoke.visible = item == SMOKE and smoke_left > 0
 	_impulse.visible = item == IMPULSE and impulse_left > 0
+	for kind in _teleports:
+		_teleports[kind].visible = item == TELEPORT and kind == teleport_kind and teleports_left() > 0
 
 
 func _play_equip() -> void:
@@ -131,5 +170,7 @@ func _play_equip() -> void:
 		motion.play_equip(_smoke, false)
 	elif _impulse.visible:
 		motion.play_equip(_impulse, false)
+	elif _teleports[teleport_kind].visible:
+		motion.play_equip(_teleports[teleport_kind], false)
 	else:
 		motion.play_equip(null, false)  # fists: just the rise

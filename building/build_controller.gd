@@ -75,6 +75,8 @@ func placement_for(kind: String) -> Dictionary:
 	# then drop one there and sandwich you between the two.
 	if kind == RAMP and not p.is_empty() and PlacementRules.ramp_behind(p.pos, player.global_position, facing()):
 		return {}
+	if kind == RAMP and not p.is_empty() and TeleportWorld.of(player.get_tree()).would_bury(p.pos):
+		return {}
 	return p
 
 

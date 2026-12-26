@@ -252,6 +252,7 @@ func test_third_capture_ends_the_match() -> bool:
 func test_server_sells_and_equips() -> bool:
 	PlayerShopNet.free_items = false
 	var me := t.player
+	me.credits = 40
 	me._server_equip()
 	t.check(not me.has_bat and me.smoke_left == 0 and me.impulse_left == 0, "nothing bought: fists")
 	for item: String in [HeldItems.BAT, HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.SMOKE, HeldItems.SMOKE]:

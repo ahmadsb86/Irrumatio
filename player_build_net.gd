@@ -70,6 +70,8 @@ func request_ramp(pos: Vector3, dir: Vector3) -> void:
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
+	if TeleportWorld.of(get_tree()).would_bury(pos):
+		return
 	if in_reach and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
 		spawn_ramp.rpc(pos, dir.round())
 
@@ -105,10 +107,12 @@ func request_deletion(cell: Vector3, heavy: bool) -> void:
 
 ## Server only: a hit on the piece at `cell` (a swing, or a thrown bat as a
 ## light hit). Heavy, or light on a damaged piece, breaks it; a first light
-## hit damages it. The spawn floors and mints are never hit.
+## hit damages it. The spawn floors, mints and floors with a teleport are never hit.
 func _server_hit_piece(cell: Vector3, heavy: bool) -> void:
 	var world := BuildWorld.of(get_tree())
 	if SeedLayout.is_fixed_cell(cell) or not world.has_piece(cell):
+		return
+	if TeleportWorld.of(get_tree()).has_piece(cell):
 		return
 	if heavy or world.is_damaged(cell):
 		delete_piece.rpc(cell)

@@ -1,5 +1,5 @@
 class_name PlayerShopNet
-extends PlayerImpulseNet
+extends PlayerTeleportNet
 
 ## The shop's networking: credits, buying and refunding, and handing out what
 ## was bought at the next spawn. Player (player.gd) extends this, so these RPCs
@@ -10,8 +10,8 @@ extends PlayerImpulseNet
 ## and ShopRules, changes its own copy and tells only the owner (set_wallet):
 ## opponents never learn what you hold. At a respawn the server turns what is
 ## pending into the new life's items (_server_equip) and sends the owner the
-## result (set_loadout). The bat, once bought, comes back every life; unused
-## grenades are lost.
+## result (set_loadout). The bat and teleports, once bought, are kept every life;
+## unused grenades are lost.
 
 ## Dev and test runs only: every life starts with the bat and full grenades.
 static var free_items := false
@@ -37,7 +37,7 @@ func refund(item: String) -> void:
 func request_buy(item: String) -> void:
 	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	if not ShopRules.can_buy(credits, owns_bat, pending, item):
+	if not ShopRules.can_buy(credits, owns_bat, pending, item, teleports_owned()):
 		return
 	credits -= ShopRules.price(item)
 	pending[item] = ShopRules.pending_count(pending, item) + 1
@@ -65,6 +65,7 @@ func _server_reset_wallet() -> void:
 	owns_bat = false
 	pending = {}
 	_share_wallet()
+	_server_clear_teleport_stock()
 
 
 ## Server only: the respawn countdown ended; what was bought is now in hand.
@@ -73,6 +74,7 @@ func _server_equip() -> void:
 	var bat := owns_bat or free_items
 	var smokes := SmokeThrow.PER_LIFE if free_items else ShopRules.pending_count(pending, HeldItems.SMOKE)
 	var impulses := ImpulseThrow.PER_LIFE if free_items else ShopRules.pending_count(pending, HeldItems.IMPULSE)
+	_server_stock_teleports(pending)
 	pending = {}
 	_share_wallet()
 	_apply_loadout(bat, smokes, impulses)

@@ -67,7 +67,7 @@ func update(won: bool) -> void:
 	_was_buying = buying
 	_was_won = won
 	_take_mouse()
-	screen.update(player.credits, player.owns_bat, player.pending, respawn_left)
+	screen.update(player.credits, player.owns_bat, player.pending, respawn_left, player.teleports_owned())
 
 
 # A spawn closes the screen in every window at once: one in the background must

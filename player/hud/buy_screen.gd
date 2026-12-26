@@ -2,7 +2,7 @@ class_name BuyScreen
 extends Control
 
 ## The buy menu: a frosted board with a row of cards per category (bat,
-## grenades, two rows to come), the credits balance, and the respawn countdown
+## grenades, teleports, one row to come), the credits balance, and the respawn countdown
 ## with a draining line while there is one. Left click buys, right click gives
 ## a queued item back. Owning peer only: it shows what update() is given and
 ## emits signals; it sends no RPCs, reads no player and leaves the mouse mode alone.
@@ -14,7 +14,7 @@ const SOON := "COMING SOON"
 const COLUMNS := 4
 ## Layout in design units; _unit turns them into pixels (the HUD isn't stretched
 ## with the window, so text is drawn at its real size and stays sharp).
-const BOARD := Vector2(920, 528)
+const BOARD := Vector2(920, 572)
 const MARGIN := 24.0
 ## Top edge of the first row, and the bottom of the header strip above it.
 const HEADER := 72.0
@@ -22,8 +22,8 @@ const HEADER_LINE := 60.0
 const GUTTER := 118.0
 const GAP := 10.0
 const ROW_GAP := 12.0
-const ROW_HEIGHTS: Array[float] = [130.0, 130.0, 68.0, 68.0]
-const ROW_LABELS: Array[String] = ["BAT", "GRENADES", SOON, SOON]
+const ROW_HEIGHTS: Array[float] = [126.0, 126.0, 126.0, 52.0]
+const ROW_LABELS: Array[String] = ["BAT", "GRENADES", "TELEPORTS", SOON]
 const LABEL_SIZE := 12.0
 
 ## Share of the window the board may take: about half its area.
@@ -33,7 +33,9 @@ const MAX_SHARE := Vector2(0.71, 0.71)
 ## corner in its square, so turning it 45 degrees lays it flat.
 const BAT_ICON_SHARE := 1.7
 const GRENADE_ICON_SHARE := 0.66
+const TELEPORT_ICON_SHARE := 0.72
 const BAT_ICON_TURN := -45.0
+const TELEPORT_ICON_YAW := 0.0
 ## Drawn a little smaller in its square, or the corners cut off its ends.
 const BAT_ICON_ZOOM_OUT := 1.13
 
@@ -50,6 +52,8 @@ var _unit := 1.0
 var _credits := 0
 var _owns_bat := false
 var _pending: Dictionary = {}
+## Teleport kind -> how many the player has already.
+var _teleports: Dictionary = {}
 var _home := Vector2.ZERO
 
 var _board: Panel
@@ -130,15 +134,17 @@ func is_open() -> bool:
 
 ## Call every frame, open or not. `pending` is item id -> how many are bought
 ## but not spawned with yet; `respawn_left` (seconds) is 0 when not waiting.
-func update(credits: int, owns_bat: bool, pending: Dictionary, respawn_left: float) -> void:
+## `teleports` is teleport kind -> how many the player has, placed or not.
+func update(credits: int, owns_bat: bool, pending: Dictionary, respawn_left: float, teleports: Dictionary = {}) -> void:
 	_header.set_respawn_left(maxf(respawn_left, 0.0))
-	if credits == _credits and owns_bat == _owns_bat and pending == _pending:
+	if credits == _credits and owns_bat == _owns_bat and pending == _pending and teleports == _teleports:
 		return
 	if credits != _credits:
 		_header.set_credits(credits, _open)
 	_credits = credits
 	_owns_bat = owns_bat
 	_pending = pending.duplicate()  # the caller may go on changing its own
+	_teleports = teleports.duplicate()
 	_refresh_cards()
 
 
@@ -154,9 +160,13 @@ func _add_cards() -> void:
 	var impulse := BuyCard.for_item(HeldItems.IMPULSE, "IMPULSE", impulse_price, GRENADE_ICON_SHARE)
 	var smoke_price := ShopRules.price(HeldItems.SMOKE)
 	var smoke := BuyCard.for_item(HeldItems.SMOKE, "SMOKE", smoke_price, GRENADE_ICON_SHARE)
+	var teleports: Array[BuyCard] = []
+	for kind in TeleportPiece.KINDS:
+		teleports.append(BuyCard.for_item(kind, kind.to_upper(), ShopRules.price(kind), TELEPORT_ICON_SHARE))
 	_rows = [
 		[bat, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
 		[impulse, smoke, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
+		teleports + [BuyCard.coming_soon(SOON)] as Array[BuyCard],
 	]
 	# Rows to come: blank cells on the same grid, named once beside the row.
 	while _rows.size() < ROW_HEIGHTS.size():
@@ -165,6 +175,7 @@ func _add_cards() -> void:
 			blanks.append(BuyCard.coming_soon())
 		_rows.append(blanks)
 	_items = [bat, impulse, smoke]
+	_items.append_array(teleports)
 	for row: Array in _rows:
 		for card: BuyCard in row:
 			_board.add_child(card)
@@ -178,9 +189,9 @@ func _refresh_cards() -> void:
 		var state := BuyCard.State.TOO_EXPENSIVE
 		if card.item == HeldItems.BAT and _owns_bat:
 			state = BuyCard.State.OWNED
-		elif ShopRules.can_buy(_credits, _owns_bat, _pending, card.item):
+		elif ShopRules.can_buy(_credits, _owns_bat, _pending, card.item, _teleports):
 			state = BuyCard.State.AVAILABLE
-		elif ShopRules.is_maxed(_owns_bat, _pending, card.item):
+		elif ShopRules.is_maxed(_owns_bat, _pending, card.item, _teleports):
 			state = BuyCard.State.MAXED
 		card.show_state(state, ShopRules.pending_count(_pending, card.item))
 
@@ -224,11 +235,14 @@ func _render_icons() -> void:
 	add_child(_icon_studio)
 	_icon_unit = _unit
 	var models: Array[PackedScene] = [HeldItems.BAT_SCENE, HeldItems.IMPULSE_SCENE, HeldItems.SMOKE_SCENE]
+	for kind in TeleportPiece.KINDS:
+		models.append(TeleportModel.scene(kind))
 	for i in _items.size():
 		var card := _items[i]
 		var side := maxi(roundi(card.icon_side()), 1)
 		var roll := 45.0 if card.item == HeldItems.BAT else 0.0
-		card.set_icon(IconRenderer.render(_icon_studio, models[i], side, 90.0, -10.0, 1.0, roll))
+		var yaw := TELEPORT_ICON_YAW if card.item in TeleportPiece.KINDS else 90.0
+		card.set_icon(IconRenderer.render(_icon_studio, models[i], side, yaw, -10.0, 1.0, roll))
 		if card.item == HeldItems.BAT:
 			(_icon_studio.get_child(-1) as SubViewport).get_camera_3d().size *= BAT_ICON_ZOOM_OUT
 

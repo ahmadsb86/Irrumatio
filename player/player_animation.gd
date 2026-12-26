@@ -7,8 +7,13 @@ extends RefCounted
 ## Never sends RPCs.
 
 const REMOTE_LERP_SPEED := 15.0
+## A synced position moving further than this (metres) in one update may be a
+## teleport: neighbouring tiles are 1 m apart, a run covers a few centimetres.
+const MIN_HOP := 0.5
 
 var player: Player
+## The synced position last tick, to notice a teleport.
+var _last_synced := Vector3.INF
 
 
 func _init(p_player: Player) -> void:
@@ -43,6 +48,21 @@ func update_remote(delta: float) -> void:
 	var playback := player.playback
 	if playback.get_current_node() != player.playback_path:
 		playback.travel(player.playback_path)
+	if _went_through_link():
+		player.global_position = player.sync_position  # there at once, no gliding across
 	player.global_position += player.sync_velocity * delta
 	player.global_position = player.global_position.lerp(player.sync_position, REMOTE_LERP_SPEED * delta)
 	player.rotation.y = lerp_angle(player.rotation.y, player.sync_rotation, REMOTE_LERP_SPEED * delta)
+
+
+## True on the tick the synced position jumps from one end of a teleport link to the other.
+func _went_through_link() -> bool:
+	var from := _last_synced
+	_last_synced = player.sync_position
+	if not from.is_finite() or from.distance_to(player.sync_position) < MIN_HOP:
+		return false
+	var world := TeleportWorld.of(player.get_tree())
+	var link := world.link_near(from, player.sync_position, SeedLayout.team_of(str(player.name).to_int()))
+	if link:
+		world.hopped.emit(link)
+	return link != null

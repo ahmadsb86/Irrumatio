@@ -9,7 +9,9 @@ extends RefCounted
 ## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
 ## draws back); releasing it throws. With a grenade out (smoke or impulse),
 ## holding the attack button charges its throw the same way; with the smoke,
-## HEAVY_BUTTON drops one on the cell the player stands in. Any stun stops building; a heavy stun also
+## HEAVY_BUTTON drops one on the cell the player stands in. With a teleport out,
+## the attack button places it and HEAVY_BUTTON picks one of your own
+## back up. Any stun stops building; a heavy stun also
 ## stops swinging and throwing. Building is on mouse buttons only (the floor
 ## and ramp actions); HeldItems.KEYS and the mouse wheel switch items. SHOP_KEY opens and
 ## closes the buy screen, which takes everything here while it is open (blocked).
@@ -64,7 +66,9 @@ func handle(event: InputEvent) -> void:
 	var held_items := player.held_items
 	if key and key.is_pressed() and not key.echo:
 		var item: Variant = HeldItems.KEYS.find_key(key.keycode)
-		if item != null:
+		if item == HeldItems.TELEPORT and held_items.equipped == HeldItems.TELEPORT:
+			held_items.next_teleport()  # its key again: the next kind
+		elif item != null:
 			held_items.equip(item as String)
 	if mouse_button and mouse_button.pressed:
 		if mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -92,6 +96,8 @@ func handle(event: InputEvent) -> void:
 			player._build_now(player.build_controller.last_build)  # primary click builds the selected piece
 		elif held_items.equipped == HeldItems.SMOKE or held_items.equipped == HeldItems.IMPULSE:
 			_start_charge(held_items.equipped)  # hold to charge, release to throw
+		elif held_items.equipped == HeldItems.TELEPORT:
+			player._place_teleport()
 		else:
 			_try_swing(false)
 	elif mouse_button and mouse_button.pressed and mouse_button.button_index == HEAVY_BUTTON:
@@ -100,6 +106,8 @@ func handle(event: InputEvent) -> void:
 		elif held_items.equipped == HeldItems.SMOKE and held_items.can_throw() and not is_charging():
 			if not player.is_heavy_stunned():
 				player._drop_smoke()  # a cloud on the cell you stand in
+		elif held_items.equipped == HeldItems.TELEPORT:
+			player._lift_teleport()
 
 
 ## True while the buy screen has the mouse: nothing may swing, throw or build
