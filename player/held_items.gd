@@ -15,8 +15,10 @@ const BAT := "bat"
 const BUILD := "build"
 const SMOKE := "smoke"
 const IMPULSE := "impulse"
-## Slot order: keys 1, 2, 3, 4 and the mouse wheel's cycle.
+## Slot order: the hotbar and the mouse wheel's cycle.
 const ORDER: Array[String] = [BAT, BUILD, SMOKE, IMPULSE]
+## The key that takes each item out (PlayerInput); the hotbar shows them.
+const KEYS: Dictionary[String, Key] = {BAT: KEY_1, BUILD: KEY_2, SMOKE: KEY_E, IMPULSE: KEY_Q}
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")

@@ -2,14 +2,14 @@ class_name AirMomentum
 extends RefCounted
 
 ## Keeps the speed an impulse grenade gave the player: in the air it never
-## fades, the movement keys only turn it (or brake, when held against it), and
+## fades, the movement keys only turn it, however sharply, and
 ## hopping carries it on from landing to landing. Standing on the ground for
 ## longer than GROUND_GRACE without jumping ends it, and normal ground movement
 ## stops the player within a few ticks. So does being slowed below normal speed
-## (a wall, braking), or a bat hit. Pure maths on the horizontal velocity, used
+## (a wall), or a bat hit. Pure maths on the horizontal velocity, used
 ## by PlayerMovement (owning peer only); never networks.
 ##
-## Tuning knobs: MIN_SPEED, MAX_SPEED, STEER, GROUND_GRACE.
+## Tuning knobs: MIN_SPEED, MAX_SPEED, TURN_RATE, GROUND_GRACE.
 
 ## Fastest (m/s) an impulse can carry the player, running start and hops
 ## included. Walking is 2.8, the longest bunny hop 3.6.
@@ -19,8 +19,9 @@ const MAX_SPEED := 5.0
 const MIN_SPEED := 4.4
 ## Slower than this (m/s) after the push, it only lifted you: straight up.
 const STRAIGHT_UP := 0.5
-## How fast (m/s per second) the keys bend the flight toward the held direction.
-const STEER := 22.0
+## How fast (radians per second) the keys turn the flight toward the held
+## direction: about as quick as steering a bunny hop, a U-turn in 0.3 s.
+const TURN_RATE := 10.0
 ## Seconds on the ground before the speed is lost: the same window a bunny hop has.
 const GROUND_GRACE := PlayerMovement.BHOP_GROUND_WINDOW
 
@@ -40,16 +41,13 @@ func stop() -> void:
 
 
 ## One tick, before moving: the horizontal velocity to use, given the held
-## direction (`wish`, unit length or zero). Turning keeps the speed; only
-## holding against the flight slows it.
+## direction (`wish`, unit length or zero). Turning never costs speed, not even
+## right round: slowing down in a turn used to end the flight halfway through it.
 func steer(velocity: Vector2, wish: Vector2, delta: float) -> Vector2:
-	var speed := velocity.length()
-	if wish == Vector2.ZERO or speed <= 0.0:
+	if wish == Vector2.ZERO or velocity == Vector2.ZERO:
 		return velocity
-	var bent := velocity.move_toward(wish * speed, STEER * delta)
-	if velocity.dot(wish) < 0.0 or bent.is_zero_approx():
-		return bent
-	return bent.normalized() * speed
+	var most := TURN_RATE * delta
+	return velocity.rotated(clampf(velocity.angle_to(wish), -most, most))
 
 
 ## Ends the flight once it no longer beats walking (`normal_speed`), or the

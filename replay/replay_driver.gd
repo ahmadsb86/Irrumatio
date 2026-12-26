@@ -109,8 +109,8 @@ static func apply_action(player: Player, action: Array) -> void:
 	for pair: Array in [
 		[ReplayClip.BIT_EQUIP_BAT, KEY_1],
 		[ReplayClip.BIT_EQUIP_BUILD, KEY_2],
-		[ReplayClip.BIT_EQUIP_SMOKE, KEY_3],
-		[ReplayClip.BIT_EQUIP_IMPULSE, KEY_4]
+		[ReplayClip.BIT_EQUIP_SMOKE, HeldItems.KEYS[HeldItems.SMOKE]],
+		[ReplayClip.BIT_EQUIP_IMPULSE, HeldItems.KEYS[HeldItems.IMPULSE]]
 	]:
 		if ReplayClip.has_bit(bits, pair[0]):
 			player.player_input.handle(_key_event(pair[1]))

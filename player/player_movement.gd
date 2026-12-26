@@ -31,9 +31,6 @@ const DRIFT_TURN_RATE := 4.0  # how fast drift_dir tracks the held direction
 ## the knockback actually carries the player instead of being cancelled at once.
 const KNOCKBACK_TIME := 0.35
 const KNOCKBACK_CONTROL := 0.05  # share of the normal input weight while knocked back
-const FOV_NORMAL := 90.0
-const FOV_MAX := 150.0
-const FOV_LERP_SPEED := 8.0
 
 ## Seconds left of the respawn countdown (owning peer); movement is frozen until 0.
 var respawn_left := 0.0
@@ -61,8 +58,9 @@ var prev_h_speed := 0.0
 var knockback_timer := 0.0
 ## The speed an impulse grenade gave, kept in the air and through hops.
 var momentum := AirMomentum.new()
-## True from a knockback until the player lands again: the FOV holds still and
-## the HUD shows a red vignette instead (KnockbackVignette).
+var speed_fov: SpeedFov
+## True from a knockback until the player lands again: the HUD shows a red
+## vignette (KnockbackVignette), and after a bat hit the FOV holds still.
 var knocked_back := false
 ## Grid cell of a build the player slammed into (hit side-on or from below,
 ## not landed on) during the current knockback; player.gd reports it to the
@@ -82,6 +80,7 @@ func _init(p_body: CharacterBody3D, p_camera: Camera3D, p_hud: CanvasLayer) -> v
 	body = p_body
 	camera = p_camera
 	hud = p_hud
+	speed_fov = SpeedFov.new(camera)
 
 
 func physics_step(delta: float) -> void:
@@ -179,6 +178,8 @@ func physics_step(delta: float) -> void:
 	# 3. Velocity, jump, gravity
 	if momentum.active:
 		momentum.check_end(h_speed, current_speed, time_on_ground)
+		if not momentum.active:
+			bhop_count = 0  # the hops were part of the flight: losing it ends the streak
 	if momentum.active:
 		var wish := Vector2(effective_move_dir.x, effective_move_dir.z)
 		# As with any push, the keys barely count at first, so holding W doesn't eat it.
@@ -272,13 +273,13 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 	respawned.emit()
 
 
-# FOV widens with horizontal speed (but not from a knockback's push); speed
-# lines zoom while drifting.
+# FOV widens with horizontal speed (but not from a bat hit's push; an impulse's
+# counts from the start, or it would kick in mid-flight); speed lines zoom while drifting.
 func _update_speed_feedback(delta: float, h_speed: float) -> void:
-	if not knocked_back:
-		var speed_t := clampf((h_speed - SPEED) / (SLIDE_SPEED - SPEED), 0.0, 1.0)
-		var target_fov: float = lerp(FOV_NORMAL, FOV_MAX, speed_t)
-		camera.fov = lerp(camera.fov, target_fov, FOV_LERP_SPEED * delta)
+	if knocked_back and not momentum.active:
+		speed_fov.hold()
+	else:
+		speed_fov.update(h_speed, delta)
 	var streak := hud.get_node_or_null("SpeedLines") as Control
 	if not streak:
 		return

@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Opens and closes the local player's buy screen, and hands the mouse over:
 ## visible while it is open, captured again after. It opens by itself when a
-## countdown to spawn starts, closes at the spawn, and B (PlayerInput) toggles it
+## countdown to spawn starts, closes at the spawn, and PlayerInput.SHOP_KEY toggles it
 ## at any time. Clicks go to Player.buy / refund, which ask the server; this
 ## sends no RPCs itself. Owning peer only, and never for a scripted player
 ## (bots, replays), which has no use for a screen that blocks its buttons.

@@ -11,14 +11,14 @@ extends RefCounted
 ## holding the attack button charges its throw the same way; with the smoke,
 ## HEAVY_BUTTON drops one on the cell the player stands in. Any stun stops building; a heavy stun also
 ## stops swinging and throwing. Building is on mouse buttons only (the floor
-## and ramp actions); 1 / 2 / 3 / 4 and the mouse wheel switch items. B opens and
+## and ramp actions); HeldItems.KEYS and the mouse wheel switch items. SHOP_KEY opens and
 ## closes the buy screen, which takes everything here while it is open (blocked).
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9
 const HEAVY_BUTTON := MOUSE_BUTTON_RIGHT
 const THROW_KEY := KEY_F
-const SHOP_KEY := KEY_B
+const SHOP_KEY := KEY_C
 
 var player: Player
 ## Time.get_ticks_msec() of the last swing or throw, for the HUD's hit
@@ -60,12 +60,12 @@ func handle(event: InputEvent) -> void:
 		BuildWorld.of(player.get_tree()).print_layout()
 	DebugKnockback.handle_input(event, player)  # DEBUG: K knocks you back; strip with player/debug_knockback.gd
 
-	# Item switching: 1 = bat, 2 = build tool, 3 = smoke, mouse wheel cycles.
+	# Item switching: a key per item, mouse wheel cycles.
 	var held_items := player.held_items
 	if key and key.is_pressed() and not key.echo:
-		var slot := key.keycode - KEY_1
-		if slot >= 0 and slot < HeldItems.ORDER.size():
-			held_items.equip(HeldItems.ORDER[slot])
+		var item: Variant = HeldItems.KEYS.find_key(key.keycode)
+		if item != null:
+			held_items.equip(item as String)
 	if mouse_button and mouse_button.pressed:
 		if mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			held_items.cycle(1)
@@ -108,7 +108,7 @@ func blocked() -> bool:
 	return player.player_hud != null and player.player_hud.shop.is_open()
 
 
-# B toggles the buy screen; Escape closes it before it does anything else.
+# SHOP_KEY toggles the buy screen; Escape closes it before it does anything else.
 # True when the key was used up.
 func _handle_shop_key(key: InputEventKey) -> bool:
 	if player.player_hud == null or not key.pressed or key.echo:

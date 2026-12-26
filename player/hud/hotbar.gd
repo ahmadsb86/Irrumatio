@@ -1,9 +1,9 @@
 class_name Hotbar
 extends Control
 
-## Item slots at the bottom of the screen: 1 = bat (or fists without
-## one), 2 = build tool, 3 = smoke grenades, 4 = impulse grenades (with how
-## many are left).
+## Item slots at the bottom of the screen, each with its key: bat (or fists
+## without one), build tool, smoke grenades, impulse grenades (with how many
+## are left).
 ## Flat slots with grey silhouette icons of the held
 ## models (rendered once by IconRenderer); the held slot lifts and turns mint,
 ## and a small label above the bar names it on every change. Owning peer only.
@@ -117,7 +117,7 @@ func _add_slot(index: int) -> void:
 	icon.texture = textures[index]
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
-	number.text = str(index + 1)
+	number.text = OS.get_keycode_string(HeldItems.KEYS[HeldItems.ORDER[index]])
 	number.position = Vector2(7, 3)
 	slot.add_child(number)
 	var item_name := HudStyle.caps(9)

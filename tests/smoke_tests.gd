@@ -129,8 +129,8 @@ func test_thrown_smoke_pops_one_cell() -> bool:
 
 func test_f_throws_the_bat_not_the_smoke() -> bool:
 	await _aim(0.0)
-	t.player.player_input.handle(_key(KEY_3, true))
-	t.check(t.player.held_items.equipped == HeldItems.SMOKE, "3 takes out the smoke")
+	t.player.player_input.handle(_key(KEY_E, true))
+	t.check(t.player.held_items.equipped == HeldItems.SMOKE, "E takes out the smoke")
 	t.player.player_input.handle(_key(PlayerInput.THROW_KEY, true))
 	t.check(t.player.held_items.equipped == HeldItems.BAT, "F takes the bat out instead")
 	t.player.player_input.tick(0.5)

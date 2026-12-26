@@ -160,8 +160,8 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main _on_host_pressed`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / 3 / 4
-     pick bat / build tool / smoke / impulse. Bat throw = key F (70), pressed
+     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / E / Q
+     pick bat / build tool / smoke / impulse (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -205,6 +205,7 @@ player/shop_rules.gd           ShopRules: prices, limits, what can be bought or 
 player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
 player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
+player/speed_fov.gd            SpeedFov: the view widens smoothly with speed           [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
@@ -215,7 +216,7 @@ player/hud/match_hud.gd        MatchHud: team scores, respawn countdown         
 player/hud/flag_hud.gd         FlagHud: both flags' state beside the score, carry glow [owner only]
 player/hud/credits_chip.gd     CreditsChip: credits, bottom right; draws the coin      [owner only]
 player/hud/buy_screen.gd       BuyScreen (+ buy_card.gd, buy_header.gd): the shop      [owner only]
-player/hud/buy_control.gd      BuyControl: opens/closes it (B, countdowns), the mouse  [owner only]
+player/hud/buy_control.gd      BuyControl: opens/closes it (C, countdowns), the mouse  [owner only]
 player/hud/win_banner.gd       WinBanner: VICTORY / DEFEAT                             [owner only]
 player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purple heavy, fades in/out [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
@@ -404,7 +405,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   on it (`_server_hit_piece`: damages it, or breaks it if already damaged). In the world the bat is drawn at
   `ThrownBat.MODEL_SCALE` (a third of the held model) and vanishes
   `LINGER_TIME` (0.1 s) after it stops.
-- Smoke (slot 3, bought, at most 2 a life):
+- Smoke (key E, bought, at most 2 a life):
   with the smoke out, holding left click charges like the bat throw and
   releasing throws a grenade (`request_smoke`; same arm wind-up and `slice`);
   right click drops one on the cell you stand in (`request_smoke_here`, the
@@ -418,13 +419,12 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `CLOUD_TIME` (8 s). It is opaque white from inside and out with flat, curved
   grey shapes in a few shades (cartoon, not realistic), and has no collision,
   so it blocks sight only, not movement, building or hits.
-- Impulse grenade (slot 4, bought, at most 2 a life): thrown like the smoke (left click hold/release, same strength;
+- Impulse grenade (key Q, bought, at most 2 a life): thrown like the smoke (left click hold/release, same strength;
   right click does nothing). Where the server's copy lands it pushes every
   player within `ImpulseThrow.RADIUS` (1 m), thrower and teammates included,
   `STRENGTH` away from the blast and up, through
   `receive_knockback_rpc`. No damage and no stun. The pushed player keeps that
-  speed (`AirMomentum`, kept between `MIN_SPEED` 4.4 and `MAX_SPEED` 5): it never fades in the air, the keys turn it (or brake,
-  held against it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
+  speed (`AirMomentum`, kept between `MIN_SPEED` 4.4 and `MAX_SPEED` 5): it never fades in the air, the keys turn it (`TURN_RATE`, never slowing it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
   ground ends it within a few ticks. The owner knows a push came from a blast
   because `impulse_blast` arrives right after it (`player.gd _just_blasted`).
   Bat hits don't keep their speed, and one ends a flight. Every peer shows the blue

@@ -154,23 +154,23 @@ func test_buy_screen_fits_the_window() -> bool:
 func test_shop_key_toggles_the_screen() -> bool:
 	var shop := t.player.player_hud.shop
 	t.check(not shop.is_open(), "closed in play")
-	_key(KEY_B)
-	t.check(shop.is_open() and t.player.player_input.blocked(), "B opens it")
-	_key(KEY_B)
-	t.check(not shop.is_open() and not t.player.player_input.blocked(), "B closes it")
-	_key(KEY_B)
+	_key(PlayerInput.SHOP_KEY)
+	t.check(shop.is_open() and t.player.player_input.blocked(), "C opens it")
+	_key(PlayerInput.SHOP_KEY)
+	t.check(not shop.is_open() and not t.player.player_input.blocked(), "C closes it")
+	_key(PlayerInput.SHOP_KEY)
 	_key(KEY_ESCAPE)
 	t.check(not shop.is_open(), "Escape closes it")
 	_key(KEY_ESCAPE)
 	t.check(not shop.is_open(), "and never opens it")
 	t.player.movement.respawn_left = 5.0
 	await _frames(2)
-	_key(KEY_B)
-	t.check(not shop.is_open(), "B works during the countdown")
+	_key(PlayerInput.SHOP_KEY)
+	t.check(not shop.is_open(), "C works during the countdown")
 	await _frames(2)
 	t.check(not shop.is_open(), "and it stays closed")
 	t.check(t.player.player_hud.match_hud._countdown_number.visible, "the big countdown takes over")
-	_key(KEY_B)
+	_key(PlayerInput.SHOP_KEY)
 	await _frames(2)
 	t.check(not t.player.player_hud.match_hud._countdown_number.visible, "and makes way for the screen again")
 	return true
@@ -183,7 +183,7 @@ func test_shop_blocks_the_buttons() -> bool:
 	t.player.held_items.equip(HeldItems.SMOKE)
 	input.handle(_action("attack", true))
 	t.check(input.is_charging(), "a smoke throw charges")
-	_key(KEY_B)
+	_key(PlayerInput.SHOP_KEY)
 	t.check(not input.is_charging(), "opening the shop drops the charge")
 	var yaw := t.player.rotation.y
 	_key(KEY_1)
@@ -194,7 +194,7 @@ func test_shop_blocks_the_buttons() -> bool:
 	input.handle(_action("attack", true))
 	t.check_eq(input.last_attack_ms, -1, "no swinging")
 	t.check_eq(t.player.rotation.y, yaw, "no looking round")
-	_key(KEY_B)
+	_key(PlayerInput.SHOP_KEY)
 	input.handle(_action("attack", true))
 	t.check(input.last_attack_ms >= 0, "all back once it is closed")
 	return true
@@ -219,7 +219,7 @@ func test_shop_stays_shut_for_scripted_players() -> bool:
 	t.player.movement.keys.scripted = true  # a bot takes over once its player exists
 	await _frames(2)
 	t.check(not shop.is_open(), "a bot taking over closes it")
-	_key(KEY_B)
+	_key(PlayerInput.SHOP_KEY)
 	t.check(not shop.is_open() and not t.player.player_input.blocked(), "and nothing opens it for a bot")
 	return true
 
@@ -229,7 +229,7 @@ func test_shop_clicks_reach_the_server() -> bool:
 	t.player.credits = ShopRules.START_CREDITS
 	t.player.owns_bat = false
 	t.player.pending = {}
-	_key(KEY_B)
+	_key(PlayerInput.SHOP_KEY)
 	await t.create_timer(BuyScreen.OPEN_TIME * 2.0).timeout
 	_card(shop.screen, BAT).pressed.emit(BAT)
 	await _frames(2)

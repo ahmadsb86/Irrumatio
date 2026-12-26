@@ -16,6 +16,8 @@ const TESTS: Array[String] = [
 	"test_impulse_speed_lasts_through_hops_until_walking",
 	"test_own_impulse_underfoot_boosts_the_run",
 	"test_impulse_speed_can_be_steered",
+	"test_sharp_steering_keeps_flight_and_streak_together",
+	"test_impulse_widens_the_view_smoothly",
 	"test_bat_hit_does_not_keep_its_speed",
 ]
 
@@ -105,10 +107,10 @@ func test_blast_pushes_players_in_reach_without_damage() -> bool:
 func test_click_hold_throws_impulse() -> bool:
 	await _aim(0.0)
 	var key := InputEventKey.new()
-	key.keycode = KEY_4
+	key.keycode = KEY_Q
 	key.pressed = true
 	t.player.player_input.handle(key)
-	t.check(t.player.held_items.equipped == HeldItems.IMPULSE, "4 takes out the impulse grenade")
+	t.check(t.player.held_items.equipped == HeldItems.IMPULSE, "Q takes out the impulse grenade")
 	var click := InputEventAction.new()
 	click.action = &"attack"
 	click.pressed = true
@@ -248,8 +250,66 @@ func test_impulse_speed_can_be_steered() -> bool:
 	t.check(flight.is_equal_approx(Vector2(9, 0)), "holding sideways turns it, at the same speed (%s)" % flight)
 	for i in 20:
 		flight = momentum.steer(flight, Vector2(-1, 0), 1.0 / 165.0)
-	t.check(flight.length() < 7.0, "holding against it brakes (%.2f)" % flight.length())
+	t.check(is_equal_approx(flight.length(), 9.0), "right round costs no speed either (%.2f)" % flight.length())
+	for i in 60:
+		flight = momentum.steer(flight, Vector2(-1, 0), 1.0 / 165.0)
+	t.check(flight.distance_to(Vector2(-9, 0)) < 0.01, "and it ends up going the other way (%s)" % flight)
 	t.check_eq(momentum.steer(flight, Vector2.ZERO, 0.1), flight, "no keys: it just goes on")
+	return true
+
+
+# Hopping along while whipping the view round: the speed holds, and the hop
+# streak never outlives the flight it belongs to.
+func test_sharp_steering_keeps_flight_and_streak_together() -> bool:
+	await _push_over_field(Vector3.ZERO)
+	var movement := t.player.movement
+	movement.keys.scripted = true
+	movement.keys.held_keys[KEY_W] = true
+	movement.keys.held_keys[KEY_SPACE] = true
+	movement.keys.held_actions[&"ui_accept"] = true
+	t.player.global_position = Vector3(0, -0.6, -20)
+	for i in 10:
+		await t.physics_frame  # running, so the blast underfoot boosts the run
+	var blast := t.player.global_position + Vector3(0, -0.3, 0.2)
+	t.player.receive_knockback_rpc(ImpulseThrow.push_for(blast, t.player.global_position))
+	t.player.impulse_blast(blast)
+	var slowest := INF
+	for i in 330:
+		if i > 80 and i % 55 == 0:
+			t.player.rotation.y += PI * 0.9
+		await t.physics_frame
+		slowest = minf(slowest, _flat_speed())
+	t.check(slowest > AirMomentum.MAX_SPEED - 0.01, "no turn costs speed (slowest %.2f)" % slowest)
+	t.check(movement.bhop_count > 0, "the hop streak goes on")
+	movement.keys.held_keys.erase(KEY_W)
+	t.player.velocity = Vector3(0.5, 0, 0)  # as if a wall had stopped it
+	await t.physics_frame
+	await t.physics_frame
+	t.check(not movement.momentum.active and movement.bhop_count == 0, "losing the flight ends the streak too")
+	return true
+
+
+# The view swells from the blast on, without a jolt, and settles close to normal.
+func test_impulse_widens_the_view_smoothly() -> bool:
+	await _push_over_field(Vector3(0, 12, -9))
+	t.player.camera.fov = SpeedFov.NORMAL
+	t.player.movement.speed_fov.hold()
+	t.player.impulse_blast(t.player.global_position + Vector3(0, 0, 0.5))
+	var last := t.player.camera.fov
+	var last_step := 0.0
+	var worst_jolt := 0.0
+	var early := 0.0
+	for i in 200:
+		await t.physics_frame
+		var step := t.player.camera.fov - last
+		worst_jolt = maxf(worst_jolt, absf(step - last_step))
+		last_step = step
+		last = t.player.camera.fov
+		if i == 40:  # 0.24 s, while the push still counts as a knockback
+			early = last
+	t.check(early > SpeedFov.NORMAL + 1.0, "it starts with the blast (%.1f)" % early)
+	t.check(worst_jolt < 0.03, "no jolt (%.3f degrees a tick)" % worst_jolt)
+	t.check(last <= SpeedFov.WIDEST + 0.01, "and stays modest (%.1f)" % last)
 	return true
 
 
