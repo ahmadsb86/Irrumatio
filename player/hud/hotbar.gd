@@ -1,9 +1,9 @@
 class_name Hotbar
 extends Control
 
-## Item slots at the bottom of the screen: 1 = bat (or fists once it is
-## thrown), 2 = build tool, 3 = smoke grenades, 4 = impulse grenades (with
-## how many are left).
+## Item slots at the bottom of the screen: 1 = bat (or fists without
+## one), 2 = build tool, 3 = smoke grenades, 4 = impulse grenades (with how
+## many are left).
 ## Flat slots with grey silhouette icons of the held
 ## models (rendered once by IconRenderer); the held slot lifts and turns mint,
 ## and a small label above the bar names it on every change. Owning peer only.
@@ -39,7 +39,6 @@ const IMPULSE_MODEL := preload("res://Items/ImpulseItem.tscn")
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
 var _names: Array[Label] = []
-var _thrown_tag: Label
 ## Grenade slot index -> its "xN" label.
 var _counts: Dictionary = {}
 var _toast: Label
@@ -65,10 +64,6 @@ func _ready() -> void:
 	_impulse_icon = IconRenderer.render(self, IMPULSE_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 0.0)
 	for i in SLOT_NAMES.size():
 		_add_slot(i)
-	_thrown_tag = HudStyle.caps(9, HudStyle.DANGER)
-	_thrown_tag.text = "THROWN"
-	_thrown_tag.position = Vector2(SLOT_SIZE.x - 54, 4)
-	_slots[0].add_child(_thrown_tag)
 	for slot_index: int in [SMOKE_SLOT, IMPULSE_SLOT]:
 		var count := HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
 		count.position = Vector2(SLOT_SIZE.x - 26, 3)
@@ -92,7 +87,6 @@ func update(equipped: String, has_bat: bool, smoke_left: int, impulse_left: int)
 	var first := _shown_key.is_empty()
 	_shown_key = key
 	_icons[0].modulate = Color.WHITE if has_bat else FISTS_TINT
-	_thrown_tag.visible = not has_bat
 	_names[0].text = "BAT" if has_bat else "FISTS"
 	_show_count(SMOKE_SLOT, smoke_left)
 	_show_count(IMPULSE_SLOT, impulse_left)
@@ -136,7 +130,9 @@ func _add_slot(index: int) -> void:
 
 
 func _show_count(slot_index: int, left: int) -> void:
-	(_counts[slot_index] as Label).text = "x%d" % left
+	var count := _counts[slot_index] as Label
+	count.text = "x%d" % left
+	count.modulate = Color.WHITE if left > 0 else FISTS_TINT
 	_icons[slot_index].modulate = Color.WHITE if left > 0 else FISTS_TINT
 
 
@@ -173,7 +169,7 @@ func _slot_box(on: bool) -> StyleBoxFlat:
 
 func _toast_text(selected: int, has_bat: bool) -> String:
 	if selected == 0:
-		return "BAT" if has_bat else "FISTS  ·  BAT THROWN"
+		return "BAT" if has_bat else "FISTS"
 	return SLOT_NAMES[selected]
 
 

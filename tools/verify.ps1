@@ -3,6 +3,7 @@
 #   2. gdlint + gdformat --check (config: gdlintrc)
 #   3. headless unit tests (tests/test_runner.gd)
 #   4. host + client smoke run (tools/run_host_client.ps1 -Smoke)
+#   5. host + client play a whole match (tools/run_host_client.ps1 -Match)
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\verify.ps1 [-SkipSmoke]
 # Exit code 0 = all passed.
 
@@ -55,6 +56,7 @@ try {
     }
     if (-not $SkipSmoke) {
         Invoke-Step "Host + client smoke run" { & (Join-Path $PSScriptRoot "run_host_client.ps1") -Smoke }
+        Invoke-Step "Host + client match" { & (Join-Path $PSScriptRoot "run_host_client.ps1") -Match }
     }
 }
 finally { Pop-Location }

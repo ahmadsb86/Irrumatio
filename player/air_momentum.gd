@@ -9,8 +9,16 @@ extends RefCounted
 ## (a wall, braking), or a bat hit. Pure maths on the horizontal velocity, used
 ## by PlayerMovement (owning peer only); never networks.
 ##
-## Tuning knobs: STEER, GROUND_GRACE.
+## Tuning knobs: MIN_SPEED, MAX_SPEED, STEER, GROUND_GRACE.
 
+## Fastest (m/s) an impulse can carry the player, running start and hops
+## included. Walking is 2.8, the longest bunny hop 3.6.
+const MAX_SPEED := 5.0
+## A blast that moves you at all sends you off at least this fast, so running
+## against its push doesn't swallow it.
+const MIN_SPEED := 4.4
+## Slower than this (m/s) after the push, it only lifted you: straight up.
+const STRAIGHT_UP := 0.5
 ## How fast (m/s per second) the keys bend the flight toward the held direction.
 const STEER := 22.0
 ## Seconds on the ground before the speed is lost: the same window a bunny hop has.
@@ -20,8 +28,11 @@ const GROUND_GRACE := PlayerMovement.BHOP_GROUND_WINDOW
 var active := false
 
 
-func start() -> void:
+## Starts a flight; returns the horizontal velocity to fly at.
+func start(velocity: Vector2) -> Vector2:
 	active = true
+	var speed := velocity.length()
+	return velocity if speed < STRAIGHT_UP else velocity / speed * clampf(speed, MIN_SPEED, MAX_SPEED)
 
 
 func stop() -> void:

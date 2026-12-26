@@ -11,12 +11,14 @@ extends RefCounted
 ## holding the attack button charges its throw the same way; with the smoke,
 ## HEAVY_BUTTON drops one on the cell the player stands in. Any stun stops building; a heavy stun also
 ## stops swinging and throwing. Building is on mouse buttons only (the floor
-## and ramp actions); 1 / 2 / 3 / 4 and the mouse wheel switch items.
+## and ramp actions); 1 / 2 / 3 / 4 and the mouse wheel switch items. B opens and
+## closes the buy screen, which takes everything here while it is open (blocked).
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9
 const HEAVY_BUTTON := MOUSE_BUTTON_RIGHT
 const THROW_KEY := KEY_F
+const SHOP_KEY := KEY_B
 
 var player: Player
 ## Time.get_ticks_msec() of the last swing or throw, for the HUD's hit
@@ -39,12 +41,14 @@ func handle(event: InputEvent) -> void:
 	var mouse_button := event as InputEventMouseButton
 	var mouse_motion := event as InputEventMouseMotion
 
+	if key and _handle_shop_key(key):
+		return
 	if key and key.is_pressed() and key.keycode == KEY_ESCAPE:
 		var was_visible := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if was_visible else Input.MOUSE_MODE_VISIBLE
 
-	if player.movement.respawn_left > 0.0:
-		return  # waiting to respawn: no looking, swinging or building
+	if blocked() or player.movement.respawn_left > 0.0:
+		return  # buying or waiting to respawn: no looking, swinging or building
 
 	if mouse_motion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.rotate_y(-deg_to_rad(mouse_motion.relative.x) * MOUSE_SENSITIVITY)
@@ -96,6 +100,27 @@ func handle(event: InputEvent) -> void:
 		elif held_items.equipped == HeldItems.SMOKE and held_items.can_throw() and not is_charging():
 			if not player.is_heavy_stunned():
 				player._drop_smoke()  # a cloud on the cell you stand in
+
+
+## True while the buy screen has the mouse: nothing may swing, throw or build
+## (walking still works).
+func blocked() -> bool:
+	return player.player_hud != null and player.player_hud.shop.is_open()
+
+
+# B toggles the buy screen; Escape closes it before it does anything else.
+# True when the key was used up.
+func _handle_shop_key(key: InputEventKey) -> bool:
+	if player.player_hud == null or not key.pressed or key.echo:
+		return false
+	var shop := player.player_hud.shop
+	if key.keycode == SHOP_KEY:
+		shop.toggle()
+		return true
+	if key.keycode == KEY_ESCAPE and shop.is_open():
+		shop.close()
+		return true
+	return false
 
 
 ## Call every frame (owning peer only): grows the charge and draws the arm back.

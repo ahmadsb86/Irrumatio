@@ -15,8 +15,8 @@ extends PlayerCombatNet
 ## sees the player standing in.
 
 ## Server and owning peer: smoke grenades left this life. Changed only by
-## spawn_thrown_smoke and respawns (refill_smoke).
-var smoke_left := SmokeThrow.PER_LIFE
+## spawn_thrown_smoke and respawns (PlayerShopNet).
+var smoke_left := 0
 ## Every peer: counts this player's grenades, so each gets its own node name.
 var _smoke_serial := 0
 ## Counts clouds popped, for unique cloud names: a thrown smoke's cloud and a
@@ -131,11 +131,6 @@ func _pop_cloud(base: Vector3) -> void:
 	cloud.name = "SmokeCloud%d" % _cloud_serial
 	add_child(cloud)
 	cloud.pop(base)
-
-
-## Server and owning peer: every smoke back (a respawn).
-func refill_smoke() -> void:
-	_set_smoke_left(SmokeThrow.PER_LIFE)
 
 
 func _set_smoke_left(value: int) -> void:

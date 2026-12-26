@@ -178,10 +178,10 @@ func test_respawn_refills_smoke() -> bool:
 	await _aim(0.0)
 	t.player._throw_smoke(1.0)
 	t.check(t.player.smoke_left == SmokeThrow.PER_LIFE - 1, "one used")
-	t.player.respawn_rpc()
+	t.player._server_equip()
 	t.check(t.player.held_items.smoke_left == SmokeThrow.PER_LIFE, "the owner's count is full after a respawn")
 	t.player.smoke_left = 0
-	t.player._server_respawn()
+	t.player._server_equip()
 	t.check(t.player.smoke_left == SmokeThrow.PER_LIFE, "the server's count is full again")
 	return true
 

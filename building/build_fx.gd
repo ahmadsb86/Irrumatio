@@ -50,6 +50,7 @@ static func break_up(piece: Node3D) -> void:
 		copy.mesh = mesh.mesh if mesh is MeshInstance3D else _csg_mesh(mesh)
 		if copy.mesh == null:
 			continue
+		copy.material_override = mesh.material_override
 		copy.transform = mesh.transform
 		debris.add_child(copy)
 	var tween := debris.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)

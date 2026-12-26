@@ -14,8 +14,8 @@ extends PlayerSmokeNet
 ## blast (impulse_blast). No damage, no stun.
 
 ## Server and owning peer: impulse grenades left this life. Changed only by
-## spawn_thrown_impulse and respawns (refill_impulse).
-var impulse_left := ImpulseThrow.PER_LIFE
+## spawn_thrown_impulse and respawns (PlayerShopNet).
+var impulse_left := 0
 
 
 ## Owning peer: throw an impulse grenade with this much charge (0..1).
@@ -87,11 +87,6 @@ func impulse_blast(pos: Vector3) -> void:
 ## reached this player).
 func _on_impulse_blast(_pos: Vector3) -> void:
 	pass
-
-
-## Server and owning peer: every impulse grenade back (a respawn).
-func refill_impulse() -> void:
-	_set_impulse_left(ImpulseThrow.PER_LIFE)
 
 
 func _set_impulse_left(value: int) -> void:

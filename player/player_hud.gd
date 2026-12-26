@@ -3,9 +3,10 @@ extends RefCounted
 
 ## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
-## speedometer, score and build quota, hit markers / damage numbers / hit
-## direction, the combat feed, the stun ring (in place of the crosshair), and
-## the black wipe on death. Owning peer only; it only reads state and never sends RPCs.
+## speedometer, credits, score, flags, hit markers / damage numbers / hit
+## direction, the combat feed, the stun ring (in place of the crosshair),
+## the black wipe on death, the winner and the buy screen. Owning peer only; it only reads state and never
+## sends RPCs (the buy screen's clicks go through Player.buy / refund).
 
 ## How long (ms) after an impulse push the knockback vignette stays blue.
 const IMPULSE_VIGNETTE_MS := 700
@@ -20,7 +21,11 @@ var hotbar: Hotbar
 var speedometer: Speedometer
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
+var credits_chip: CreditsChip
 var match_hud: MatchHud
+var flag_hud: FlagHud
+var win_banner: WinBanner
+var shop: BuyControl
 var stun_indicator: StunIndicator
 var death_wipe: DeathWipe
 var crosshair: Control
@@ -45,6 +50,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hotbar)
 	speedometer = Speedometer.new()
 	hud.add_child(speedometer)
+	credits_chip = CreditsChip.new()
+	hud.add_child(credits_chip)
 	hit_feedback = HitFeedback.new(player)
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
@@ -54,7 +61,12 @@ func _init(p_player: Player) -> void:
 	death_wipe = DeathWipe.new()
 	hud.add_child(death_wipe)  # covers the HUD below it
 	match_hud = MatchHud.new()
-	hud.add_child(match_hud)  # last: score and the respawn countdown show over the wipe
+	hud.add_child(match_hud)  # from here on everything shows over the wipe
+	flag_hud = FlagHud.new()
+	hud.add_child(flag_hud)
+	win_banner = WinBanner.new()
+	hud.add_child(win_banner)
+	shop = BuyControl.new(player, hud)  # last: it takes the mouse
 	_connect_combat_events()
 	player.movement.respawned.connect(death_wipe.on_respawned)
 
@@ -76,8 +88,23 @@ func update(delta: float) -> void:
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
-	match_hud.update(player)
+	credits_chip.update(player.credits)
+	_update_match()
 	death_wipe.update(delta, player.global_position, player.movement.respawn_left > 0.0)
+
+
+## Flags, score, winner and the buy screen. FlagHud.State has MatchState.Flag's values.
+func _update_match() -> void:
+	var state := MatchState.of(player.get_tree())
+	var my_id := str(player.name).to_int()
+	var my_team := SeedLayout.team_of(my_id)
+	var winner := state.winner()
+	var won := winner != MatchRules.NO_TEAM
+	shop.update(won)
+	match_hud.update(player, not won and not shop.is_open())
+	var enemy_flag := state.flag_state[MatchRules.other_team(my_team)]
+	flag_hud.update(state.flag_state[my_team], enemy_flag, state.carried_by(my_id) != MatchRules.NO_TEAM)
+	win_banner.update(winner, my_team)
 
 
 ## Blue just after an impulse push (it arrives with the knockback), else

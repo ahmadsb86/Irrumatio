@@ -18,6 +18,9 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        the floor and drops one where it stands, and both list the
 #                        clouds they see; last the client throws an impulse grenade at
 #                        the host's feet, and the host reports being blasted unhurt
+#   --smoke-match        host and client play a whole match on the normal arena (shop,
+#                        mints, flags, captures) and print what each sees, for the
+#                        -Match run to compare (tests/match_smoke.gd)
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
 #   --ai=POLICY          the trained policy plays this peer's player (with --join, or
@@ -42,7 +45,10 @@ func _ready() -> void:
 	for arg: String in args:
 		replay = replay or arg.begins_with("--replay=")
 	if "--smoke-build" in args or "--smoke-hit" in args or replay:
+		PlayerShopNet.free_items = true  # these runs throw without buying
 		SeedLayout.with_line = true  # smoke steps and replay clips use the old line (set before the world exists)
+	if "--smoke-match" in args:
+		MatchSmoke.start(self, "--host" in args)
 	if "--smoke-build" in args:
 		_smoke_build.call_deferred("--host" in args)
 	if "--smoke-hit" in args:

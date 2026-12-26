@@ -34,8 +34,6 @@ const KNOCKBACK_CONTROL := 0.05  # share of the normal input weight while knocke
 const FOV_NORMAL := 90.0
 const FOV_MAX := 150.0
 const FOV_LERP_SPEED := 8.0
-## Widest the view gets while flying on an impulse, which can last many seconds.
-const FOV_MOMENTUM := 112.0
 
 ## Seconds left of the respawn countdown (owning peer); movement is frozen until 0.
 var respawn_left := 0.0
@@ -239,7 +237,9 @@ func start_knockback() -> void:
 ## The push that just landed came from an impulse grenade: its speed is kept
 ## until the player walks on the ground again (AirMomentum).
 func keep_momentum() -> void:
-	momentum.start()
+	var flight := momentum.start(Vector2(body.velocity.x, body.velocity.z))
+	body.velocity.x = flight.x
+	body.velocity.z = flight.y
 	time_on_ground = 0.0
 
 
@@ -268,7 +268,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 func _update_speed_feedback(delta: float, h_speed: float) -> void:
 	if not knocked_back:
 		var speed_t := clampf((h_speed - SPEED) / (SLIDE_SPEED - SPEED), 0.0, 1.0)
-		var target_fov: float = lerp(FOV_NORMAL, FOV_MOMENTUM if momentum.active else FOV_MAX, speed_t)
+		var target_fov: float = lerp(FOV_NORMAL, FOV_MAX, speed_t)
 		camera.fov = lerp(camera.fov, target_fov, FOV_LERP_SPEED * delta)
 	var streak := hud.get_node_or_null("SpeedLines") as Control
 	if not streak:

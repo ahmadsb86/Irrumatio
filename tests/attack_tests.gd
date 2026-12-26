@@ -192,7 +192,7 @@ func test_scoreboard_adds_up_teams() -> bool:
 	two.points = 2
 	three.points = 3
 	var hud := t.player.player_hud.match_hud
-	hud.update(t.player)
+	hud.update(t.player, false)
 	var score := hud.get_child(0).get_child(0).get_child(0) as Label
 	t.check_eq(score.text, "1 : 5", "both opponents' points count")
 	two.free()

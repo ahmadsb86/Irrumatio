@@ -42,34 +42,44 @@ const SIGHT_INSET := 0.05
 ## How far (metres from the eye) a piece can be built, on the crosshair or
 ## inferred alike. BuildController sets the build ray to this length.
 const BUILD_REACH := 1.5
+## Pieces further than this past the end of the ray can neither offer a spot
+## nor hide one, so the search never looks at them.
+const SEARCH_MARGIN := 2.0
+## No point of a piece's surface is further than this from its middle (half a
+## ramp's diagonal is 0.87), with a little to spare.
+const SURFACE_RADIUS := 0.95
+## Building stops this many levels above the spawn floors, and never goes below them.
+const BUILD_LEVELS := 4
 
 
 ## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
 ## { pos: Vector3, inferred: bool, dir: Vector3 (ramps only) }, or {}.
 ## facing: the grid axis the player faces; ramps always rise that way.
-## registry: building_registry (Vector3 -> "floor" / "ramp:x,y,z").
+## registry: building_registry (Vector3 -> "floor" / "ramp:x,y,z"), whole-number cells.
+## Runs every physics frame with the build tool out, so everything but one quick
+## pass over the registry looks only at the pieces near the eye. That pass keeps the
+## registry's order, which settles near-miss ties.
 static func find_placement(
 	kind: String, origin: Vector3, dir: Vector3, max_t: float, facing: Vector3, registry: Dictionary
 ) -> Dictionary:
-	var occupied := {}
-	for key: Vector3 in registry:
-		occupied[key.round()] = true
+	var near_pieces := pieces_near(registry, origin, max_t + SEARCH_MARGIN)
 	var hit_pos := Vector3.ZERO
 	var hit_t := INF
 	var near_pos := Vector3.ZERO
 	var near := Vector2(INF, INF)  # (distance, t)
 	var near_start := origin + dir * minf(NEAR_T, max_t)
 	var end := origin + dir * max_t
-	for pos: Vector3 in candidates(kind, facing, registry, origin, max_t + 2.0):
-		if occupied.has(pos):
-			continue
+	var blockers := surfaces_along(near_pieces, origin, end)
+	for pos: Vector3 in candidates(kind, facing, near_pieces, origin, max_t + SEARCH_MARGIN):
+		if registry.has(pos) or not _is_along(kind, pos, origin, end):
+			continue  # taken, or neither hit by the ray nor a near miss
 		# The cell the camera is in is the player's own spot: building there
 		# would trap the player, and the original rules never built there either.
 		if cell_box(kind, pos).grow(EPS).has_point(origin):
 			continue
 		var quad := AimGeometry.surface(kind, pos, facing)
 		var t := AimGeometry.ray_hits_quad(quad, origin, dir, max_t)
-		if t < hit_t and can_see(origin, origin + dir * t, quad, registry):
+		if t < hit_t and can_see(origin, origin + dir * t, quad, blockers):
 			hit_t = t
 			hit_pos = pos
 		if hit_t == INF and max_t > NEAR_T:
@@ -82,7 +92,7 @@ static func find_placement(
 				var seen := AimGeometry.closest_point_on_quad(quad, near_start + (end - near_start) * d.y)
 				# Same reach as a crosshair hit: the surface must come within max_t of the eye.
 				var in_reach := origin.distance_to(AimGeometry.closest_point_on_quad(quad, origin)) <= max_t
-				if in_reach and can_see(origin, seen, quad, registry):
+				if in_reach and can_see(origin, seen, quad, blockers):
 					near = Vector2(d.x, along)
 					near_pos = pos
 	if hit_t == INF and near.x == INF:
@@ -94,18 +104,42 @@ static func find_placement(
 	return best
 
 
-## True when no existing piece's surface lies between `eye` and `point` (a
-## point on `quad`). The point is moved a little toward the quad's centre first.
-static func can_see(eye: Vector3, point: Vector3, quad: PackedVector3Array, registry: Dictionary) -> bool:
-	var target := point.move_toward(AimGeometry.center(quad), SIGHT_INSET)
-	var reach := eye.distance_to(target) + 2.0
+## The part of `registry` within `radius` of `at`, in the same order.
+static func pieces_near(registry: Dictionary, at: Vector3, radius: float) -> Dictionary:
+	var out := {}
 	for key: Vector3 in registry:
-		if key.distance_to(eye) > reach:
-			continue
-		var data := String(registry[key]).split(":")
-		var e := parse_dir(data[1]) if data.size() > 1 else Vector3.ZERO
-		var blocker := AimGeometry.surface(data[0], key.round(), e)
-		if AimGeometry.ray_hits_quad(blocker, eye, target - eye, 1.0 - EPS) != INF:
+		if key.distance_to(at) <= radius:
+			out[key] = registry[key]
+	return out
+
+
+## The walking surfaces of the pieces close enough to the segment `from`..`to`
+## to hide any spot this search could pick (none lies further off it than SNAP_DISTANCE).
+static func surfaces_along(pieces: Dictionary, from: Vector3, to: Vector3) -> Array[PackedVector3Array]:
+	var out: Array[PackedVector3Array] = []
+	for key: Vector3 in pieces:
+		var type := String(pieces[key])
+		var kind := type.get_slice(":", 0)
+		if _is_along(kind, key, from, to):
+			out.append(AimGeometry.surface(kind, key, parse_dir(type.get_slice(":", 1))))
+	return out
+
+
+# False when no point of the piece's surface is within SNAP_DISTANCE of the segment.
+static func _is_along(kind: String, pos: Vector3, from: Vector3, to: Vector3) -> bool:
+	var middle := pos if kind == FLOOR else pos + Vector3.DOWN * HALF
+	var nearest := Geometry3D.get_closest_point_to_segment(middle, from, to)
+	return nearest.distance_to(middle) <= SNAP_DISTANCE + SURFACE_RADIUS
+
+
+## True when none of the `blockers` (surfaces) lies between `eye` and `point` (a
+## point on `quad`). The point is moved a little toward the quad's centre first.
+static func can_see(
+	eye: Vector3, point: Vector3, quad: PackedVector3Array, blockers: Array[PackedVector3Array]
+) -> bool:
+	var way := point.move_toward(AimGeometry.center(quad), SIGHT_INSET) - eye
+	for blocker in blockers:
+		if AimGeometry.ray_hits_quad(blocker, eye, way, 1.0 - EPS) != INF:
 			return false
 	return true
 
@@ -136,7 +170,14 @@ static func candidates(
 			elif e.is_equal_approx(facing):
 				out.append(p + e + Vector3.UP)  # continue the ramp upward
 				out.append(p - e + Vector3.DOWN)  # continue the ramp downward
-	return out
+	return out.filter(func(pos: Vector3) -> bool: return in_height_limit(kind, pos))
+
+
+## True when a piece at `pos` stays between the spawn floors' level and
+## BUILD_LEVELS above it. A ramp's key is its high end, so its foot is a level lower.
+static func in_height_limit(kind: String, pos: Vector3) -> bool:
+	var foot := pos.y - 1.0 if kind == RAMP else pos.y
+	return foot >= SeedLayout.LINE_Y - EPS and pos.y <= SeedLayout.LINE_Y + BUILD_LEVELS + EPS
 
 
 ## Server-side check: does `pos` attach to an existing piece by the original

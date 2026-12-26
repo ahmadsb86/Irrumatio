@@ -126,10 +126,10 @@ func test_respawn_refills_impulse() -> bool:
 	await _aim(0.0)
 	t.player._throw_impulse(1.0)
 	t.check(t.player.impulse_left == ImpulseThrow.PER_LIFE - 1, "one used")
-	t.player.respawn_rpc()
+	t.player._server_equip()
 	t.check(t.player.held_items.impulse_left == ImpulseThrow.PER_LIFE, "the owner's count is full after a respawn")
 	t.player.impulse_left = 0
-	t.player._server_respawn()
+	t.player._server_equip()
 	t.check(t.player.impulse_left == ImpulseThrow.PER_LIFE, "the server's count is full again")
 	return true
 
@@ -177,7 +177,7 @@ func test_impulse_speed_lasts_in_the_air() -> bool:
 	for i in 200:
 		await t.physics_frame
 	t.check(not t.player.movement.on_floor(), "still flying after 1.2 s")
-	t.check(is_equal_approx(_flat_speed(), 9.0), "at the full speed (%.2f)" % _flat_speed())
+	t.check(is_equal_approx(_flat_speed(), AirMomentum.MAX_SPEED), "at the capped speed (%.2f)" % _flat_speed())
 	await _push_over_field(Vector3.ZERO)
 	t.player.global_position = Vector3(0, -0.6, 0)
 	for i in 60:
@@ -200,7 +200,7 @@ func test_impulse_speed_lasts_through_hops_until_walking() -> bool:
 		await t.physics_frame
 		landings += int(t.player.movement.on_floor())
 	t.check(landings >= 3, "several hops (%d)" % landings)
-	t.check(is_equal_approx(_flat_speed(), 9.0), "hopping keeps it all (%.2f)" % _flat_speed())
+	t.check(is_equal_approx(_flat_speed(), AirMomentum.MAX_SPEED), "hopping keeps it all (%.2f)" % _flat_speed())
 	Input.action_release("ui_accept")
 	for i in 200:
 		await t.physics_frame
@@ -215,6 +215,9 @@ func test_impulse_speed_lasts_through_hops_until_walking() -> bool:
 
 func test_impulse_speed_can_be_steered() -> bool:
 	var momentum := AirMomentum.new()
+	t.check_eq(momentum.start(Vector2(0, -20)).length(), AirMomentum.MAX_SPEED, "no blast sends you off faster than 5")
+	t.check(is_equal_approx(momentum.start(Vector2(0, -1.7)).length(), AirMomentum.MIN_SPEED), "nor a dead stop")
+	t.check_eq(momentum.start(Vector2(0, 0.1)), Vector2(0, 0.1), "one right underfoot only lifts")
 	var flight := Vector2(0, -9)
 	for i in 165:
 		flight = momentum.steer(flight, Vector2(1, 0), 1.0 / 165.0)

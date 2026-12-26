@@ -10,9 +10,10 @@ extends PlayerBuildNet
 
 ## On every peer; only the server changes it (see _take_hit_damage).
 var health := PlayerHealth.new()
-## Server and owning peer: false from throwing the bat until respawning
-## (fists until then). Changed only by spawn_thrown_bat and respawns.
-var has_bat := true
+## Server and owning peer: false until a bat is bought, and from throwing it
+## until respawning (fists until then). Changed only by spawn_thrown_bat and
+## respawns (PlayerShopNet).
+var has_bat := false
 ## Server: true from a death / score / fall until the respawn countdown ends.
 var respawn_pending := false
 ## Every peer: seconds left of a stun. Every hit stuns (set_stunned): any
@@ -104,7 +105,7 @@ func _take_hit_damage(amount: float) -> void:
 
 
 ## Server only: start the respawn countdown (Player implements it).
-func _server_respawn(_restart := false) -> void:
+func _server_respawn(_restart := false, _seconds := PlayerHealth.RESPAWN_DELAY) -> void:
 	pass
 
 

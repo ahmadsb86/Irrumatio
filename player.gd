@@ -1,11 +1,12 @@
 class_name Player
-extends PlayerImpulseNet
+extends PlayerMatchNet
 
 ## The player. Owns the network-facing parts: authority setup, the synced
-## state, swing and throw requests, respawns and scoring. Applying hits,
+## state, swing and throw requests, and respawns. Applying hits,
 ## health and stuns live in its base class PlayerCombatNet
 ## (player_combat_net.gd), the grenades in PlayerSmokeNet and PlayerImpulseNet
-## (player_smoke_net.gd, player_impulse_net.gd), and the building RPCs in PlayerBuildNet
+## (player_smoke_net.gd, player_impulse_net.gd), the shop in PlayerShopNet, flags,
+## mints and captures in PlayerMatchNet, and the building RPCs in PlayerBuildNet
 ## (player_build_net.gd), all on this same node. Local-only behaviour lives in
 ## components (player/, building/) that never send or receive RPCs; see
 ## CLAUDE.md's file list.
@@ -29,8 +30,6 @@ var player_hud: PlayerHud
 var player_input: PlayerInput
 var animation: PlayerAnimation
 var _fall_report_timer := 0.0
-## Points scored by landing on the opponent's spawn floor (the server decides, set_points shares it).
-var points := 0
 ## Server: counts respawn countdowns, so one restarted by a point (everyone
 ## comes back together) cancels the end of the one it replaced.
 var _respawn_round := 0
@@ -90,8 +89,13 @@ func _ready() -> void:
 		body_mesh.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		player_hud = PlayerHud.new(self)
+		MatchView.of(get_tree())
 	else:
 		PlayerHud.hide_for_remote(self)
+	if free_items:
+		_apply_loadout(true, SmokeThrow.PER_LIFE, ImpulseThrow.PER_LIFE)
+	if _runs_match():
+		MatchState.of(get_tree()).mint_paid.connect(_server_on_mint_paid)
 
 
 func _process(delta: float) -> void:
@@ -101,8 +105,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if multiplayer.is_server():
-		_server_check_score()
+	if _runs_match():
+		_server_match_tick(delta)
 	_tick_stun(delta)
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
@@ -115,7 +119,7 @@ func _physics_process(delta: float) -> void:
 		var build_tool_held := held_items.equipped == HeldItems.BUILD
 		build_controller.update_preview(build_tool_held)
 		var drag_kind := build_controller.drag_build_kind(build_tool_held)
-		if not drag_kind.is_empty():
+		if not drag_kind.is_empty() and not player_input.blocked():
 			_build_now(drag_kind)  # button held and the target moved to a new cell
 		if movement.slam_cell != null:
 			report_slam.rpc_id(1, movement.slam_cell)  # the server scores it
@@ -127,6 +131,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		animation.update_remote(delta)
 		presence.tick(delta)
+
+
+## The server's own player ticks the match for everyone.
+func _runs_match() -> bool:
+	return multiplayer.is_server() and _peer() == SeedLayout.HOST_PEER
 
 
 func _input(event: InputEvent) -> void:
@@ -247,31 +256,30 @@ func end_thrown_bat(pos: Vector3) -> void:
 # owning peer (whose movement runs there) to move the player to its spawn.
 
 
-## Server only: full health and the bat back now; the owning peer waits out
-## the countdown (frozen), then moves the player to its spawn floor. A
-## `restart` (a point was scored) starts the countdown over even when one is
-## already running, so everyone comes back at the same time.
-func _server_respawn(restart := false) -> void:
+## Server only: full health now; the owning peer waits out the countdown
+## (frozen, buying), then gets what it bought and moves to its spawn floor. A
+## `restart` (a capture, a new match) starts the countdown over even when one is
+## already running, so everyone comes back at the same time. A flag it carried drops.
+func _server_respawn(restart := false, seconds := PlayerHealth.RESPAWN_DELAY) -> void:
 	if respawn_pending and not restart:
 		return
+	_server_drop_flag()
 	respawn_pending = true
 	_respawn_round += 1
 	var round_id := _respawn_round
 	health.reset()
-	has_bat = true
-	refill_smoke()
-	refill_impulse()
 	set_health.rpc(health.current)
 	var owner_peer := synchronizer.get_multiplayer_authority()
 	# To every peer: the owner freezes and counts down, the others hide the body.
-	respawn_countdown.rpc(PlayerHealth.RESPAWN_DELAY)
-	await get_tree().create_timer(PlayerHealth.RESPAWN_DELAY).timeout
+	respawn_countdown.rpc(seconds)
+	await get_tree().create_timer(seconds).timeout
 	if round_id != _respawn_round:
 		return  # restarted meanwhile: the newer countdown finishes the job
+	_server_equip()
 	respawn_rpc.rpc_id(owner_peer)
-	# The server's copy of the player still sits where it froze (e.g. on the
-	# opponent's spawn floor) until the owner's new position syncs: don't score
-	# or take hits from that stale position.
+	# The server's copy of the player still sits where it froze (e.g. beside a
+	# flag) until the owner's new position syncs: don't touch flags or take hits
+	# from that stale position.
 	await get_tree().create_timer(RESPAWN_SYNC_GRACE).timeout
 	if round_id == _respawn_round:
 		respawn_pending = false
@@ -288,34 +296,9 @@ func respawn_countdown(seconds: float) -> void:
 		presence.hide_for(seconds)
 
 
-# --- Network: scoring ----------------------------------------------------------
-# The server alone decides: a player standing on the opponent's spawn floor
-# (judged from its synced position) scores, then respawns at its own spawn.
-
-
-func _server_check_score() -> void:
-	if respawn_pending:
-		return
-	var opponent_floor := SeedLayout.opponent_spawn_cell(str(name).to_int())
-	if PlayerScore.stands_on(opponent_floor, sync_position, sync_velocity.y):
-		set_points.rpc(points + 1)
-		for p: Player in get_tree().get_nodes_in_group("players"):
-			p._server_respawn(true)  # a point resets everyone to their spawn, together
-
-
-@rpc("authority", "call_local", "reliable")
-func set_points(value: int) -> void:
-	points = value
-
-
 @rpc("authority", "call_local", "reliable")
 func respawn_rpc() -> void:
 	movement.respawn(SeedLayout.spawn_position(str(name).to_int()), SeedLayout.spawn_yaw(str(name).to_int()))
-	has_bat = true
-	if held_items:
-		held_items.set_has_bat(true)
-	refill_smoke()
-	refill_impulse()
 	if player_input:
 		player_input.cancel_charge()
 

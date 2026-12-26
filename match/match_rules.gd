@@ -1,0 +1,60 @@
+class_name MatchRules
+extends RefCounted
+
+## The match's numbers and pure rules: capturing, how flags are touched and
+## where a dropped one comes to rest, and what mints pay. No scene access and no
+## networking; the server applies them (PlayerMatchNet), the HUD reads them.
+
+## Captures that win a match.
+const CAPTURES_TO_WIN := 3
+## Seconds everyone waits (buying) before a match starts.
+const BUY_TIME := 10.0
+## Seconds the winner is shown before the next match's buying time.
+const WIN_TIME := 4.0
+## Seconds a dropped flag lies before it goes home by itself.
+const FLAG_RETURN_TIME := 15.0
+## Each held mint pays every player of its team this much, this often.
+const MINT_PAY := 1
+const MINT_PAY_TIME := 5.0
+## A player this close (metres, flat) to a flag or its home floor touches it...
+const TOUCH_RADIUS := 0.6
+## ...with its body's centre between these heights over the ground there.
+const TOUCH_BELOW := -0.2
+const TOUCH_ABOVE := 1.0
+const TEAMS := 2
+const NO_TEAM := -1
+
+## The buying time in force (dev runs shorten it).
+static var buy_time := BUY_TIME
+
+
+static func other_team(team: int) -> int:
+	return TEAMS - 1 - team
+
+
+## Where a team's flag stands: the top of its spawn floor.
+static func flag_home(team: int) -> Vector3:
+	return SeedLayout.team_spawn_cell(team)
+
+
+## True when a body centred at `body` touches a flag standing on `ground`.
+static func touches(body: Vector3, ground: Vector3) -> bool:
+	var offset := body - ground
+	var flat := Vector2(offset.x, offset.z).length()
+	return flat <= TOUCH_RADIUS and offset.y >= TOUCH_BELOW and offset.y <= TOUCH_ABOVE
+
+
+## Where a flag let go at `from` comes to rest: straight down on the highest
+## piece under it (its cell's centre line), or Vector3.INF over the void.
+static func resting_place(from: Vector3, registry: Dictionary) -> Vector3:
+	var cell := from.round()
+	for y in range(ceili(from.y), SeedLayout.LINE_Y - 1, -1):
+		var at := Vector3(cell.x, y, cell.z)
+		if not registry.has(at):
+			continue
+		if String(registry[at]).begins_with(PlacementRules.RAMP):
+			if at.y - 1.0 <= from.y:  # its key is its high end; from anywhere on it, to its middle
+				return at + Vector3.DOWN * 0.5
+		elif at.y <= from.y:
+			return at
+	return Vector3.INF

@@ -4,9 +4,10 @@ extends RefCounted
 ## The bat, build tool, smoke grenade and impulse grenade shown in the
 ## first-person hand (the HUD arm rig).
 ## Local only, and not synced: other players don't see what you hold yet.
-## After the bat is thrown the BAT slot is bare fists until the player
-## respawns (has_bat); the SMOKE and IMPULSE slots are empty once their
-## grenades are thrown (smoke_left, impulse_left), until the respawn. ArmWindup draws the arm back while a
+## Without a bat (not bought yet, or thrown this life) the BAT slot is bare
+## fists (has_bat); the SMOKE and IMPULSE slots are empty without grenades
+## (smoke_left, impulse_left). The server hands all three out at each spawn
+## (PlayerShopNet). ArmWindup draws the arm back while a
 ## throw charges.
 ## Switching items raises the arm into view (ViewmodelMotion).
 
@@ -23,12 +24,12 @@ const SMOKE_SCENE := preload("res://Items/SmokeItem.tscn")
 const IMPULSE_SCENE := preload("res://Items/ImpulseItem.tscn")
 
 var equipped: String = BAT
-## False from throwing the bat until respawning: the BAT slot is fists.
-var has_bat := true
+## False means the BAT slot is fists.
+var has_bat := false
 ## Smoke grenades left this life (the server keeps the real count).
-var smoke_left := SmokeThrow.PER_LIFE
+var smoke_left := 0
 ## Impulse grenades left this life (the server keeps the real count).
-var impulse_left := ImpulseThrow.PER_LIFE
+var impulse_left := 0
 var windup: ArmWindup
 var motion: ViewmodelMotion
 var _bat: Node3D

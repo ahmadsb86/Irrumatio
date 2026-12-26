@@ -54,21 +54,13 @@ func play_hit_effects(pos: Vector3) -> void:
 	p.global_position = pos
 
 
-# Server: this player has the points for a build in `cell` (rebuilding a line cell is free).
-func _quota_ok(cell: Vector3) -> bool:
-	return BuildWorld.of(get_tree()).can_afford(str(name).to_int(), cell)
-
-
 @rpc("any_peer", "call_local")
 func request_floor(pos: Vector3) -> void:
 	if not multiplayer.is_server() or not _sender_owns_me() or not _server_can_act():
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
-	var allowed := (
-		_quota_ok(pos) and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry)
-	)
-	if in_reach and allowed:
+	if in_reach and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry):
 		spawn_floor.rpc(pos)
 
 
@@ -78,7 +70,7 @@ func request_ramp(pos: Vector3, dir: Vector3) -> void:
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
-	if in_reach and _quota_ok(pos) and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
+	if in_reach and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
 		spawn_ramp.rpc(pos, dir.round())
 
 
@@ -104,8 +96,8 @@ func request_deletion(cell: Vector3, heavy: bool) -> void:
 	cell = BuildWorld.cell_of(cell)
 	var world := BuildWorld.of(get_tree())
 	var piece := world.piece_at(cell)
-	if SeedLayout.is_spawn_cell(cell):
-		return  # the spawn floors are what the match is played on
+	if SeedLayout.is_fixed_cell(cell):
+		return  # the spawn floors and mints are what the match is played on
 	if piece == null or global_position.distance_to(piece.global_position) > SERVER_REACH + BUILD_REACH_SLACK:
 		return
 	_server_hit_piece(cell, heavy)
@@ -113,10 +105,10 @@ func request_deletion(cell: Vector3, heavy: bool) -> void:
 
 ## Server only: a hit on the piece at `cell` (a swing, or a thrown bat as a
 ## light hit). Heavy, or light on a damaged piece, breaks it; a first light
-## hit damages it. The spawn floors are never hit.
+## hit damages it. The spawn floors and mints are never hit.
 func _server_hit_piece(cell: Vector3, heavy: bool) -> void:
 	var world := BuildWorld.of(get_tree())
-	if SeedLayout.is_spawn_cell(cell) or not world.has_piece(cell):
+	if SeedLayout.is_fixed_cell(cell) or not world.has_piece(cell):
 		return
 	if heavy or world.is_damaged(cell):
 		delete_piece.rpc(cell)
@@ -139,7 +131,6 @@ func delete_piece(cell: Vector3) -> void:
 	var piece := world.piece_at(cell)
 	if piece:
 		play_hit_effects(piece.global_position)
-	world.credit_break(cell, str(name).to_int())
 	world.remove_piece(cell)
 
 
@@ -152,9 +143,16 @@ func _ask_for_world_state() -> void:
 func request_world_state() -> void:
 	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	receive_world_state.rpc_id(multiplayer.get_remote_sender_id(), building_registry)
+	var joined := multiplayer.get_remote_sender_id()
+	receive_world_state.rpc_id(joined, building_registry, BuildWorld.of(get_tree()).owners)
+	_server_welcome(joined)
+
+
+## Server: `peer_id` has just joined and loaded (PlayerMatchNet starts the match).
+func _server_welcome(_peer_id: int) -> void:
+	pass
 
 
 @rpc("authority", "reliable")
-func receive_world_state(pieces: Dictionary) -> void:
-	BuildWorld.of(get_tree()).apply_snapshot(pieces)
+func receive_world_state(pieces: Dictionary, builders: Dictionary) -> void:
+	BuildWorld.of(get_tree()).apply_snapshot(pieces, builders)

@@ -1,6 +1,10 @@
 # Launch a host and a client of the game together.
 #   Windowed (to play both):  powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1
 #   Headless smoke check:     powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1 -Smoke
+#   Headless whole match:     powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1 -Match
+# -Match has both play a scripted match on the real arena (tests/match_smoke.gd) and
+# compares what they print; any difference or failed step gives exit code 1. It has a
+# port of its own, so it can run beside -Smoke.
 # -Smoke runs both headless for a few seconds, then checks that each peer sees
 # 2 players and prints any engine errors. Exit code 0 = both peers saw 2 players.
 # Errors are printed but don't fail the run yet: some are known, pre-existing
@@ -8,8 +12,10 @@
 
 param(
     [switch]$Smoke,
-    [int]$Port = 9876,
-    [int]$Seconds = 20
+    [switch]$Match,
+    [int]$Port = $(if ($Match) { 9878 } else { 9876 }),
+    [int]$Seconds = 20,
+    [int]$MatchLimit = 180
 )
 
 $project = Split-Path -Parent $PSScriptRoot
@@ -18,6 +24,51 @@ $godot = Find-Engine
 if (-not $godot -or -not (Test-Path $godot)) {
     Write-Host "Engine not found. Set `$env:GODOT to Summer.exe or godot.exe." -ForegroundColor Red
     exit 2
+}
+
+# Whole match: the peers quit by themselves when done or stuck.
+if ($Match) {
+    $logDir = Join-Path $env:TEMP "irrumatio-match"
+    New-Item -ItemType Directory -Force $logDir | Out-Null
+    $procs = @()
+    foreach ($role in @("host", "client")) {
+        $flag = if ($role -eq "host") { "--host" } else { "--join" }
+        $log = Join-Path $logDir "$role.log"
+        $p = Start-Process $godot -ArgumentList @("--headless", "--path", "`"$project`"", "--", $flag, "--port=$Port", "--smoke-match") `
+            -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru -NoNewWindow
+        $null = $p.Handle  # keeps ExitCode readable
+        $procs += $p
+        if ($role -eq "host") { Start-Sleep -Seconds 2 }
+    }
+    $deadline = (Get-Date).AddSeconds($MatchLimit)
+    foreach ($p in $procs) {
+        $left = [math]::Max(1, ($deadline - (Get-Date)).TotalMilliseconds)
+        if (-not $p.WaitForExit([int]$left)) { $p.Kill() }
+    }
+    $ok = $true
+    $told = @{}
+    foreach ($role in @("host", "client")) {
+        $told[$role] = [ordered]@{}
+        $log = Join-Path $logDir "$role.log"
+        $lines = @(Get-Content $log, "$log.err" -ErrorAction SilentlyContinue)
+        foreach ($line in $lines) {
+            if ($line -match "^\[match\] ${role}: (\S+) = (.*)$") { $told[$role][$Matches[1]] = $Matches[2].Trim() }
+            elseif ($line -match "^\[match\] $role ok: (.*)$") { Write-Host "$role ok: $($Matches[1])" -ForegroundColor Green }
+            elseif ($line -match "^\[match\] $role FAIL: (.*)$") { Write-Host "$role FAIL: $($Matches[1])" -ForegroundColor Red; $ok = $false }
+        }
+        if ($lines -notcontains "[match] $role done") { Write-Host "$role did not finish the match" -ForegroundColor Red; $ok = $false }
+        $lines | Where-Object { $_ -match "SCRIPT ERROR|^ERROR:" } | Group-Object | ForEach-Object {
+            Write-Host "$role error: $($_.Count)x $($_.Name)" -ForegroundColor Yellow
+            if ($_.Name -match "SCRIPT ERROR") { $ok = $false }
+        }
+    }
+    foreach ($key in @($told["host"].Keys) + @($told["client"].Keys) | Select-Object -Unique) {
+        $h = $told["host"][$key]; $c = $told["client"][$key]
+        if ($h -and $h -ceq $c) { Write-Host "both see ${key}: $h" -ForegroundColor Green }
+        else { Write-Host "${key} differs:`n  host   [$h]`n  client [$c]" -ForegroundColor Red; $ok = $false }
+    }
+    Write-Host "Logs: $logDir"
+    if ($ok) { exit 0 } else { exit 1 }
 }
 
 if (-not $Smoke) {

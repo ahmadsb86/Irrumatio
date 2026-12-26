@@ -15,32 +15,13 @@ extends Node3D
 
 const NODE_NAME := "BuildWorld"
 const CELL_META := "cell"
-## Build points in the whole game. Each of the two players gets half; a build
-## costs points by its height (build_cost) and breaking a player-built piece,
-## whoever built it, gives the breaker that piece's cost. So the points players
-## hold plus the cost of the player-built pieces standing never exceed this.
-## The server enforces it in the build requests.
-const BUILD_POOL := 90
-## Players the pool is split between (a third player gets nothing).
-const POOL_PLAYERS := 2
-## Every LAYERS_PER_COST layers (cell heights) above the starting line, a build
-## costs one point more: the line's layer and the next cost 1, then 2, 3...
-const LAYERS_PER_COST := 2
-## The pool in force (tests raise it to build on a crowded fixture arena).
-static var build_pool := BUILD_POOL
-
 var registry: Dictionary = {}
-## cell -> peer id of the player who built it. Exactly the pieces paid for:
-## the starting line (also when rebuilt, which is free) and a join snapshot's
-## pieces have no owner, so breaking them gives nothing.
+## cell -> peer id of the player who built it. The starting pieces have none.
 var owners: Dictionary = {}
 ## Cells of pieces a light swing has hit once: the next hit breaks them.
 var damaged: Dictionary = {}
-## peer id -> build points left (see quota_left).
-var balances: Dictionary = {}
-## Points not yet handed to a player: each player's share is taken from here
-## the first time they're seen, so shares never add up past build_pool.
-var _unallocated := -1
+## Counts every piece added or removed, so others can tell when to look again.
+var version := 0
 ## True while apply_snapshot runs, so loading the arena doesn't animate.
 var _quiet := false
 
@@ -70,48 +51,18 @@ static func piece_cell(node: Node) -> Variant:
 	return node.get_meta(CELL_META) if node and node.has_meta(CELL_META) else null
 
 
-## Points a build in `cell` costs, and gives back when broken: 1 for the
-## starting line's layer and the one above, 2 for the next two, and so on.
-## Below the line it's 1.
-static func build_cost(cell: Vector3) -> int:
-	var layer := int(cell_of(cell).y) - SeedLayout.LINE_Y
-	return maxi(floori(layer / float(LAYERS_PER_COST)), 0) + 1
-
-
-## The points each player starts with.
+## Building is free now. The bots (ai/) were trained on the old build points
+## and still ask for these: they always see a full purse.
 static func player_share() -> int:
-	return floori(build_pool / float(POOL_PLAYERS))
+	return 45
 
 
-## Build points a player has left. Each starts with an equal share of
-## build_pool; building costs build_cost, breaking any player-built piece
-## (yours or an opponent's) gives the breaker its cost back.
-func quota_left(peer_id: int) -> int:
-	if not balances.has(peer_id):
-		if _unallocated < 0:
-			_unallocated = build_pool
-		var share := mini(player_share(), _unallocated)
-		_unallocated -= share
-		balances[peer_id] = share
-	return balances[peer_id]
+static func build_cost(_cell: Vector3) -> int:
+	return 1
 
 
-## Everyone back to an even share of build_pool (a fresh game).
-func reset_points() -> void:
-	balances.clear()
-	_unallocated = -1
-
-
-## Server: can this player pay for a build in `cell`? (Rebuilding the starting
-## arena is free.)
-func can_afford(peer_id: int, cell: Vector3) -> bool:
-	return SeedLayout.is_seed_cell(cell_of(cell)) or quota_left(peer_id) >= build_cost(cell)
-
-
-## A piece in `cell` is about to be broken by `breaker`: they get its cost.
-func credit_break(cell: Vector3, breaker: int) -> void:
-	if owners.has(cell_of(cell)):
-		balances[breaker] = quota_left(breaker) + build_cost(cell)
+func quota_left(_peer_id: int) -> int:
+	return player_share()
 
 
 func has_piece(cell: Vector3) -> bool:
@@ -158,9 +109,12 @@ func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	node.add_to_group("buildable")
 	add_child(node)
 	registry[cell] = type
-	if builder > 0 and not SeedLayout.is_seed_cell(cell):  # rebuilding the start is free
+	version += 1
+	if builder > 0 and not SeedLayout.is_seed_cell(cell):
 		owners[cell] = builder
-		balances[builder] = quota_left(builder) - build_cost(cell)
+	TeamTint.dress(
+		node, builder, multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else SeedLayout.HOST_PEER
+	)
 	if not _quiet:
 		BuildFx.pop_in(node)
 	return true
@@ -172,6 +126,7 @@ func remove_piece(cell: Vector3) -> bool:
 	if not registry.has(cell):
 		return false
 	registry.erase(cell)
+	version += 1
 	owners.erase(cell)
 	damaged.erase(cell)
 	var node := piece_at(cell)
@@ -183,13 +138,14 @@ func remove_piece(cell: Vector3) -> bool:
 	return true
 
 
-## Makes this machine's pieces exactly `pieces` (cell -> type).
-func apply_snapshot(pieces: Dictionary) -> void:
+## Makes this machine's pieces exactly `pieces` (cell -> type), built by
+## `builders` (cell -> peer id, missing for the starting pieces).
+func apply_snapshot(pieces: Dictionary, builders: Dictionary = {}) -> void:
 	_quiet = true
 	for cell: Vector3 in registry.keys():
 		remove_piece(cell)
 	for cell: Vector3 in pieces:
-		add_piece(cell, pieces[cell])
+		add_piece(cell, pieces[cell], builders.get(cell, 0) as int)
 	_quiet = false
 
 

@@ -53,7 +53,8 @@ func update(delta: float, player_position: Vector3, waiting: bool) -> void:
 	if _state == State.IDLE and (waiting or player_position.y < PlayerMovement.RESPAWN_Y):
 		_cover(false)
 	if _state == State.COVERED:
-		_covered_for += delta
+		if not waiting:  # the buying time before a match is longer than any timeout
+			_covered_for += delta
 		if _respawned or _covered_for > RESPAWN_TIMEOUT:
 			_reveal()
 

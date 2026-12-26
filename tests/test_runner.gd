@@ -17,7 +17,6 @@ const TESTS: Array[String] = [
 	"test_snap_axis",
 	"test_seed_layout_spawns_every_piece",
 	"test_spawns_are_at_opposite_ends",
-	"test_landing_on_the_opponent_spawn_scores",
 	"test_ramp_rotation_round_trip",
 	"test_server_rejects_out_of_reach_floor",
 	"test_server_accepts_in_reach_floor",
@@ -53,9 +52,9 @@ func _initialize() -> void:
 	var health_tests := HealthTests.new(self)
 	for t: String in HealthTests.TESTS:
 		suites[t] = health_tests
-	var quota_tests := QuotaTests.new(self)
-	for t: String in QuotaTests.TESTS:
-		suites[t] = quota_tests
+	var limit_tests := BuildLimitTests.new(self)
+	for t: String in BuildLimitTests.TESTS:
+		suites[t] = limit_tests
 	var throw_tests := ThrowTests.new(self)
 	for t: String in ThrowTests.TESTS:
 		suites[t] = throw_tests
@@ -68,6 +67,15 @@ func _initialize() -> void:
 	var grid_tests := GridBodyTests.new(self)
 	for t: String in GridBodyTests.TESTS:
 		suites[t] = grid_tests
+	var match_tests := MatchTests.new(self)
+	for t: String in MatchTests.TESTS:
+		suites[t] = match_tests
+	var view_tests := MatchViewTests.new(self)
+	for t: String in MatchViewTests.TESTS:
+		suites[t] = view_tests
+	var shop_tests := ShopTests.new(self)
+	for t: String in ShopTests.TESTS:
+		suites[t] = shop_tests
 	var smoke_tests := SmokeTests.new(self)
 	for t: String in SmokeTests.TESTS:
 		suites[t] = smoke_tests
@@ -119,10 +127,10 @@ func _clear_world() -> void:
 func _reset_world() -> void:
 	_clear_world()
 	await process_frame
+	PlayerShopNet.free_items = true  # most tests throw things; the shop has its own
 	player = PLAYER_SCENE.instantiate() as Player
 	player.name = "1"
 	root.add_child(player)
-	BuildWorld.build_pool = 1000  # the fixture arena is crowded; the pool has its own test
 	BuildWorld.of(self).apply_snapshot(TestArena.PIECES)  # the fixture arena most tests aim at
 	player.global_position = Vector3(0, -0.6, 0)
 	await _physics_frames(60)  # let gravity settle the player onto the floor
@@ -167,8 +175,8 @@ func test_snap_axis() -> bool:
 
 func test_seed_layout_spawns_every_piece() -> bool:
 	BuildWorld.of(self).apply_snapshot(SeedLayout.pieces())
-	check_eq(player.building_registry.size(), 2, "registry is the two spawn floors")
-	check_eq(_count_buildables(), 2, "one node per spawn floor")
+	check_eq(player.building_registry.size(), 6, "registry is the two spawn floors and four mints")
+	check_eq(_count_buildables(), 6, "one node each")
 	check(player.building_registry.has(SeedLayout.spawn_cell(1)), "the host's spawn floor")
 	check(player.building_registry.has(SeedLayout.spawn_cell(2)), "the client's spawn floor")
 	check(not player.building_registry.has(SeedLayout.line_cell(1)), "no bridge between them")
@@ -322,25 +330,8 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 
 func test_spawns_are_at_opposite_ends() -> bool:
 	check(SeedLayout.spawn_cell(1) != SeedLayout.spawn_cell(2), "host and client spawn on different floors")
-	check_eq(SeedLayout.opponent_spawn_cell(1), SeedLayout.spawn_cell(2), "the host scores on the client's spawn")
-	check_eq(SeedLayout.opponent_spawn_cell(2), SeedLayout.spawn_cell(1), "the client scores on the host's spawn")
+	check_eq(SeedLayout.opponent_spawn_cell(1), SeedLayout.spawn_cell(2), "the host's opponents spawn at the far end")
+	check_eq(SeedLayout.opponent_spawn_cell(2), SeedLayout.spawn_cell(1), "and the client's at the host's")
 	var apart := SeedLayout.spawn_cell(1).distance_to(SeedLayout.spawn_cell(2))
 	check(apart >= SeedLayout.LINE_LENGTH - 1, "line length apart")
-	return true
-
-
-# The server decides: the host's player standing on the far end scores once,
-# then waits out the respawn countdown back at its own spawn.
-func test_landing_on_the_opponent_spawn_scores() -> bool:
-	BuildWorld.of(self).apply_snapshot(SeedLayout.pieces())
-	check_eq(player.points, 0, "standing on your own spawn floor doesn't score")
-	var far := SeedLayout.opponent_spawn_cell(1)
-	player.global_position = far + Vector3(0, 0.4, 0)  # how a player really rests on a floor
-	player.velocity = Vector3.ZERO
-	await _physics_frames(4)
-	check_eq(player.points, 1, "standing on the opponent's spawn floor scores")
-	check(player.respawn_pending, "the scorer waits out the respawn countdown")
-	await _physics_frames(30)
-	check_eq(player.points, 1, "it scores once, not every frame")
-	check(not PlayerScore.stands_on(far, far + Vector3(0, 1.5, 0), 0.0), "jumping over the floor doesn't score")
 	return true

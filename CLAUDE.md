@@ -9,10 +9,10 @@ A multiplayer, first-person **melee combat + building** game (internal name
 `Attemp01`, repo `Irrumatio`). It runs on **Summer Engine** (a Godot 4.7 fork) and
 still opens in stock Godot 4.6+.
 
-**Vision:** two players or teams spawn at opposite ends of an arena and race to
-the other side to score. On the way they fight in melee and build floors and
-ramps to cross terrain and gain position. The current code is a prototype of
-the core loop: networked movement, building and melee knockback.
+**Vision:** two players or teams spawn at opposite ends of an arena and play
+capture the flag: take the other side's flag and bring it home. On the way they
+fight in melee, build floors and ramps to cross the void and gain position,
+connect mints for credits, and spend those between lives.
 
 Multiplayer is **ENet** with a **server-authoritative** model. The host is the
 server (peer 1).
@@ -185,7 +185,7 @@ expensive kind of bug in this project, so:
 ```
 Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawning   [NETWORK]
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
-                               requests, respawns (restarted by a point), scoring
+                               requests, respawns (restarted by a capture)
 player_combat_net.gd           PlayerCombatNet, Player's base class: applying hits     [NETWORK]
                                (teams, knockback, slams, stun), health, knockback RPC
 player_build_net.gd            PlayerBuildNet, Player's base class: building RPCs   [NETWORK]
@@ -194,6 +194,15 @@ player_smoke_net.gd            PlayerSmokeNet, Player's base class: smoke RPCs  
                                (request_smoke / request_smoke_here, spawn_thrown_smoke, drop_smoke, pop_smoke)
 player_impulse_net.gd          PlayerImpulseNet, Player's base class: impulse RPCs   [NETWORK]
                                (request_impulse, spawn_thrown_impulse, impulse_blast)
+player_shop_net.gd             PlayerShopNet, Player's base class: credits and buying  [NETWORK]
+                               (request_buy / request_refund, set_wallet and set_loadout to the owner only)
+player_match_net.gd            PlayerMatchNet, Player's base class: flags, mints,     [NETWORK]
+                               captures, match start/end (set_flag, set_mint, set_points; the host's node ticks it)
+match/match_rules.gd           MatchRules: the match's numbers, flag touch and drop rules
+match/match_state.gd           MatchState: flags and mint holders, one per machine (/root/MatchState), no RPCs
+match/match_view.gd            MatchView: shows MatchState in the world (every peer, no RPCs)
+player/shop_rules.gd           ShopRules: prices, limits, what can be bought or refunded
+player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
 player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
@@ -202,8 +211,12 @@ player/remote_presence.gd      RemotePresence: hides another peer's player while
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
 player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
-player/player_score.gd         PlayerScore: pure rule for standing on the opponent's spawn floor
-player/hud/match_hud.gd        MatchHud: team scores, builds left, respawn countdown  [owner only]
+player/hud/match_hud.gd        MatchHud: team scores, respawn countdown               [owner only]
+player/hud/flag_hud.gd         FlagHud: both flags' state beside the score, carry glow [owner only]
+player/hud/credits_chip.gd     CreditsChip: credits, bottom right; draws the coin      [owner only]
+player/hud/buy_screen.gd       BuyScreen (+ buy_card.gd, buy_header.gd): the shop      [owner only]
+player/hud/buy_control.gd      BuyControl: opens/closes it (B, countdowns), the mouse  [owner only]
+player/hud/win_banner.gd       WinBanner: VICTORY / DEFEAT                             [owner only]
 player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purple heavy, fades in/out [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
@@ -237,7 +250,10 @@ building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distanc
 building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (every peer, no RPC)
-building/seed_layout.gd        SeedLayout: the line of floors, spawn cells/positions per peer id
+building/seed_layout.gd        SeedLayout: spawn floors and mints, spawn cells/positions per peer id
+building/mint_network.gd       MintNetwork: which team's builds connect each mint
+building/mint_tile_fx.gd       MintTileFx: the mint tile's look, holder colour, payout pulse
+building/team_tint.gd          TeamTint: the other team's builds in red (every peer, no RPC)
 floor.tscn / floor.gd          Buildable floor (class_name Floor); collider is a BoxShape3D
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing()); convex wedge collider
 Items/*.tscn                   Simple held-item models (render layer 16)
@@ -247,7 +263,10 @@ tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, no slam damage, death + respawn
-tests/quota_tests.gd           Build points: 45 each of 90, height costs, refunds, no leaks
+tests/build_limit_tests.gd     Height limit, building never runs out
+tests/match_tests.gd           Flags, mints, match end, the server's side of the shop
+tests/match_view_tests.gd      MatchView, TeamTint
+tests/shop_tests.gd            ShopRules, buy screen, B / countdown wiring
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
@@ -303,6 +322,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
   `PlacementRules.is_allowed` (cell free + original connection rules), then
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
+- Building is free and unlimited, only the height is limited
+  (`PlacementRules.in_height_limit`, on client and server): from the spawn
+  floors' level up to `BUILD_LEVELS` (4) above it. `BuildWorld.owners` keeps who
+  built each piece (also in the join snapshot): it decides mints and the tint.
 - Deletion: swinging the bat at a buildable (`MeleeHitArea.find_piece_cell`, a
   crosshair ray `BREAK_RANGE` long, longer than the build ray; player hits keep
   `RANGE`) sends `request_deletion(cell, heavy)`. The server checks sender,
@@ -381,7 +404,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   on it (`_server_hit_piece`: damages it, or breaks it if already damaged). In the world the bat is drawn at
   `ThrownBat.MODEL_SCALE` (a third of the held model) and vanishes
   `LINGER_TIME` (0.1 s) after it stops.
-- Smoke (slot 3, `SmokeThrow.PER_LIFE` = 2 per life, refilled on respawn):
+- Smoke (slot 3, bought, at most 2 a life):
   with the smoke out, holding left click charges like the bat throw and
   releasing throws a grenade (`request_smoke`; same arm wind-up and `slice`);
   right click drops one on the cell you stand in (`request_smoke_here`, the
@@ -395,52 +418,60 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `CLOUD_TIME` (8 s). It is opaque white from inside and out with flat, curved
   grey shapes in a few shades (cartoon, not realistic), and has no collision,
   so it blocks sight only, not movement, building or hits.
-- Impulse grenade (slot 4, `ImpulseThrow.PER_LIFE` = 2 per life, refilled on
-  respawn): thrown like the smoke (left click hold/release, same strength;
+- Impulse grenade (slot 4, bought, at most 2 a life): thrown like the smoke (left click hold/release, same strength;
   right click does nothing). Where the server's copy lands it pushes every
   player within `ImpulseThrow.RADIUS` (1 m), thrower and teammates included,
-  `STRENGTH` (1.6x a bat hit) away from the blast and up, through
+  `STRENGTH` away from the blast and up, through
   `receive_knockback_rpc`. No damage and no stun. The pushed player keeps that
-  speed (`AirMomentum`): it never fades in the air, the keys turn it (or brake,
+  speed (`AirMomentum`, kept between `MIN_SPEED` 4.4 and `MAX_SPEED` 5): it never fades in the air, the keys turn it (or brake,
   held against it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
   ground ends it within a few ticks. The owner knows a push came from a blast
   because `impulse_blast` arrives right after it (`player.gd _just_blasted`).
   Bat hits don't keep their speed, and one ends a flight. Every peer shows the blue
   `ImpulseBlast`; a pushed player sees a blue arc toward the blast
   (`HitFeedback.on_impulse`) and a blue knockback vignette.
-- Fists: after a throw `has_bat` is false (server + owning peer) until the
+- Fists: before a bat is bought and after a throw, `has_bat` is false (server + owning peer) until the
   next respawn. Swings play `punch` and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
-- Respawn (`_server_respawn`): full health and the bat back, on death or when
+- Respawn (`_server_respawn`): full health and what was bought, on death or when
   the owning client reports falling below `RESPAWN_Y` (`report_fell`; the
   server checks its own `sync_position`, with `FALL_SLACK`). The client keeps
   falling until the server's `respawn_rpc` arrives.
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
-- Match rules: the arena is one straight line of `SeedLayout.LINE_LENGTH`
-  floors along +X. The host spawns on the first floor, every other peer on the
-  last (derived from the peer id in the node name, so no RPC assigns it). The
-  server (`player.gd::_server_check_score`) gives a point when a player's synced
-  position stands on the opponent's spawn floor (`PlayerScore`), shares it with
-  `set_points`, and respawns the scorer. Every respawn (death, fall, score)
-  waits `PlayerHealth.RESPAWN_DELAY` (3 s); a point restarts every player's
-  countdown, including ones already running, so everyone comes back together
-  (`_server_respawn(true)`, `_respawn_round`). The server broadcasts `respawn_countdown`
-  (the owner freezes, drops any throw charge, `DeathWipe` covers and `MatchHud` counts down; every other
-  peer hides the body and its collision until its synced position is back at its
-  spawn, `RemotePresence`), then sends `respawn_rpc` to the owner.
-  The server ignores hits on a player waiting to respawn.
-- Build points: the game has `BuildWorld.BUILD_POOL` (90); each of the two
-  players starts with half (45, `player_share`; a third player gets 0). A build
-  costs `BuildWorld.build_cost(cell)`: 1 on the starting line's layer (y = -1)
-  and the next, 2 on the two above, 3 on the next two, and so on (1 below the
-  line). Breaking any player-built piece, whoever built it, gives the breaker
-  its cost, so you can go above 45 but points held plus the cost of builds
-  standing never pass 90. The server refuses builds you can't pay for. The
-  starting line is never owned, even when rebuilt (free), so it gives nothing.
-  Spawn floors can't be broken. `MatchHud` shows your points, and the score
-  as team totals (yours : theirs, by `SeedLayout.team_of`). The sim copies
-  this (`sim/world.py build_cost`).
+- Match rules (`MatchRules`, `PlayerMatchNet`): the two spawn floors stand
+  `SeedLayout.LINE_LENGTH` cells apart along +X with four mints beside the line
+  (`HOST_MINTS` and the same turned half a circle), none of which can be broken.
+  The host spawns on the first floor, every other peer on the last (derived from
+  the peer id in the node name). The server judges everything from synced positions:
+  - Touching the other team's flag (on its spawn floor, or dropped) takes it.
+    Bringing it to your own spawn floor scores (`points`, `set_points`; a team's
+    score is the sum), whether or not your own flag is home.
+  - A carrier who dies or falls drops it straight down (`resting_place`), or
+    sends it home from over the void. A dropped flag goes home when its team
+    touches it, after `FLAG_RETURN_TIME` (15 s), or when nothing holds it up.
+  - A capture respawns everyone together; builds, credits and mints stay. The
+    third (`CAPTURES_TO_WIN`) shows the winner for `WIN_TIME`, then
+    `_server_start_match` starts over on a clean arena.
+  - A match also starts when the second player joins, with `BUY_TIME` (10 s) to buy.
+- Respawns: every respawn (death, fall, capture) waits `PlayerHealth.RESPAWN_DELAY`
+  (3 s); a capture restarts every player's countdown, including ones already
+  running (`_server_respawn(true)`, `_respawn_round`). The server broadcasts
+  `respawn_countdown` (the owner freezes, `DeathWipe` covers, the buy screen
+  opens; every other peer hides the body and its collision until its synced
+  position is back at its spawn, `RemotePresence`), then `_server_equip` hands
+  out what was bought and `respawn_rpc` goes to the owner. The server ignores
+  hits on a player waiting to respawn.
+- Shop (`ShopRules`, `PlayerShopNet`): everyone starts a match with
+  `START_CREDITS` (40), fists and the build tool. Bat 20, impulse 10, smoke 5, at
+  most 2 of each grenade. Purchases are `pending` until the next spawn and can be
+  refunded till then. A bought bat returns every life; unused grenades are lost.
+  Only the owner is told its wallet. `PlayerShopNet.free_items` (tests and the
+  dev smoke/replay runs) gives the old full loadout every life.
+- Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to its
+  spawn floor. The first team to connect keeps it until its path is cut. Each
+  pays every player of its team `MINT_PAY` (1) every `MINT_PAY_TIME` (5 s), the
+  only income there is.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
@@ -481,9 +512,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   loses damage it would have taken); a client joining late sees other players
   at full health until their next change. A client could fake a fall to heal,
   since it owns its own position (like any movement cheat).
-- Match gaps: a client joining late sees scores at 0 until the next point, and the
-  join snapshot carries no piece owners (those pieces use nobody's quota); a
-  third player would share the client's spawn end.
+- Match gaps: a player who leaves keeps its node on the server (its flag goes
+  home); a third player shares the client's spawn end.
+- The bots (`ai/`), `sim/` and `rl/` still play the old rules (race to the
+  other spawn, build points, full loadout). Haiqa, 2026-12-26: leave them, retrain later.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
   doesn't stop melee targeting, so the hit-box corners still turn red at an
   opponent inside a cloud.
