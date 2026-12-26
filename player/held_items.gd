@@ -22,6 +22,9 @@ const ORDER: Array[String] = [BAT, BUILD, SMOKE, IMPULSE, TELEPORT]
 ## The key that takes each item out (PlayerInput); the hotbar shows them.
 const KEYS: Dictionary[String, Key] = {BAT: KEY_1, BUILD: KEY_2, SMOKE: KEY_E, IMPULSE: KEY_Q, TELEPORT: KEY_3}
 
+## Turns the plate in the hand so its face is to the camera (radians).
+const TELEPORT_TURN := Vector3(-0.64, -1.63, -0.35)
+
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
 const SMOKE_SCENE := preload("res://Items/SmokeItem.tscn")
@@ -63,7 +66,10 @@ func _init(skeleton: Skeleton3D) -> void:
 	slot.add_child(_smoke)
 	slot.add_child(_impulse)
 	for kind in TeleportPiece.KINDS:
-		_teleports[kind] = TeleportModel.scene(kind).instantiate()
+		var plate := TeleportModel.scene(kind).instantiate() as Node3D
+		plate.rotation = TELEPORT_TURN
+		_teleports[kind] = Node3D.new()  # ViewmodelMotion turns this one itself
+		_teleports[kind].add_child(plate)
 		_teleport_counts[kind] = 0
 		slot.add_child(_teleports[kind])
 	_show(equipped)

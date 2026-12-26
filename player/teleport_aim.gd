@@ -7,6 +7,9 @@ extends RefCounted
 ## connections a piece placed there would make. Owning peer only; it changes
 ## nothing itself, Player asks the server.
 
+## Keeps the outline clear of the floor and the mark lying on it.
+const OUTLINE_LIFT := 0.015
+
 var player: Player
 var outline := BuildPreview.new()
 var _ghost: TeleportGhost
@@ -61,7 +64,8 @@ func update(held: bool) -> void:
 	if place == null and lift == null:
 		outline.hide_piece()
 	else:
-		outline.show_piece(PlacementRules.FLOOR, (place if place != null else lift) as Vector3, 0.0)
+		var cell := (place if place != null else lift) as Vector3
+		outline.show_piece(PlacementRules.FLOOR, cell + Vector3.UP * OUTLINE_LIFT, 0.0)
 	if place == null:
 		_ghost.hide_piece()
 	else:

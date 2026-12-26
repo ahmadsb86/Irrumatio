@@ -14,8 +14,8 @@ const STAND_EPS := 0.02
 const MAX_OFFSET := 0.5 - GridBody.HALF_WIDTH
 
 var player: Player
-## The column of cells last stood in, spent until the player leaves it; null in the air.
-var _column: Variant = null
+## The floor last stood on, spent until the player leaves its column; null after that.
+var _spent: Variant = null
 
 
 func _init(p_player: Player) -> void:
@@ -27,16 +27,16 @@ func tick() -> void:
 	if player.movement.respawn_left > 0.0:
 		return
 	var column := TeleportRules.flat(player.global_position.round())
-	if column == _column:
-		return
-	if not player.movement.on_floor():
-		_column = null
-		return
-	_column = column
 	var feet := player.global_position.y - GridBody.FEET_BELOW_ORIGIN
 	var cell := Vector3(column.x, roundf(feet), column.y)
-	if absf(feet - cell.y) > STAND_EPS:
+	if not player.movement.on_floor() or absf(feet - cell.y) > STAND_EPS:
+		# In the air, or still held up by the ramp or ledge it comes down from.
+		if _spent != null and TeleportRules.flat(_spent as Vector3) != column:
+			_spent = null
 		return
+	if cell == _spent:
+		return
+	_spent = cell
 	var world := TeleportWorld.of(player.get_tree())
 	var team := SeedLayout.team_of(str(player.name).to_int())
 	var look := TeleportRules.flat(-player.global_basis.z)
@@ -51,4 +51,4 @@ func _go(from: Vector3, to: Vector3) -> void:
 	offset.x = clampf(offset.x, -MAX_OFFSET, MAX_OFFSET)
 	offset.z = clampf(offset.z, -MAX_OFFSET, MAX_OFFSET)
 	player.global_position = to + offset
-	_column = TeleportRules.flat(to)
+	_spent = to

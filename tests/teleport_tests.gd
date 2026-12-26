@@ -13,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_only_the_owner_picks_up",
 	"test_teleport_floor_cannot_be_broken_or_buried",
 	"test_stepping_on_teleports_the_way_you_look",
+	"test_coming_down_onto_a_piece",
 	"test_no_bouncing_back",
 	"test_hops_and_flight_carry_on",
 	"test_enemy_pieces_do_nothing",
@@ -151,6 +152,8 @@ func test_server_checks_a_placement() -> bool:
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, 0))
 	t.check_eq(_world().pieces.size(), 1, "your own free floor takes one")
 	t.check_eq(p.teleport_stock.size(), 1, "and it leaves the stock")
+	BuildWorld.of(t).add_piece(Vector3(-1, Y + 2, 0), PlacementRules.FLOOR, 1)
+	t.check(not _world().can_place(Vector3(-1, Y + 2, 0), 1, BuildWorld.of(t)), "nor one right above another")
 	return true
 
 
@@ -209,6 +212,30 @@ func test_stepping_on_teleports_the_way_you_look() -> bool:
 		if look[0] != PI:  # facing away from both, either will do
 			t.check(_is_on(look[1] as Vector3), "facing %.1f goes to %s" % look)
 		t.check(not _is_on(Vector3(0, Y, 0)), "it always goes somewhere")
+	return true
+
+
+func test_coming_down_onto_a_piece() -> bool:
+	_field()
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
+	_put(TeleportPiece.ORTHO, Vector3(-5, Y, 0))
+	t.player.rotation.y = 0.0
+	var movement := t.player.movement
+	movement.keys.scripted = true
+	var ledge := Vector3(0, Y + 1, 1)
+	for type: String in [BuildWorld.ramp_type(Vector3(0, 0, 1)), PlacementRules.FLOOR]:
+		BuildWorld.of(t).add_piece(ledge, type, 1)
+		await _stand(ledge + Vector3(0, 0.2, 0))
+		await _frames(30)
+		movement.keys.held_keys[KEY_W] = true
+		for i in 200:
+			await t.physics_frame
+			if t.player.global_position.z < 0.25:  # clear of the ledge
+				break
+		movement.keys.held_keys.clear()  # stop at once, still over the piece
+		await _frames(60)
+		t.check(t.player.global_position.x < -3.0, "down from %s it still goes through" % type)
+		BuildWorld.of(t).remove_piece(ledge)
 	return true
 
 

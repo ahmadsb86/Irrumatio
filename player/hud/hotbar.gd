@@ -8,14 +8,14 @@ extends Control
 ## models (rendered once by IconRenderer); the held slot lifts and turns mint,
 ## and a small label above the bar names it on every change. Owning peer only.
 
-const SLOT_SIZE := Vector2(104, 58)
+const SLOT_SIZE := Vector2(96, 58)
 const ICON_SIZE := 128
-const ICON_RECT := Rect2(22, 3, 62, 46)
+const ICON_RECT := Rect2(18, 3, 62, 46)
 ## The build tool is drawn smaller than the bat, so it doesn't read as long.
-const BUILD_ICON_RECT := Rect2(29, 8, 48, 36)
+const BUILD_ICON_RECT := Rect2(25, 8, 48, 36)
 ## The grenade is small and round: drawn smaller still.
-const SMOKE_ICON_RECT := Rect2(34, 10, 38, 32)
-const TELEPORT_ICON_RECT := Rect2(35, 9, 36, 34)
+const SMOKE_ICON_RECT := Rect2(30, 10, 38, 32)
+const TELEPORT_ICON_RECT := Rect2(31, 9, 36, 34)
 const SLOT_NAMES: Array[String] = ["BAT", "BUILD", "SMOKE", "IMPULSE", "CROSS"]
 ## SLOT_NAMES.size(), as a constant for layouts beside the bar.
 const SLOT_COUNT := 5

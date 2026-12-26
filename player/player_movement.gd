@@ -62,6 +62,9 @@ var speed_fov: SpeedFov
 ## True from a knockback until the player lands again: the HUD shows a red
 ## vignette (KnockbackVignette), and after a bat hit the FOV holds still.
 var knocked_back := false
+## The last push was a bat hit, and it broke off a flight (streak included).
+var _bat_push := false
+var _flight_broken := false
 ## Grid cell of a build the player slammed into (hit side-on or from below,
 ## not landed on) during the current knockback; player.gd reports it to the
 ## server and clears it. Only the first slam of each knockback is kept.
@@ -117,8 +120,10 @@ func physics_step(delta: float) -> void:
 		not holding_movt_key
 		or (grid.on_floor and not keys.key(KEY_SPACE))
 		or (bhop_count > 0 and h_speed < prev_h_speed - 0.001)
+		or _flight_broken
 	):
 		bhop_count = 0
+	_flight_broken = false
 	if grid.on_floor:
 		time_on_ground += delta
 	else:
@@ -178,8 +183,6 @@ func physics_step(delta: float) -> void:
 	# 3. Velocity, jump, gravity
 	if momentum.active:
 		momentum.check_end(h_speed, current_speed, time_on_ground)
-		if not momentum.active:
-			bhop_count = 0  # the hops were part of the flight: losing it ends the streak
 	if momentum.active:
 		var wish := Vector2(effective_move_dir.x, effective_move_dir.z)
 		# As with any push, the keys barely count at first, so holding W doesn't eat it.
@@ -236,6 +239,8 @@ func start_knockback() -> void:
 	knocked_back = true
 	_slam_seen = false
 	is_sliding = false
+	_bat_push = true
+	_flight_broken = momentum.active
 	momentum.stop()  # a bat hit; an impulse starts it again right after (keep_momentum)
 
 
@@ -244,6 +249,8 @@ func start_knockback() -> void:
 ## `underfoot` sends a running player on the way they run: a few centimetres
 ## either side of the feet mustn't decide between a boost and a dead stop.
 func keep_momentum(underfoot := false) -> void:
+	_bat_push = false
+	_flight_broken = false
 	var push := Vector2(body.velocity.x, body.velocity.z)
 	if underfoot and held_direction != Vector3.ZERO:
 		push = Vector2(held_direction.x, held_direction.z) * AirMomentum.MAX_SPEED
@@ -276,7 +283,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 # FOV widens with horizontal speed (but not from a bat hit's push; an impulse's
 # counts from the start, or it would kick in mid-flight); speed lines zoom while drifting.
 func _update_speed_feedback(delta: float, h_speed: float) -> void:
-	if knocked_back and not momentum.active:
+	if knocked_back and _bat_push:
 		speed_fov.hold()
 	else:
 		speed_fov.update(h_speed, delta)

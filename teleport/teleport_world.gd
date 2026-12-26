@@ -110,13 +110,15 @@ func link_near(from: Vector3, to: Vector3, team: int) -> TeleportLink:
 
 
 ## True when a piece may stand on `cell`: a floor `peer_id` built, with no
-## teleport on it yet and no ramp filling the space above it.
+## teleport on it, above it or below it (on the board they would share a square)
+## and no ramp filling the space above it.
 func can_place(cell: Vector3, peer_id: int, builds: BuildWorld) -> bool:
 	if builds.registry.get(cell) != PlacementRules.FLOOR or builds.owners.get(cell, 0) != peer_id:
 		return false
-	return (
-		not pieces.has(cell) and not String(builds.registry.get(cell + Vector3.UP, "")).begins_with(PlacementRules.RAMP)
-	)
+	for taken in pieces:
+		if TeleportRules.flat(taken) == TeleportRules.flat(cell):
+			return false
+	return not String(builds.registry.get(cell + Vector3.UP, "")).begins_with(PlacementRules.RAMP)
 
 
 ## True when a ramp built in `cell` would stand on a teleport and bury it.

@@ -161,7 +161,7 @@ expensive kind of bug in this project, so:
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
      ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / E / Q
-     pick bat / build tool / smoke / impulse (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
+     pick bat / build tool / smoke / impulse, 3 the teleport pieces (again = the next kind) (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -194,6 +194,9 @@ player_smoke_net.gd            PlayerSmokeNet, Player's base class: smoke RPCs  
                                (request_smoke / request_smoke_here, spawn_thrown_smoke, drop_smoke, pop_smoke)
 player_impulse_net.gd          PlayerImpulseNet, Player's base class: impulse RPCs   [NETWORK]
                                (request_impulse, spawn_thrown_impulse, impulse_blast)
+player_teleport_net.gd         PlayerTeleportNet, Player's base class: teleport RPCs  [NETWORK]
+                               (request_place_teleport / request_lift_teleport, place_teleport, lift_teleport,
+                               set_teleports for joiners, set_teleport_stock to the owner only)
 player_shop_net.gd             PlayerShopNet, Player's base class: credits and buying  [NETWORK]
                                (request_buy / request_refund, set_wallet and set_loadout to the owner only)
 player_match_net.gd            PlayerMatchNet, Player's base class: flags, mints,     [NETWORK]
@@ -201,6 +204,13 @@ player_match_net.gd            PlayerMatchNet, Player's base class: flags, mints
 match/match_rules.gd           MatchRules: the match's numbers, flag touch and drop rules
 match/match_state.gd           MatchState: flags and mint holders, one per machine (/root/MatchState), no RPCs
 match/match_view.gd            MatchView: shows MatchState in the world (every peer, no RPCs)
+teleport/teleport_piece.gd     TeleportPiece: one piece, plain data; teleport_link.gd: a connection
+teleport/teleport_rules.gd     TeleportRules: which pieces connect, block and cut (pure maths, the 2D game's rules)
+teleport/teleport_world.gd     TeleportWorld: placed pieces and live links, one per machine (/root/TeleportWorld), no RPCs
+teleport/teleport_view.gd      TeleportView + teleport_tile_fx / _beam: marks and beams (every peer, no RPCs)
+teleport/teleport_ghost.gd     TeleportGhost: preview of a piece and its links; teleport_model.gd: plate in the hand [owner only]
+player/teleport_step.gd        TeleportStep: moves the player through a link           [owner only]
+player/teleport_aim.gd         TeleportAim: the floor the teleport tool points at      [owner only]
 player/shop_rules.gd           ShopRules: prices, limits, what can be bought or refunded
 player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
@@ -225,14 +235,14 @@ player/charge_bar.gd           ChargeBar: throw charge under the crosshair while
 player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
-player/hud/hotbar.gd           Hotbar: item slots (bat/fists, build tool, smoke x N) + toast [owner only]
+player/hud/hotbar.gd           Hotbar: 5 item slots (bat/fists, build tool, smoke, impulse, teleport) with keys + toast [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
 player/hud/combat_feed.gd      CombatFeed: top-right feed (knockouts, falls, joins)  [owner only]
 player/hud/ko_banner.gd        KoBanner: "KO" diamond + name when you knock someone out [owner only]
 player/hud/death_wipe.gd       DeathWipe: black wipe down for the respawn countdown, wipe away [owner only]
-player/held_items.gd           HeldItems: bat (or fists) + build tool in the viewmodel hand [owner only]
+player/held_items.gd           HeldItems: what the viewmodel hand holds, item keys (KEYS) [owner only]
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
 player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
@@ -267,7 +277,9 @@ tests/health_tests.gd          Health, knockback scaling, no slam damage, death 
 tests/build_limit_tests.gd     Height limit, building never runs out
 tests/match_tests.gd           Flags, mints, match end, the server's side of the shop
 tests/match_view_tests.gd      MatchView, TeamTint
-tests/shop_tests.gd            ShopRules, buy screen, B / countdown wiring
+tests/shop_tests.gd            ShopRules, buy screen, C / countdown wiring
+tests/teleport_tests.gd        Teleports: links against the 2D engine's answers (teleport_cases.json, made by
+                               make_teleport_cases.js), server checks, stepping through; teleport_smoke.gd: two processes
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
@@ -463,8 +475,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   out what was bought and `respawn_rpc` goes to the owner. The server ignores
   hits on a player waiting to respawn.
 - Shop (`ShopRules`, `PlayerShopNet`): everyone starts a match with
-  `START_CREDITS` (40), fists and the build tool. Bat 20, impulse 10, smoke 5, at
-  most 2 of each grenade. Purchases are `pending` until the next spawn and can be
+  `START_CREDITS` (100), fists and the build tool. Bat 20, impulse 10, smoke 5, at
+  most 2 of each grenade. Teleports: cross 25, ortho 25, zone 15, at most 2 of
+  each, kept through deaths until the match ends. Purchases are `pending` until the next spawn and can be
   refunded till then. A bought bat returns every life; unused grenades are lost.
   Only the owner is told its wallet. `PlayerShopNet.free_items` (tests and the
   dev smoke/replay runs) gives the old full loadout every life.
@@ -480,7 +493,27 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   more than two players it can credit the wrong attacker; an exact kill feed
   needs a server event (a networking change: ask first).
 
+### Teleports
+- Three pieces (`TeleportPiece`): a cross links along diagonals, an ortho along
+  its row and column, a zone to the 8 cells around it. Two pieces of a TEAM link
+  when either reaches the other. Links, blocking (any piece of either team on the
+  line) and cutting (where opposing links cross, the newer cuts the older, which
+  returns when the cutter goes) are copied from `abstraction/engine.js`. Don't
+  change them without regenerating `tests/teleport_cases.json`. The arena is
+  seen from above: height makes no difference.
+- With the tool out (key 3), left click places the piece on a floor YOU built
+  and right click picks up your own. The server checks the sender, stun, reach,
+  stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
+  no ramp goes on top of it.
+- Stepping onto a linked tile moves the player at once to the linked piece most
+  in line with its look (`TeleportStep`); velocity, flight and bhop carry on.
+  It must step off before that tile works again. No RPC is involved: the owning
+  peer moves its own player, and the others snap it instead of gliding.
+
 ### Movement
+- The view widens with speed on a spring (`SpeedFov`), never in a jump. In an
+  impulse flight steering turns the speed and never lowers it. Losing that speed
+  (a wall, a bat hit, staying on the ground) also ends the hop streak.
 - The player's body is still a `CharacterBody3D` (its collider is what hit rays
   find), but it never calls `move_and_slide`: `GridBody` moves it with fixed grid
   rules read from `BuildWorld.registry` (see the top of `player/grid_body.gd`).
@@ -513,7 +546,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   at full health until their next change. A client could fake a fall to heal,
   since it owns its own position (like any movement cheat).
 - Match gaps: a player who leaves keeps its node on the server (its flag goes
-  home); a third player shares the client's spawn end.
+  home, its teleport pieces stay until the next match); a third player shares the client's spawn end.
 - The bots (`ai/`), `sim/` and `rl/` still play the old rules (race to the
   other spawn, build points, full loadout). Haiqa, 2026-12-26: leave them, retrain later.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
