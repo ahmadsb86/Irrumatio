@@ -16,8 +16,9 @@ const PER_LIFE := 2
 ## A player whose origin (the centre of its collision capsule) is within this
 ## many metres of the blast is pushed.
 const RADIUS := 1.0
-## Push speed (m/s): twice a full bat hit, so it sends people far.
-const STRENGTH := MeleeHitArea.KNOCKBACK_STRENGTH * 2.0
+## Push speed (m/s): well over a full bat hit. It was twice one, but the speed
+## now lasts the whole flight (AirMomentum), so less carries much further.
+const STRENGTH := MeleeHitArea.KNOCKBACK_STRENGTH * 1.6
 ## Upward share added to the push direction, so it lifts as well.
 const LIFT := 0.6
 

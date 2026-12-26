@@ -12,6 +12,10 @@ const TESTS: Array[String] = [
 	"test_click_hold_throws_impulse",
 	"test_respawn_refills_impulse",
 	"test_thrown_bat_hits_a_build_like_a_light_swing",
+	"test_impulse_speed_lasts_in_the_air",
+	"test_impulse_speed_lasts_through_hops_until_walking",
+	"test_impulse_speed_can_be_steered",
+	"test_bat_hit_does_not_keep_its_speed",
 ]
 
 const STAND_Y := -0.6
@@ -148,4 +152,84 @@ func test_thrown_bat_hits_a_build_like_a_light_swing() -> bool:
 	for i in 60:
 		await t.physics_frame
 	t.check(not world.has_piece(cell), "a second one breaks it")
+	return true
+
+
+# A long, wide field of floors to fly over, the player pushed along -Z.
+func _push_over_field(push: Vector3) -> void:
+	var field: Dictionary = {}
+	for z in 60:
+		for x in range(-4, 5):
+			field[Vector3(x, -1, -z)] = PlacementRules.FLOOR
+	BuildWorld.of(t).apply_snapshot(field)
+	await _aim(0.0)
+	t.player.receive_knockback_rpc(push)
+
+
+func _flat_speed() -> float:
+	return Vector2(t.player.velocity.x, t.player.velocity.z).length()
+
+
+func test_impulse_speed_lasts_in_the_air() -> bool:
+	await _push_over_field(Vector3(0, 12, -9))  # high enough to outlast the old 0.35 s
+	t.player.impulse_blast(t.player.global_position + Vector3(0, 0, 0.5))
+	t.check(t.player.movement.momentum.active, "a blast's push is kept")
+	for i in 200:
+		await t.physics_frame
+	t.check(not t.player.movement.on_floor(), "still flying after 1.2 s")
+	t.check(is_equal_approx(_flat_speed(), 9.0), "at the full speed (%.2f)" % _flat_speed())
+	await _push_over_field(Vector3.ZERO)
+	t.player.global_position = Vector3(0, -0.6, 0)
+	for i in 60:
+		await t.physics_frame
+	Input.action_press("ui_accept")
+	t.player.receive_knockback_rpc(Vector3(0, 6, -9))
+	await t.physics_frame
+	await t.physics_frame
+	Input.action_release("ui_accept")
+	t.check(t.player.velocity.y > 5.5, "jumping as it hits doesn't shrink the lift (%.2f)" % t.player.velocity.y)
+	return true
+
+
+func test_impulse_speed_lasts_through_hops_until_walking() -> bool:
+	await _push_over_field(Vector3(0, 5, -9))
+	Input.action_press("ui_accept")  # holding jump: hop on every landing
+	t.player.impulse_blast(t.player.global_position + Vector3(0, 0, 0.5))
+	var landings := 0
+	for i in 400:
+		await t.physics_frame
+		landings += int(t.player.movement.on_floor())
+	t.check(landings >= 3, "several hops (%d)" % landings)
+	t.check(is_equal_approx(_flat_speed(), 9.0), "hopping keeps it all (%.2f)" % _flat_speed())
+	Input.action_release("ui_accept")
+	for i in 200:
+		await t.physics_frame
+		if t.player.movement.on_floor():
+			break
+	for i in 30:  # 0.18 s: the hop window, then a few ticks to stop
+		await t.physics_frame
+	t.check(_flat_speed() < PlayerMovement.SPEED, "staying on the ground drops it at once (%.2f)" % _flat_speed())
+	t.check(not t.player.movement.momentum.active, "and it is over")
+	return true
+
+
+func test_impulse_speed_can_be_steered() -> bool:
+	var momentum := AirMomentum.new()
+	var flight := Vector2(0, -9)
+	for i in 165:
+		flight = momentum.steer(flight, Vector2(1, 0), 1.0 / 165.0)
+	t.check(flight.is_equal_approx(Vector2(9, 0)), "holding sideways turns it, at the same speed (%s)" % flight)
+	for i in 20:
+		flight = momentum.steer(flight, Vector2(-1, 0), 1.0 / 165.0)
+	t.check(flight.length() < 7.0, "holding against it brakes (%.2f)" % flight.length())
+	t.check_eq(momentum.steer(flight, Vector2.ZERO, 0.1), flight, "no keys: it just goes on")
+	return true
+
+
+func test_bat_hit_does_not_keep_its_speed() -> bool:
+	await _push_over_field(Vector3(0, 12, -9))
+	t.check(not t.player.movement.momentum.active, "no blast, nothing kept")
+	for i in 200:
+		await t.physics_frame
+	t.check(_flat_speed() < 1.0, "it fades in the air as before (%.2f)" % _flat_speed())
 	return true

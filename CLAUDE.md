@@ -195,6 +195,7 @@ player_smoke_net.gd            PlayerSmokeNet, Player's base class: smoke RPCs  
 player_impulse_net.gd          PlayerImpulseNet, Player's base class: impulse RPCs   [NETWORK]
                                (request_impulse, spawn_thrown_impulse, impulse_blast)
 player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
+player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
@@ -398,8 +399,13 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   respawn): thrown like the smoke (left click hold/release, same strength;
   right click does nothing). Where the server's copy lands it pushes every
   player within `ImpulseThrow.RADIUS` (1 m), thrower and teammates included,
-  `STRENGTH` (2x a bat hit) away from the blast and up, through
-  `receive_knockback_rpc`. No damage and no stun. Every peer shows the blue
+  `STRENGTH` (1.6x a bat hit) away from the blast and up, through
+  `receive_knockback_rpc`. No damage and no stun. The pushed player keeps that
+  speed (`AirMomentum`): it never fades in the air, the keys turn it (or brake,
+  held against it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
+  ground ends it within a few ticks. The owner knows a push came from a blast
+  because `impulse_blast` arrives right after it (`player.gd _just_blasted`).
+  Bat hits don't keep their speed, and one ends a flight. Every peer shows the blue
   `ImpulseBlast`; a pushed player sees a blue arc toward the blast
   (`HitFeedback.on_impulse`) and a blue knockback vignette.
 - Fists: after a throw `has_bat` is false (server + owning peer) until the

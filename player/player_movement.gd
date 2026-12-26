@@ -34,6 +34,8 @@ const KNOCKBACK_CONTROL := 0.05  # share of the normal input weight while knocke
 const FOV_NORMAL := 90.0
 const FOV_MAX := 150.0
 const FOV_LERP_SPEED := 8.0
+## Widest the view gets while flying on an impulse, which can last many seconds.
+const FOV_MOMENTUM := 112.0
 
 ## Seconds left of the respawn countdown (owning peer); movement is frozen until 0.
 var respawn_left := 0.0
@@ -59,6 +61,8 @@ var bhop_count := 0
 var time_on_ground := 0.0
 var prev_h_speed := 0.0
 var knockback_timer := 0.0
+## The speed an impulse grenade gave, kept in the air and through hops.
+var momentum := AirMomentum.new()
 ## True from a knockback until the player lands again: the FOV holds still and
 ## the HUD shows a red vignette instead (KnockbackVignette).
 var knocked_back := false
@@ -171,8 +175,18 @@ func physics_step(delta: float) -> void:
 		weight *= KNOCKBACK_CONTROL
 
 	# 3. Velocity, jump, gravity
-	body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
-	body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
+	if momentum.active:
+		momentum.check_end(h_speed, current_speed, time_on_ground)
+	if momentum.active:
+		var wish := Vector2(effective_move_dir.x, effective_move_dir.z)
+		# As with any push, the keys barely count at first, so holding W doesn't eat it.
+		var control := KNOCKBACK_CONTROL if knockback_timer > 0.0 else 1.0
+		var kept := momentum.steer(Vector2(body.velocity.x, body.velocity.z), wish, delta * control)
+		body.velocity.x = kept.x
+		body.velocity.z = kept.y
+	else:
+		body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
+		body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
 
 	if keys.action("ui_accept") and grid.on_floor:
 		# A bhop only counts when jumping right after landing.
@@ -180,7 +194,7 @@ func physics_step(delta: float) -> void:
 			bhop_count = mini(bhop_count + 1, BHOP_MAX_HOPS)
 		else:
 			bhop_count = 0
-		body.velocity.y = JUMP_VELOCITY
+		body.velocity.y = maxf(body.velocity.y, JUMP_VELOCITY)  # a blast's lift must not shrink to a jump
 		time_on_ground = 0.0
 		is_sliding = false
 
@@ -202,7 +216,7 @@ func physics_step(delta: float) -> void:
 	if knocked_back and not _slam_seen and grid.hit_cell != null:
 		slam_cell = grid.hit_cell
 		_slam_seen = true
-	if knocked_back and knockback_timer <= 0.0 and grid.on_floor:
+	if knocked_back and knockback_timer <= 0.0 and (grid.on_floor or momentum.active):
 		knocked_back = false
 
 	_update_speed_feedback(delta, h_speed)
@@ -219,6 +233,14 @@ func start_knockback() -> void:
 	knocked_back = true
 	_slam_seen = false
 	is_sliding = false
+	momentum.stop()  # a bat hit; an impulse starts it again right after (keep_momentum)
+
+
+## The push that just landed came from an impulse grenade: its speed is kept
+## until the player walks on the ground again (AirMomentum).
+func keep_momentum() -> void:
+	momentum.start()
+	time_on_ground = 0.0
 
 
 ## True below the arena. The player keeps falling until the server answers
@@ -237,6 +259,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 	is_sliding = false
 	knocked_back = false
 	knockback_timer = 0.0
+	momentum.stop()
 	respawned.emit()
 
 
@@ -245,7 +268,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 func _update_speed_feedback(delta: float, h_speed: float) -> void:
 	if not knocked_back:
 		var speed_t := clampf((h_speed - SPEED) / (SLIDE_SPEED - SPEED), 0.0, 1.0)
-		var target_fov: float = lerp(FOV_NORMAL, FOV_MAX, speed_t)
+		var target_fov: float = lerp(FOV_NORMAL, FOV_MOMENTUM if momentum.active else FOV_MAX, speed_t)
 		camera.fov = lerp(camera.fov, target_fov, FOV_LERP_SPEED * delta)
 	var streak := hud.get_node_or_null("SpeedLines") as Control
 	if not streak:

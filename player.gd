@@ -14,6 +14,8 @@ extends PlayerImpulseNet
 ## (metres) above the respawn line, since that copy lags behind.
 const FALL_SLACK := 2.0
 const FALL_REPORT_INTERVAL := 0.25
+## Owning peer: a push this recent (seconds) when a blast shows came from that blast.
+const BLAST_PUSH_WINDOW := 0.1
 ## Server: seconds after a respawn before the player counts as at its spawn again.
 const RESPAWN_SYNC_GRACE := 0.5
 
@@ -350,6 +352,16 @@ func _on_impulse_blast(pos: Vector3) -> void:
 		var p := node as Player
 		if p.player_hud and ImpulseThrow.push_for(pos, p.global_position) != Vector3.ZERO:
 			p.player_hud.hit_feedback.on_impulse(pos)
+		if p.synchronizer.is_multiplayer_authority() and p._just_blasted(pos):
+			p.movement.keep_momentum()
+
+
+## Owning peer: the server judged the blast on its own copy of the player, so
+## what counts is that its push arrived just now (it is sent right before the
+## blast), not our exact distance from it.
+func _just_blasted(pos: Vector3) -> bool:
+	var pushed_for := PlayerMovement.KNOCKBACK_TIME - movement.knockback_timer
+	return pushed_for < BLAST_PUSH_WINDOW and pos.distance_to(global_position) < ImpulseThrow.RADIUS * 3.0
 
 
 func _on_stunned() -> void:
