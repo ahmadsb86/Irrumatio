@@ -7,6 +7,10 @@ extends RefCounted
 ## until its path is cut. Pure maths on the registry, no networking: the server
 ## runs it whenever the pieces change (PlayerMatchNet) and shares the result.
 
+## Where a floor can join a neighbour: step to its cell -> the types that join
+## there. Made once, because this runs for every piece on every change.
+static var _around_floor: Dictionary[Vector3, Array] = {}
+
 
 ## The new holder of every mint, given the present ones (cell -> team or NO_TEAM).
 static func settle(registry: Dictionary, owners: Dictionary, held: Dictionary) -> Dictionary:
@@ -66,13 +70,19 @@ static func linked(cell: Vector3, registry: Dictionary) -> Array[Vector3]:
 			if registry.get(at) == kind:  # a ramp carrying on the same way
 				out.append(at)
 		return out
-	for axis: Vector3 in PlacementRules.AXES:
-		if registry.get(cell + axis) == PlacementRules.FLOOR:
-			out.append(cell + axis)
-		if registry.get(cell + axis + Vector3.UP) == BuildWorld.ramp_type(axis):
-			out.append(cell + axis + Vector3.UP)  # rising from this floor's edge
-		if registry.get(cell + axis) == BuildWorld.ramp_type(-axis):
-			out.append(cell + axis)  # its high end meets this floor
+	if _around_floor.is_empty():
+		_list_around_floor()
+	for step: Vector3 in _around_floor:
+		var there: Variant = registry.get(cell + step)
+		if there != null and there in _around_floor[step]:
+			out.append(cell + step)
 	if String(registry.get(cell + Vector3.UP, "")).begins_with(PlacementRules.RAMP):
 		out.append(cell + Vector3.UP)  # standing on this floor
 	return out
+
+
+static func _list_around_floor() -> void:
+	for axis: Vector3 in PlacementRules.AXES:
+		# Another floor, or a ramp whose high end meets this one.
+		_around_floor[axis] = [PlacementRules.FLOOR, BuildWorld.ramp_type(-axis)]
+		_around_floor[axis + Vector3.UP] = [BuildWorld.ramp_type(axis)]  # rising from its edge
