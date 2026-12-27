@@ -45,7 +45,7 @@ HD u32 mix(u32 h){ h^=h>>16; h*=0x85ebca6bu; h^=h>>13; h*=0xc2b2ae35u; h^=h>>16;
 struct Pl { i8 x,z,y; u8 out; };                 // out: turns until respawn, 0 = on the map
 struct Fl { i8 x,z,y; u8 st; u8 tm; };           // st: 0 home, 1 carried, 2 dropped
 #ifdef LIFE
-#define QN 64
+#define QN (LIFE*2>250?250:LIFE*2)
 #elif defined(OLDEST)
 #define QN (CAP+5)
 #endif

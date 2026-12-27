@@ -11,7 +11,9 @@ class Bot:
 W, L, H = 11, 17, 5
 MAP = W * L * 4
 class Arena:
-    def __init__(self, mech="base", defs=()): self.g = Gpu(mech, defs); self.chunk = 64
+    def __init__(self, mech="base", defs=(), cpu=True):
+        from .cpu import Cpu   # the processor finishes a report many times sooner: single long matches do not hold it up
+        self.g = (Cpu if cpu else Gpu)(mech, defs); self.chunk = 2000000000 if cpu else 64
     def play(self, arms, per=256, seed=1, maxt=900, log=0, start=None):
         """arms: list of (A, B, toss). Returns one Result per arm. Matches still going after maxt turns count as they stand."""
         g = self.g; g.free(); n = per * len(arms); cap = max(max(a.sims, b.sims) for a, b, _ in arms) + 2; tabn = 1
@@ -23,9 +25,10 @@ class Arena:
         live = np.arange(n, dtype=np.int32); g.put(lv, live); t0 = time.time(); t = 0
         while len(live):
             m = len(live); c0 = time.time(); g.run("krun", (m + 63) // 64, 64, st, rc, pg, fd, nodes, tab, rng, m, cap, tabn, sd, ts, self.chunk, maxt, lg, log, lv, per); dt = time.time() - c0; t += 1
-            if dt > .2: self.chunk = max(16, int(self.chunk * .7))      # short bursts keep the desktop smooth
+            if self.chunk > 1e9: pass
+            elif dt > .2: self.chunk = max(16, int(self.chunk * .7))      # short bursts keep the desktop smooth
             elif dt < .1 and self.chunk < 20000: self.chunk = int(self.chunk * 1.4)
-            if t % 4 == 0: g.run("kdone", (n + 63) // 64, 64, st, n, dn, maxt); live = np.nonzero(np.frombuffer(g.get(dn, n), np.uint8) == 0)[0].astype(np.int32); len(live) and g.put(lv, live)
+            if t % 4 == 0 or self.chunk > 1e9: g.run("kdone", (n + 63) // 64, 64, st, n, dn, maxt); live = np.nonzero(np.frombuffer(g.get(dn, n), np.uint8) == 0)[0].astype(np.int32); len(live) and g.put(lv, live)
         self.secs = time.time() - t0; self.turns = t
         S, R = int(g.S), int(g.R); a, b = g.get(st, n * S), g.get(rc, n * R); l = g.get(lg, n * log * 16) if log else None
         return [Result(a[i * per * S:(i + 1) * per * S], b[i * per * R:(i + 1) * per * R], per, S, R, l and l[i * per * log * 16:(i + 1) * per * log * 16], log) for i in range(len(arms))]

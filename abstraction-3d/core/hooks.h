@@ -62,7 +62,14 @@ HD void mechPoint(S& s){
   mechInit(s);
 #endif
 }
-HD float mechDuel(const S& s,float toss){ return toss; }   // chance that player 0 wins
+HD float mechDuel(const S& s,float toss){   // chance that player 0 wins
+#ifdef HIGH
+  if(s.p[0].y!=s.p[1].y) return s.p[0].y>s.p[1].y?1.0f:0.0f;
+#endif
+#ifdef OWNGROUND   // on your own piece against someone on a piece that is not theirs: you win
+  { const Pl& a=s.p[0]; const Pl& b=s.p[1]; int x=owner(s,a.x,a.z,a.y)==0,y=owner(s,b.x,b.z,b.y)==1; if(x!=y) return x?1.0f:0.0f; }
+#endif
+  return toss; }
 HD void mechLose(S& s,int loser){ knockOut(s,loser,false); }
 HD bool mechScores(const S& s,int p){ return s.f[1-p].st==1&&s.p[p].x==CX&&s.p[p].z==homeZ(p)&&s.p[p].y==0; }
 HD int dist(int x,int z,int y,int X,int Z,int Y){ return imax(imax(iabs(x-X),iabs(z-Z)),iabs(y-Y)); }
