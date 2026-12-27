@@ -9,7 +9,7 @@ def build(mech):
     l = C.CDLL(str(out)); l.api_bot.restype = C.c_uint64; l.api_bot.argtypes = [C.c_char_p, C.c_int, C.c_int, C.c_int, C.c_uint32]
     l.api_turn.argtypes = [C.c_char_p, C.c_uint64, C.c_uint64, C.c_float, C.POINTER(C.c_uint32)]; l.api_preview.argtypes = [C.c_char_p, C.c_int, C.c_uint64]; return l
 LIBS = {}
-def lib(m): m = m if (ROOT / "mech" / f"{m}.h").exists() and m.isidentifier() else "base"; LIBS[m] = LIBS.get(m) or build(m); return LIBS[m]
+def lib(m): m = m if (ROOT / "mech" / f"{m}.h").exists() and m.replace("-", "_").isidentifier() else "base"; LIBS[m] = LIBS.get(m) or build(m); return LIBS[m]
 seed = lambda: random.getrandbits(32)
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
