@@ -1,0 +1,25 @@
+<div style="font-family:system-ui,sans-serif;color:var(--text-primary)">
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button id="bk">Back</button><button id="nx">Next</button><span id="n" style="font-size:13px;color:var(--text-secondary)"></span></div>
+<div id="say" style="font-size:14px;line-height:1.45;min-height:82px"></div>
+<svg id="b" viewBox="0 0 564 372" style="width:100%" role="img" aria-label="Board seen from above, blue home left, red home right"></svg>
+<div style="font-size:12px;color:var(--text-secondary)">Seen from above. Solid line: an awake watcher's view. Dashed and faded: asleep.</div></div>
+<script>
+(()=>{const W=11,H=7,C=50,O=7,D=[[1,0],[0,1],[-1,0],[0,-1]],$=i=>document.getElementById(i);
+const R1=['w',8,0,1,1],R2=['w',7,3,1,2],R3=['w',5,5,1,3],B1=['w',5,0,0,0],B2=['w',7,0,0,0],F=[
+['Your goal: stand on the red home. Red wants to stand on yours. Red has two watchers out. One looks along your straight path, the other fences off the way to red’s home.',[R1,R2,['m',1,5,0],['m',9,4,1]],[]],
+['If you just run straight, you walk into a view and go back home. So first you ask: which watcher is stopping me, and from which floor could mine look at it?',[R1,R2,['m',2,3,0],['m',8,4,1]],[]],
+['You go around the top and put a watcher down, looking at the fence. The fence falls asleep, so the way is open. But that watcher no longer guards your home, and red is already on the way there.',[R1,R2,B1,['m',5,1,0],['m',6,5,1]],[]],
+['You run for the gap. Red puts down a third watcher that looks at yours. Yours falls asleep, so the fence wakes up again, right in front of you.',[R1,R2,R3,B1,['m',7,1,0],['m',4,5,1]],[]],
+['You put your second watcher next to the fence, where red’s new one can’t see it. The fence sleeps again. You need 3 steps to red’s home. Red needs 4 to yours.',[R1,R2,R3,B1,B2,['m',7,1,0],['m',4,5,1]],[[7,1],[8,1],[9,2],[10,3]]],
+['You get there one step ahead and score. Both players go home, but every watcher stays where it is, so the next round starts from the board you both made.',[R1,R2,R3,B1,B2,['m',10,3,0],['m',1,3,1]],[]]];
+let f=0,P;const col=c=>['c-blue','c-red'][c],ln=c=>['var(--text-accent)','var(--text-danger)'][c],at=(x,y)=>P.find(p=>p.x===x&&p.y===y),ctr=(x,y)=>[O+x*C+C/2,O+y*C+C/2];
+function look(p){let x=p.x,y=p.y;const[dx,dy]=D[p.d];for(;;){x+=dx;y+=dy;if(x<0||y<0||x>=W||y>=H)return{x:x-dx*.5,y:y-dy*.5};const q=at(x,y);if(q)return{x,y,q}}}
+function draw(){const[t,ps,path]=F[f];P=ps.map(([t,x,y,c,d])=>({t,x,y,c,d}));$('say').textContent=t;$('n').textContent=`${f+1} of ${F.length}`;$('bk').disabled=!f;$('nx').disabled=f===F.length-1;
+let s='';for(let y=0;y<H;y++)for(let x=0;x<W;x++){const h=y===3&&(x===0?0:x===10?1:-1);const r=`<rect x="${O+x*C+1}" y="${O+y*C+1}" width="${C-2}" height="${C-2}" rx="4"`;s+=h===0||h===1?`<g class="${col(h)}">${r}/><text class="ts" x="${ctr(x,y)[0]}" y="${ctr(x,y)[1]+(at(x,y)?22:4)}" text-anchor="middle">home</text></g>`:r+' style="fill:var(--surface-1);stroke:var(--border)"/>'}
+const ws=P.filter(p=>p.t==='w'),L=new Map(ws.map(w=>[w,look(w)])),on=new Map(),out=new Set();let ch=true;while(ch){ch=false;for(const w of ws)if(!on.has(w)){const by=ws.filter(v=>L.get(v).q===w);if(by.some(v=>on.get(v)===true)){on.set(w,false);ch=true}else if(by.every(v=>on.get(v)===false)){on.set(w,true);ch=true}}}
+ws.forEach(w=>{const l=L.get(w),a=on.get(w)===true,p=ctr(w.x,w.y),q=ctr(l.x,l.y);s+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" style="stroke:${ln(w.c)};stroke-width:${a?4:2};opacity:${a?.9:.45}" ${a?'':'stroke-dasharray="4 6"'}/>`;if(a&&l.q&&l.q.t==='m'&&l.q.c!==w.c)out.add(l.q)});
+if(path.length)s+=`<polyline points="${path.map(p=>ctr(...p).join()).join(' ')}" style="fill:none;stroke:var(--text-primary);stroke-width:2.5" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+P.forEach(p=>{const[x,y]=ctr(p.x,p.y),dim=p.t==='w'?on.get(p)!==true:out.has(p);s+=`<g style="opacity:${dim?.45:1}">`+(p.t==='w'?`<g class="${col(p.c)}" transform="rotate(${p.d*90} ${x} ${y})"><polygon points="${x-15},${y-15} ${x+18},${y} ${x-15},${y+15}"/></g>`:`<g class="${col(p.c)}"><circle cx="${x}" cy="${y}" r="15"/><text class="ts" x="${x}" y="${y+4}" text-anchor="middle">${out.has(p)?'out':p.c?'foe':'you'}</text></g>`)+'</g>'});$('b').innerHTML=s;window.__s=[ws.map(w=>[w.x,w.y,on.get(w)]),[...out].map(p=>[p.c,p.x,p.y])]}
+for(const i of['bk','nx'])$(i).style.cssText='font:inherit;color:inherit;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:6px 14px;cursor:pointer';
+$('bk').onclick=()=>{if(f){f--;draw()}};$('nx').onclick=()=>{if(f<F.length-1){f++;draw()}};draw()})();
+</script>
