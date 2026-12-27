@@ -6,7 +6,7 @@ import numpy as np
 from .gpu import Gpu
 @dataclass
 class Bot:
-    sims: int = 128; horizon: int = 16; ban: int = 0; c: float = 0.25
+    sims: int = 128; horizon: int = 4; ban: int = 0; c: float = 0.25
     def raw(s): return np.array([s.sims, s.horizon, s.ban], np.int32).tobytes() + np.float32(s.c).tobytes()
 W, L, H = 11, 17, 5
 MAP = W * L * 4

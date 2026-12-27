@@ -30,12 +30,12 @@ def fun(o):
     p = dict(depth=(c(v["think"], .5, .8) * c(v["look"], .5, .7)) ** .5, builds=(c(v["variety"], .2, .8) * c(v["build"], .5, .9)) ** .5, lasting=c(v["lasting"], 0, .2),
              fresh=(1 - v["stale_end"]) * (1 - v["repeats"]) + 1e-3, luck=(c(1 - v["luck"], 0, .35) * c(v["skill"], .2, .7)) ** .5, choices=c(v["choices"], 1, 4), comeback=c(v["comeback"], 0, .3))
     return 100 * float(np.prod([p[k] ** w for k, w in WEIGHTS.items()])), p
-def card(mech="base", defs=(), per=256, sims=128, hor=16, seed=1, A=None):
+def card(mech="base", defs=(), per=256, sims=128, hor=4, seed=1, A=None):
     A = A or Arena(mech, defs); b = Bot(sims, hor); big = Bot(4 * sims, hor)
-    arms = dict(self1=(b, b, .5), self2=(b, b, .5), luck=(b, b, 1.), think=(big, b, .5), skill=(big, b, 0.), look=(b, Bot(sims, hor // 4), .5),
+    arms = dict(self1=(b, b, .5), self2=(b, b, .5), luck=(b, b, 1.), think=(big, b, .5), skill=(big, b, 0.), look=(b, Bot(sims, 1), .5), further=(Bot(sims, 2 * hor), b, .5),
                 build=(b, Bot(sims, hor, NOWALL | FLAT), .5), breaks=(b, Bot(sims, hor, NOBREAK), .5), wide=(b, Bot(sims, hor, NARROW), .5))
     res = dict(zip(arms, A.play(list(arms.values()), per, seed))); o = {}
-    for k in ("luck", "think", "skill", "look", "build", "breaks", "wide"): o[k] = rate(res[k].a)
+    for k in ("luck", "think", "skill", "look", "further", "build", "breaks", "wide"): o[k] = rate(res[k].a)
     S = [res["self1"], res["self2"]]; cat = lambda f: np.concatenate([f(r) for r in S])
     o["draws"] = rate(cat(lambda r: (r.win == 2) * 1.)); o["stale_end"] = rate(cat(lambda r: (r.done != 1) * 1.)); o["repeats"] = rate(cat(lambda r: r.repeats / np.maximum(r.t, 1)))
     o["turns"] = rate(cat(lambda r: r.t)); o["points"] = rate(cat(lambda r: r.score.sum(1))); o["duels"] = rate(cat(lambda r: r.duels)); o["choices"] = rate(cat(lambda r: r.choices / np.maximum(r.decisions, 1)))
@@ -45,7 +45,7 @@ def card(mech="base", defs=(), per=256, sims=128, hor=16, seed=1, A=None):
     t1 = A.secs; o['lasting'] = lasting(A, b); A.secs += t1
     o = {k: (round(float(a), 4), round(float(c), 4)) for k, (a, c) in o.items()}; return o, A.secs
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(); p.add_argument("mech", nargs="?", default="base"); p.add_argument("--per", type=int, default=256); p.add_argument("--sims", type=int, default=128); p.add_argument("--hor", type=int, default=16); p.add_argument("--seed", type=int, default=1); p.add_argument("-D", action="append", default=[])
+    p = argparse.ArgumentParser(); p.add_argument("mech", nargs="?", default="base"); p.add_argument("--per", type=int, default=256); p.add_argument("--sims", type=int, default=128); p.add_argument("--hor", type=int, default=4); p.add_argument("--seed", type=int, default=1); p.add_argument("-D", action="append", default=[])
     a = p.parse_args(); o, secs = card(a.mech, a.D, a.per, a.sims, a.hor, a.seed)
     print(f"{a.mech} {a.D} sims {a.sims} horizon {a.hor}: {secs:.0f} s"); [print(f"  {k:10s} {v:8.3f} +- {e:.3f}") for k, (v, e) in o.items()]; f, parts = fun(o); print(f"FUN {f:.0f} / 100 ", {k: round(x, 2) for k, x in parts.items()})
     with open(pathlib.Path(__file__).resolve().parent.parent / "runs/cards.jsonl", "a") as f: f.write(json.dumps(dict(mech=a.mech, defs=a.D, sims=a.sims, hor=a.hor, per=a.per, seed=a.seed, secs=round(secs), card=o)) + "\n")

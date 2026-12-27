@@ -24,7 +24,7 @@ class H(http.server.BaseHTTPRequestHandler):
         q = json.loads(s.rfile.read(int(s.headers["Content-Length"]))); l = lib(q.get("mech", "base")); n = l.api_size(); st = C.create_string_buffer(n); enc = lambda: base64.b64encode(st.raw).decode()
         if "state" in q: st.raw = base64.b64decode(q["state"])[:n].ljust(n, b"\0")
         else: l.api_init(st)
-        sims = min(int(q.get("sims", 400)), 16000); hor = int(q.get("hor", 16)); sd = C.c_uint32(seed())
+        sims = min(int(q.get("sims", 400)), 16000); hor = int(q.get("hor", 4)); sd = C.c_uint32(seed())
         if s.path == "/new": return s.out(json.dumps(dict(state=enc())).encode())
         if s.path == "/preview": l.api_preview(st, 0, int(q["act"])); return s.out(json.dumps(dict(state=enc())).encode())
         if s.path == "/turn":
