@@ -47,7 +47,7 @@ def card(mech="base", defs=(), per=256, sims=128, hor=4, seed=1, A=None):
     m = np.concatenate([r.map for r in S]); o["variety"] = variety(m); t = (m[..., None] >> (3 * np.arange(H))) & 7
     o["pieces"] = rate((t > 0).sum((1, 2, 3))); o["ramps"] = rate((t > 1).sum((1, 2, 3))); o["high"] = rate((t[..., 1:] > 0).sum((1, 2, 3)) / np.maximum((t > 0).sum((1, 2, 3)), 1))
     f = cat(lambda r: r.first); w = cat(lambda r: r.win); ok = (f < 2) & (w < 2); o["comeback"] = rate((f[ok] != w[ok]) * 1.) if ok.sum() > 9 else (0., 1.)
-    t1 = A.secs; o['lasting'] = lasting(A, b); A.secs += t1
+    t1 = A.secs; o['lasting'] = lasting(A, b, seed=100 + seed); A.secs += t1
     o = {k: (round(float(a), 4), round(float(c), 4)) for k, (a, c) in o.items()}; return o, A.secs
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("mech", nargs="?", default="base"); p.add_argument("--per", type=int, default=256); p.add_argument("--sims", type=int, default=128); p.add_argument("--hor", type=int, default=4); p.add_argument("--seed", type=int, default=1); p.add_argument("-D", action="append", default=[])

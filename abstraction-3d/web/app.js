@@ -1,4 +1,4 @@
-const W=11,L=17,H=5,$=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),COL=['#4da3ff','#ff7a59'];
+let L=17;const LEN={},W=11,H=5,$=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),COL=['#4da3ff','#ff7a59'];
 let mode='watch',frames=[],at=0,playing=true,last=0,run=0,cur=null,base=null,act=0n,nb=0,tool='move',lv=1,dir=2,hover=null,busy=false,tossT=0;
 const DX=[1,-1,0,0,1,1,-1,-1,0],DZ=[0,0,1,-1,1,-1,1,-1,0];
 function parse(b64,ev=0,ms){const b=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),v=new DataView(b.buffer),o=W*L*4,i=k=>v.getInt8(k);
@@ -42,4 +42,4 @@ const seg=(id,f)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)ret
 seg('mode',d=>{mode=d.m;$('watch').hidden=mode!=='watch';$('play').hidden=mode!=='play';cur=null;mode==='watch'?watch():fresh()});seg('tool',d=>tool=d.t);seg('lv',d=>lv=+d.l);
 $('turn').onclick=()=>{dir=[3,2,0,1][dir];$('dir').textContent=['↑','↓','→','←'][dir]};$('dir').textContent='→';$('undo').onclick=()=>{act=0n;nb=0;cur=base;draw()};$('wait').onclick=()=>go(mk(0,0,0));
 $('new').onclick=()=>{cur=null;mode==='watch'?watch():fresh()};$('pp').onclick=()=>{playing=!playing;$('pp').textContent=playing?'Pause':'Resume'};$('seek').oninput=e=>{playing=false;$('pp').textContent='Resume';show(+e.target.value)};
-new ResizeObserver(size).observe(cv.parentElement);size();fetch('/rules').then(r=>r.json()).then(q=>{q.forEach(([k,t])=>$('mech').add(new Option(t.replace(/\.$/,''),k)));$('mech').onchange=$('new').onclick;watch()});requestAnimationFrame(loop);
+new ResizeObserver(size).observe(cv.parentElement);size();fetch('/rules').then(r=>r.json()).then(q=>{q.forEach(([k,t,n])=>{LEN[k]=n;$('mech').add(new Option(t.replace(/\.$/,''),k))});$('mech').onchange=()=>{L=LEN[$('mech').value];size();$('new').onclick()};watch()});requestAnimationFrame(loop);

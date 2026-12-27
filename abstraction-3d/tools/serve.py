@@ -9,6 +9,7 @@ def build(mech):
     l = C.CDLL(str(out)); l.api_bot.restype = C.c_uint64; l.api_bot.argtypes = [C.c_char_p, C.c_int, C.c_int, C.c_int, C.c_uint32]
     l.api_turn.argtypes = [C.c_char_p, C.c_uint64, C.c_uint64, C.c_float, C.POINTER(C.c_uint32)]; l.api_preview.argtypes = [C.c_char_p, C.c_int, C.c_uint64]; return l
 LIBS = {}
+def long(m): return next((int(l.split()[2]) for l in (ROOT / 'mech' / f'{m}.h').read_text(encoding='utf8').splitlines() if l.startswith('#define L ')), 17)   # map length
 def lib(m): m = m if (ROOT / "mech" / f"{m}.h").exists() and m.replace("-", "_").isidentifier() else "base"; LIBS[m] = LIBS.get(m) or build(m); return LIBS[m]
 seed = lambda: random.getrandbits(32)
 class H(http.server.BaseHTTPRequestHandler):
@@ -17,7 +18,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def out(s, b, t="application/json"): s.send_response(200); s.send_header("Content-Type", t); s.send_header("Cache-Control", "no-store"); s.end_headers(); s.wfile.write(b)
     def do_GET(s):
         f = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}.get(s.path.split("?")[0])
-        if s.path == "/rules": return s.out(json.dumps([[m.stem, m.read_text(encoding="utf8").splitlines()[0][3:]] for m in sorted((ROOT / "mech").glob("*.h"), key=lambda m: (m.stem != "base", m.stem))]).encode())
+        if s.path == "/rules": return s.out(json.dumps([[m.stem, m.read_text(encoding="utf8").splitlines()[0][3:], long(m.stem)] for m in sorted((ROOT / "mech").glob("*.h"), key=lambda m: (m.stem != "base", m.stem))]).encode())
         if not f: return s.send_error(404)
         s.out((ROOT / "web" / f).read_bytes(), {"html": "text/html", "js": "text/javascript", "css": "text/css"}[f.split(".")[-1]] + "; charset=utf-8")
     def do_POST(s):
@@ -35,7 +36,7 @@ class H(http.server.BaseHTTPRequestHandler):
             try:
                 for _ in range(900):
                     s.wfile.write((json.dumps(dict(state=enc(), ev=e)) + "\n").encode()); s.wfile.flush()
-                    if st.raw[768]: break
+                    if st.raw[44 * long(q.get('mech', 'base')) + 20]: break
                     e = l.api_turn(st, l.api_bot(st, 0, sims, hor, seed()), l.api_bot(st, 1, sims, hor, seed()), .5, C.byref(sd))
             except OSError: pass
             return

@@ -20,8 +20,8 @@ class Cpu:
         names = [ROOT / "core" / f for f in ("cpu.cpp", "kernel.cu", "rules.h", "search.h", "hooks.h")] + [ROOT / "mech" / f"{mech}.h"]
         h = hashlib.sha1("\0".join([p.read_text(encoding="utf8") for p in names] + list(defs)).encode()).hexdigest()[:16]; d = ROOT / "runs/cache" / h; f = d / "cpu.dll"
         if not f.exists():
-            d.mkdir(parents=True, exist_ok=True); (d / "mech.h").write_bytes(names[-1].read_bytes())
-            subprocess.run(["g++", "-O3", "-march=native", "-ffast-math", "-w", "-std=c++17", "-shared", "-static", f"-I{d}", f"-I{ROOT / 'core'}", *[f"-D{x}" for x in defs], str(names[0]), "-o", str(f)], check=True)
+            d.mkdir(parents=True, exist_ok=True); (d / "mech.h").write_text(names[-1].read_text(encoding="utf8") + "".join("#define " + x.replace("=", " ", 1) + "\n" for x in defs), encoding="utf8")
+            subprocess.run(["g++", "-O3", "-march=native", "-ffast-math", "-w", "-std=c++17", "-shared", "-static", f"-I{d}", f"-I{ROOT / 'core'}", str(names[0]), "-o", str(f)], check=True)
         self.d = C.CDLL(str(f)); self.mem = []; o = self.alloc(20); self.run("ksizes", 1, 1, o); self.S, self.R, self.N, self.P, self.F = np.frombuffer(self.get(o, 20), np.int32)
         self.limit = 8; self.d.set_limit(8)
     def alloc(self, n): b = np.empty(int(n) + 64, np.uint8); self.mem.append(b); return C.c_uint64((b.ctypes.data + 63) & ~63)

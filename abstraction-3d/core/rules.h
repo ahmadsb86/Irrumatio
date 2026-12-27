@@ -60,7 +60,24 @@ struct Qe { u16 cell, t; };
 #else
 #define ST_Q
 #endif
-#define MECH_STATE ST_CAP ST_Q
+#ifdef SCAR
+struct Sc { u16 cell,till; };
+#define ST_SC Sc sc[16]; u8 sn;          // spots where nothing can be built yet
+#else
+#define ST_SC
+#endif
+#ifdef CHARGE
+#ifndef STORE
+#define STORE 6
+#endif
+#define ST_CH u8 ch[2];                 // builds in hand; one comes back every CHARGE turns
+#else
+#define ST_CH
+#endif
+#ifndef EXTRA
+#define EXTRA 3                         // builds a turn besides the piece walked onto
+#endif
+#define MECH_STATE ST_CAP ST_Q ST_SC ST_CH
 struct S { u32 c[CELLS]; Pl p[2]; Fl f[2]; u8 score[2]; u8 done; u8 win; u16 t; u16 since; MECH_STATE };
 
 // directions: 0 +x, 1 -x, 2 +z, 3 -z, then diagonals; 8 = own column
@@ -117,9 +134,14 @@ HD bool connects(const S& s,int x,int z,int y,int t){
   int f=t-RAMP; if(get(s,x,z,y-1)==FLOOR) return true;
   int bx=x-DX(f),bz=z-DZ(f); int n=get(s,bx,bz,y-1); if(n==FLOOR||n==t) return true;
   return get(s,x+DX(f),z+DZ(f),y+1)==t; }
+HD bool scarred(const S& s,int x,int z,int y){
+#ifdef SCAR
+  int c=(z*W+x)*H+y; for(int i=0;i<16;i++) if(s.sc[i].cell==c&&s.sc[i].till>s.t) return true;
+#endif
+  return false; }
 HD bool canBuild(const S& s,int x,int z,int y,int t){
   if(!in(x,z)||y<0||y>=H||(t>=RAMP&&y<1)) return false;
-  if(get(s,x,z,y)) return false;
+  if(get(s,x,z,y)||scarred(s,x,z,y)) return false;
   if(t>=RAMP) for(int q=0;q<2;q++) if(!s.p[q].out&&s.p[q].x==x&&s.p[q].z==z&&s.p[q].y==y-1) return false;
   return connects(s,x,z,y,t); }
 
@@ -136,6 +158,8 @@ struct Pend { u8 x,z,y,t; };
 HD int stock(const S& s,int p){   // pieces p may still place
 #if defined(CAP)&&!defined(OLDEST)
   return CAP-s.cnt[p];
+#elif defined(CHARGE)
+  return s.ch[p];
 #else
   return 99;
 #endif
@@ -143,7 +167,7 @@ HD int stock(const S& s,int p){   // pieces p may still place
 // One player's builds for the turn, checked in order on a scratch copy of the map.
 HD int plan(const S& s,S& w,int p,Act a,Pend* o){
   int n=0; const Pl& q=s.p[p]; if(q.out) return 0; int left=stock(s,p);
-  for(int i=0;i<aNb(a);i++){ int b=aB(a,i); int d=b&15,y=q.y-1+((b>>4)&3),t=(b>>6)&7; if(d>8||t<1||t>5) continue;
+  for(int i=0;i<aNb(a)&&n<EXTRA;i++){ int b=aB(a,i); int d=b&15,y=q.y-1+((b>>4)&3),t=(b>>6)&7; if(d>8||t<1||t>5) continue;
     int x=q.x+DX(d),z=q.z+DZ(d);
     if(n<left&&canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } }
   if(aKind(a)==1){ int d=aDir(a),m=aMode(a); int x=q.x+DX(d),z=q.z+DZ(d); int E=exitE(get(w,q.x,q.z,q.y),q.y,d);
@@ -199,7 +223,7 @@ HD int turn(S& s,Act a0,Act a1,float toss,Rng& r){
   // breaks, then falls
   bool broke=false;
   for(int p=0;p<2;p++) if(!s.p[p].out&&aKind(a[p])==2){ int d=aDir(a[p]),y=s.p[p].y-1+aMode(a[p]); if(d>8) continue;
-    int x=s.p[p].x+DX(d),z=s.p[p].z+DZ(d); if(in(x,z)&&y>=0&&y<H&&!isHome(x,z,y)&&get(s,x,z,y)){ int w=owner(s,x,z,y); put(s,x,z,y,0,0); mechGone(s,w,x,z,y); broke=true; } }
+    int x=s.p[p].x+DX(d),z=s.p[p].z+DZ(d); if(in(x,z)&&y>=0&&y<H&&!isHome(x,z,y)&&get(s,x,z,y)){ breakPiece(s,x,z,y); broke=true; } }
   mechAfterMove(s,broke);
   for(int p=0;p<2;p++) settle(s,p);
   for(int f=0;f<2;f++) if(s.f[f].st==2){ int y=s.f[f].y; while(y>=0&&!get(s,s.f[f].x,s.f[f].z,y)) y--; if(y<0) sendHome(s,f); else s.f[f].y=y; }

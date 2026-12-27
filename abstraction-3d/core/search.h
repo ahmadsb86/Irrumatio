@@ -14,7 +14,7 @@
 // Walking map: turns to each home from every cell, over what stands now plus floors and
 // ramps still to be built (dearer when builds are limited). Made once a turn, for both bots.
 struct Field { u8 d[2][CELLS*H]; };
-#ifdef CAP
+#if defined(CAP)||defined(CHARGE)
 #define NEWCOST 2
 #else
 #define NEWCOST 1
@@ -22,6 +22,10 @@ struct Field { u8 d[2][CELLS*H]; };
 HD int cid(int x,int z,int y){ return (z*W+x)*H+y; }
 HD void makeField(const S& s,Field& f){
   for(int k=0;k<2;k++){ for(int i=0;i<CELLS*H;i++) f.d[k][i]=99; f.d[k][cid(CX,homeZ(k),0)]=0; }
+  u32 no[CELLS]; for(int i=0;i<CELLS;i++) no[i]=0;
+#ifdef SCAR
+  for(int i=0;i<16;i++) if(s.sc[i].till>s.t) no[s.sc[i].cell/H]|=1u<<(s.sc[i].cell%H);
+#endif
   for(int pass=0;pass<8;pass++){ bool ch=false;
     for(int jz=0;jz<L;jz++){ int z=pass&1?L-1-jz:jz; for(int x=0;x<W;x++) for(int y=0;y<H;y++){
       int t=get(s,x,z,y),i=cid(x,z,y); int a=f.d[0][i],b=f.d[1][i];
@@ -30,8 +34,8 @@ HD void makeField(const S& s,Field& f){
         if(v==-2) continue;
         if(v>=0){ int j=cid(nx,nz,v),A=f.d[0][j]+1,B=f.d[1][j]+1; if(A<a)a=A; if(B<b)b=B; }
         if(E&1) continue; int e=E/2;
-        if(v!=e&&e<H){ int j=cid(nx,nz,e),A=f.d[0][j]+NEWCOST,B=f.d[1][j]+NEWCOST; if(A<a)a=A; if(B<b)b=B; }
-        if(d<4&&e+1<H&&!get(s,nx,nz,e+1)){ int j=cid(nx,nz,e+1),A=f.d[0][j]+NEWCOST,B=f.d[1][j]+NEWCOST; if(A<a)a=A; if(B<b)b=B; } }
+        if(v!=e&&e<H&&!(no[nz*W+nx]>>e&1)){ int j=cid(nx,nz,e),A=f.d[0][j]+NEWCOST,B=f.d[1][j]+NEWCOST; if(A<a)a=A; if(B<b)b=B; }
+        if(d<4&&e+1<H&&!get(s,nx,nz,e+1)&&!(no[nz*W+nx]>>(e+1)&1)){ int j=cid(nx,nz,e+1),A=f.d[0][j]+NEWCOST,B=f.d[1][j]+NEWCOST; if(A<a)a=A; if(B<b)b=B; } }
       if(a<f.d[0][i]||b<f.d[1][i]){ f.d[0][i]=a; f.d[1][i]=b; ch=true; } } }
     if(!ch) break; } }
 HD int toHome(const Field& f,int k,int x,int z,int y){ return f.d[k][cid(x,z,y)]; }

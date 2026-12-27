@@ -6,6 +6,12 @@ HD void mechInit(S& s){
 #ifdef QN
   s.qn[0]=s.qn[1]=0;
 #endif
+#ifdef SCAR
+  s.sn=0; for(int i=0;i<16;i++) s.sc[i].cell=s.sc[i].till=0;
+#endif
+#ifdef CHARGE
+  s.ch[0]=s.ch[1]=STORE;
+#endif
 }
 HD void mechBeforeMove(S& s,Act* a,Rng& r){}
 // A piece of `who` left the map (broken, expired or fallen).
@@ -20,7 +26,23 @@ HD void mechGone(S& s,int who,int x,int z,int y){
 #ifdef QN
 HD void dropOldest(S& s,int p){ int c=s.q[p][0].cell; int y=c%H,x=(c/H)%W,z=c/H/W; put(s,x,z,y,0,0); mechGone(s,p,x,z,y); }
 #endif
+// A piece is broken on purpose.
+HD void breakOne(S& s,int x,int z,int y){
+  int w=owner(s,x,z,y); put(s,x,z,y,0,0); mechGone(s,w,x,z,y);
+#ifdef SCAR
+  Sc& e=s.sc[s.sn]; e.cell=(u16)((z*W+x)*H+y); e.till=s.t+1+SCAR; s.sn=(s.sn+1)&15;
+#endif
+}
+HD void breakPiece(S& s,int x,int z,int y){
+  breakOne(s,x,z,y);
+#ifdef WIDEBREAK   // the pieces beside it on the same level go too
+  for(int a=0;a<4;a++){ int nx=x+DX(a),nz=z+DZ(a); if(in(nx,nz)&&!isHome(nx,nz,y)&&get(s,nx,nz,y)) breakOne(s,nx,nz,y); }
+#endif
+}
 HD void mechBuilt(S& s,int p,int x,int z,int y){
+#ifdef CHARGE
+  if(s.ch[p]) s.ch[p]--;
+#endif
 #ifdef CAP
   s.cnt[p]++;
 #endif
@@ -48,6 +70,9 @@ HD void collapse(S& s){
   for(int i=0;i<CELLS;i++) for(int y=0;y<H;y++) if(pc(s.c[i],y)&&!(ok[i]>>y&1)){ int x=i%W,z=i/W,w=owner(s,x,z,y); put(s,x,z,y,0,0); mechGone(s,w,x,z,y); } }
 #endif
 HD void mechAfterMove(S& s,bool broke){
+#ifdef CHARGE
+  if(s.t%CHARGE==0) for(int p=0;p<2;p++) if(s.ch[p]<STORE) s.ch[p]++;
+#endif
 #ifdef LIFE
   for(int p=0;p<2;p++) while(s.qn[p]&&s.t-s.q[p][0].t>=LIFE) dropOldest(s,p);
 #endif
@@ -63,12 +88,6 @@ HD void mechPoint(S& s){
 #endif
 }
 HD float mechDuel(const S& s,float toss){   // chance that player 0 wins
-#ifdef HIGH
-  if(s.p[0].y!=s.p[1].y) return s.p[0].y>s.p[1].y?1.0f:0.0f;
-#endif
-#ifdef OWNGROUND   // on your own piece against someone on a piece that is not theirs: you win
-  { const Pl& a=s.p[0]; const Pl& b=s.p[1]; int x=owner(s,a.x,a.z,a.y)==0,y=owner(s,b.x,b.z,b.y)==1; if(x!=y) return x?1.0f:0.0f; }
-#endif
   return toss; }
 HD void mechLose(S& s,int loser){ knockOut(s,loser,false); }
 HD bool mechScores(const S& s,int p){ return s.f[1-p].st==1&&s.p[p].x==CX&&s.p[p].z==homeZ(p)&&s.p[p].y==0; }

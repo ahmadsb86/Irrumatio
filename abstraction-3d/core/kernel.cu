@@ -38,5 +38,5 @@ extern "C" __global__ void kknock(S* st,int n,u32 seed,int* ok){
   for(int z=0;z<L;z++) for(int x=0;x<W;x++) for(int y=0;y<H;y++) if(get(s,x,z,y)&&!isHome(x,z,y)){
     bool under=false,near=false; for(int p=0;p<2;p++) if(!s.p[p].out){ if(s.p[p].x==x&&s.p[p].z==z&&s.p[p].y==y) under=true; if(imax(iabs(s.p[p].x-x),iabs(s.p[p].z-z))<=4) near=true; }
     if(under||!near) continue; if(rn(r,++cnt)==0){bx=x;bz=z;by=y;} }
-  if(cnt){ int w=owner(s,bx,bz,by); put(s,bx,bz,by,0,0); mechGone(s,w,bx,bz,by); ok[i]=1; } }
+  if(cnt){ breakPiece(s,bx,bz,by); ok[i]=1; } }
 extern "C" __global__ void kdone(const S* st,int n,u8* o,int maxt){ int i=blockIdx.x*blockDim.x+threadIdx.x; if(i<n) o[i]=st[i].done||st[i].t>=maxt; }

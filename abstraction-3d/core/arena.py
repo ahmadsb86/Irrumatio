@@ -1,6 +1,6 @@
 """Plays many whole matches at once on the graphics card. Every arm is one bot A against one bot B with its
 own toss luck; all arms run together in one batch, and seats swap every other game."""
-import ctypes as C, time
+import ctypes as C, os, time
 from dataclasses import dataclass
 import numpy as np
 from .gpu import Gpu
@@ -8,12 +8,12 @@ from .gpu import Gpu
 class Bot:
     sims: int = 128; horizon: int = 4; ban: int = 0; c: float = 0.25
     def raw(s): return np.array([s.sims, s.horizon, s.ban], np.int32).tobytes() + np.float32(s.c).tobytes()
-W, L, H = 11, 17, 5
+W, L, H = int(os.environ.get("GRID_W", 11)), int(os.environ.get("GRID_L", 17)), 5   # board size: set GRID_W / GRID_L before starting
 MAP = W * L * 4
 class Arena:
     def __init__(self, mech="base", defs=(), cpu=True):
         from .cpu import Cpu   # the processor finishes a report many times sooner: single long matches do not hold it up
-        self.g = (Cpu if cpu else Gpu)(mech, defs); self.chunk = 2000000000 if cpu else 64
+        self.g = (Cpu if cpu else Gpu)(mech, (*defs, *([f"W={W}", f"L={L}"] if (W, L) != (11, 17) else []))); self.chunk = 2000000000 if cpu else 64
     def play(self, arms, per=256, seed=1, maxt=900, log=0, start=None):
         """arms: list of (A, B, toss). Returns one Result per arm. Matches still going after maxt turns count as they stand."""
         g = self.g; g.free(); n = per * len(arms); cap = max(max(a.sims, b.sims) for a, b, _ in arms) + 2; tabn = 1
