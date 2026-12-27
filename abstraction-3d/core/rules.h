@@ -125,25 +125,32 @@ HD int step(const S& s,int x,int z,int y,int d){
   return enter(s.c[nz*W+nx],E,d); }
 
 // The game's connection rules (PlacementRules.candidates).
-HD bool connects(const S& s,int x,int z,int y,int t){
+// The piece at a cell; with OWNLINK, only pieces of `who` count as something to build onto.
+HD int mine(const S& s,int x,int z,int y,int who){
+  int t=get(s,x,z,y);
+#ifdef OWNLINK
+  if(t&&who>=0&&owner(s,x,z,y)!=who) return 0;
+#endif
+  return t; }
+HD bool connects(const S& s,int x,int z,int y,int t,int who){
   if(t==FLOOR){ for(int a=0;a<4;a++){ int nx=x+DX(a),nz=z+DZ(a);
-      int n=get(s,nx,nz,y); if(n==FLOOR) return true;
+      int n=mine(s,nx,nz,y,who); if(n==FLOOR) return true;
       if(n>=RAMP&&n-RAMP==opp(a)) return true;              // a ramp's high end
-      if(get(s,nx,nz,y+1)==RAMP+a) return true; }            // a ramp's low end
+      if(mine(s,nx,nz,y+1,who)==RAMP+a) return true; }            // a ramp's low end
     return false; }
-  int f=t-RAMP; if(get(s,x,z,y-1)==FLOOR) return true;
-  int bx=x-DX(f),bz=z-DZ(f); int n=get(s,bx,bz,y-1); if(n==FLOOR||n==t) return true;
-  return get(s,x+DX(f),z+DZ(f),y+1)==t; }
+  int f=t-RAMP; if(mine(s,x,z,y-1,who)==FLOOR) return true;
+  int bx=x-DX(f),bz=z-DZ(f); int n=mine(s,bx,bz,y-1,who); if(n==FLOOR||n==t) return true;
+  return mine(s,x+DX(f),z+DZ(f),y+1,who)==t; }
 HD bool scarred(const S& s,int x,int z,int y){
 #ifdef SCAR
   int c=(z*W+x)*H+y; for(int i=0;i<16;i++) if(s.sc[i].cell==c&&s.sc[i].till>s.t) return true;
 #endif
   return false; }
-HD bool canBuild(const S& s,int x,int z,int y,int t){
+HD bool canBuild(const S& s,int x,int z,int y,int t,int who=-1){
   if(!in(x,z)||y<0||y>=H||(t>=RAMP&&y<1)) return false;
   if(get(s,x,z,y)||scarred(s,x,z,y)) return false;
   if(t>=RAMP) for(int q=0;q<2;q++) if(!s.p[q].out&&s.p[q].x==x&&s.p[q].z==z&&s.p[q].y==y-1) return false;
-  return connects(s,x,z,y,t); }
+  return connects(s,x,z,y,t,who); }
 
 // An action: main move, attack flag, up to 3 extra builds (all in reach).
 // bits 0-1 kind (0 stay, 1 walk, 2 break, 3 mechanism), 2-5 direction, 6-7 mode / level,
@@ -169,10 +176,10 @@ HD int plan(const S& s,S& w,int p,Act a,Pend* o){
   int n=0; const Pl& q=s.p[p]; if(q.out) return 0; int left=stock(s,p);
   for(int i=0;i<aNb(a)&&n<EXTRA;i++){ int b=aB(a,i); int d=b&15,y=q.y-1+((b>>4)&3),t=(b>>6)&7; if(d>8||t<1||t>5) continue;
     int x=q.x+DX(d),z=q.z+DZ(d);
-    if(n<left&&canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } }
+    if(n<left&&canBuild(w,x,z,y,t,p)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } }
   if(aKind(a)==1){ int d=aDir(a),m=aMode(a); int x=q.x+DX(d),z=q.z+DZ(d); int E=exitE(get(w,q.x,q.z,q.y),q.y,d);
     if(!(E&1)&&m!=1){ int t=m==0?FLOOR:RAMP+d,y=E/2+(m==2); 
-      if(n<left&&(m==0||d<4)&&canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } } }
+      if(n<left&&(m==0||d<4)&&canBuild(w,x,z,y,t,p)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } } }
   return n; }
 
 HD void sendHome(S& s,int f){ s.f[f].st=0; s.f[f].x=CX; s.f[f].z=homeZ(f); s.f[f].y=0; s.f[f].tm=0; }
