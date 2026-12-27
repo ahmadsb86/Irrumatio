@@ -15,9 +15,8 @@ def _ck(r, what=""):
 def compile_ptx(mech="base", defs=()):
     _load()
     src = (ROOT / "core/kernel.cu").read_text(); names = {}
-    for f in ("rules.h", "search.h"): names[f] = (ROOT / "core" / f).read_text()
+    for f in ("rules.h", "search.h", "hooks.h"): names[f] = (ROOT / "core" / f).read_text()
     names["mech.h"] = (ROOT / "mech" / f"{mech}.h").read_text()
-    if mech != "base": names["base.h"] = (ROOT / "mech/base.h").read_text()
     opts = ["--gpu-architecture=sm_86", "-std=c++17", "--use_fast_math"] + [f"-D{d}" for d in defs]
     h = hashlib.sha1("\0".join([src, *names.values(), *opts]).encode()).hexdigest()[:16]
     cache = ROOT / "runs/cache"; cache.mkdir(parents=True, exist_ok=True); f = cache / f"{h}.cubin"
@@ -33,7 +32,7 @@ class Gpu:
     def __init__(self, mech="base", defs=()):
         _load(); _ck(_cu.cuInit(0)); d = C.c_int(); _cu.cuDeviceGet(C.byref(d), 0); self.ctx = C.c_void_p()
         _ck(_cu.cuCtxCreate_v2(C.byref(self.ctx), 4, d)); self.mod = C.c_void_p(); _ck(_cu.cuModuleLoadData(C.byref(self.mod), compile_ptx(mech, defs)), "load"); self.fn = {}; self.mem = []
-        o = self.alloc(16); self.run("ksizes", 1, 1, o); self.S, self.R, self.N, self.P = np.frombuffer(self.get(o, 16), np.int32)
+        o = self.alloc(20); self.run("ksizes", 1, 1, o); self.S, self.R, self.N, self.P, self.F = np.frombuffer(self.get(o, 20), np.int32)
     def alloc(self, n):
         p = C.c_uint64(); _ck(_cu.cuMemAlloc_v2(C.byref(p), C.c_size_t(int(n))), f"alloc {n/1e9:.2f} GB"); self.mem.append(p.value); return p
     def free(self):

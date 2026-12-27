@@ -15,22 +15,23 @@ __device__ void record(Rec& R,const S& s,int ev){
   R.duels+=ev&1; if(ev&12){ R.points++; if(R.first==2&&(ev&12)!=12) R.first=(ev&4)?0:1; }
   u32 h=posHash(s); bool rep=false; for(int k=0;k<16;k++) if(R.hist[k]==h) rep=true; R.repeats+=rep; R.hist[s.t&15]=h; if(s.done==2) R.capped=1; }
 // Every thread plays its own match at its own pace: `budget` looks ahead per launch, taking turns whenever both bots have decided.
-extern "C" __global__ void krun(S* st,Rec* rc,Prog* pg,Node* nodes,short* tab,u32* rng,int n,int cap,int tabn,const Side* sd,const float* toss,int budget,int maxt,Act* log,int logT,const int* live,int per){
+extern "C" __global__ void krun(S* st,Rec* rc,Prog* pg,Field* fd,Node* nodes,short* tab,u32* rng,int n,int cap,int tabn,const Side* sd,const float* toss,int budget,int maxt,Act* log,int logT,const int* live,int per){
   int j=blockIdx.x*blockDim.x+threadIdx.x; if(j>=n) return; int g=live[j]; S root=st[g]; if(root.done||root.t>=maxt) return;
-  Prog q=pg[g]; Rec& R=rc[g]; Node* nd=nodes+(size_t)g*cap; short* tb=tab+(size_t)g*tabn; Rng r,rt; r.s=rng[3*g]; rt.s=rng[3*g+2]; int arm=g/per;
+  Prog q=pg[g]; Field& F=fd[g]; Rec& R=rc[g]; Node* nd=nodes+(size_t)g*cap; short* tb=tab+(size_t)g*tabn; Rng r,rt; r.s=rng[3*g]; rt.s=rng[3*g+2]; int arm=g/per;
   while(budget>0&&!root.done&&root.t<maxt){
+    if(q.side==0&&q.k==0&&!q.a0){ makeField(root,F); q.a0=1; }
     int me=q.side; Side b=sd[2*arm+((me^g)&1)]; Act a=0; bool ready=true;
     if(!root.p[me].out){
       if(q.k==0){ for(int k=0;k<tabn;k++) tb[k]=0; nd[0].key=0; nd[0].n=0; nd[0].k[0]=nd[0].k[1]=0; q.used=1; }
       Cfg cf; cf.sims=b.sims; cf.horizon=b.horizon; cf.ban=b.ban; cf.c=b.c; int m=b.sims-q.k; if(m>budget) m=budget;
-      for(int k=0;k<m;k++) simulate(root,nd,tb,tabn-1,q.used,cap,me,cf,r);
+      for(int k=0;k<m;k++) simulate(root,F,nd,tb,tabn-1,q.used,cap,me,cf,r);
       budget-=m; q.k+=m; ready=q.k>=b.sims; if(ready) a=best(nd[0],me,R); }
     if(!ready) break; q.k=0;
     if(me==0){ q.a0=a; q.side=1; }
     else { q.side=0; budget--; float w=(g&1)?1.0f-toss[arm]:toss[arm]; if(log&&root.t<logT){ log[((size_t)g*logT+root.t)*2]=q.a0; log[((size_t)g*logT+root.t)*2+1]=a; }
-      int ev=turn(root,q.a0,a,w,rt); record(R,root,ev); } }
+      int ev=turn(root,q.a0,a,w,rt); record(R,root,ev); q.a0=0; } }
   st[g]=root; pg[g]=q; rng[3*g]=r.s; rng[3*g+2]=rt.s; }
-extern "C" __global__ void ksizes(int* o){ if(blockIdx.x==0&&threadIdx.x==0){ o[0]=sizeof(S); o[1]=sizeof(Rec); o[2]=sizeof(Node); o[3]=sizeof(Prog); } }
+extern "C" __global__ void ksizes(int* o){ if(blockIdx.x==0&&threadIdx.x==0){ o[0]=sizeof(S); o[1]=sizeof(Rec); o[2]=sizeof(Node); o[3]=sizeof(Prog); o[4]=sizeof(Field); } }
 // Lasting impact: from state i, take away one piece near a player, for the paired test.
 extern "C" __global__ void kknock(S* st,int n,u32 seed,int* ok){
   int i=blockIdx.x*blockDim.x+threadIdx.x; if(i>=n) return; S& s=st[i]; Rng r; r.s=mix(seed+i)|1; ok[i]=0; int cnt=0,bx=0,bz=0,by=0;

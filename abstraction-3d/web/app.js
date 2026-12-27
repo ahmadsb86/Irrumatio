@@ -4,7 +4,8 @@ const DX=[1,-1,0,0,1,1,-1,-1,0],DZ=[0,0,1,-1,1,-1,1,-1,0];
 function parse(b64,ev=0,ms){const b=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),v=new DataView(b.buffer),o=W*L*4,i=k=>v.getInt8(k);
   return{b64,ev,ms,c:new Uint32Array(b.buffer.slice(0,o)),p:[0,1].map(k=>({x:i(o+4*k),z:i(o+4*k+1),y:i(o+4*k+2),out:b[o+4*k+3]})),f:[0,1].map(k=>({x:i(o+8+5*k),z:i(o+9+5*k),y:i(o+10+5*k),st:b[o+11+5*k],tm:b[o+12+5*k]})),score:[b[o+18],b[o+19]],done:b[o+20],win:b[o+21],t:v.getUint16(o+22,true)}}
 const get=(s,x,z,y)=>x<0||z<0||x>=W||z>=L||y<0||y>=H?0:s.c[z*W+x]>>>(3*y)&7,own=(s,x,z,y)=>s.c[z*W+x]>>>(15+y)&1;
-const post=(u,o)=>fetch(u,{method:'POST',body:JSON.stringify(o)});
+const post=(u,o)=>fetch(u,{method:'POST',body:JSON.stringify({mech:$('mech').value||'base',...o})});
+const count=(s,p)=>{let n=0;for(let z=0;z<L;z++)for(let x=0;x<W;x++)for(let y=0;y<H;y++)if(get(s,x,z,y)&&own(s,x,z,y)===p&&!(y===0&&x===5&&(z===0||z===L-1)))n++;return n};
 // view: the long side runs left to right, tilted
 let k=30,ox=0,oy=0;const P=(x,z,y)=>[ox+(z*1.0+x*.45)*k,oy+(-x*.62-y*.62)*k+0];
 function size(){const r=cv.parentElement.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;g.setTransform(d,0,0,d,0,0);k=Math.min(r.width/(L+W*.45+1),r.height/(W*.62+H*.62+1.5));ox=(r.width-(L+W*.45)*k)/2+0*k;oy=(r.height+(W*.62+(H-1)*.62)*k)/2;draw()}
@@ -22,7 +23,7 @@ function draw(){const s=cur;g.clearRect(0,0,cv.width,cv.height);if(!s)return;g.l
   for(let x=W-1;x>=0;x--)for(let y=0;y<H;y++)for(let z=0;z<L;z++){const t=get(s,x,z,y);if(t)piece(s,x,z,y,t);
     s.p.forEach((p,i)=>{if(!p.out&&p.x===x&&p.z===z&&p.y===y){man(s,p,i);if(s.f[1-i].st===1)flag(x,z,hOf(s,p)+.5,1-i)}});s.f.forEach((f,i)=>{if(f.st!==1&&f.x===x&&f.z===z&&f.y===y)flag(x,z,hOf(s,f),i)})}
   if(mode==='play'&&hover&&!s.p[0].out){const h=hover;g.lineWidth=2;poly([P(h.x,h.z,h.y),P(h.x+1,h.z,h.y),P(h.x+1,h.z+1,h.y),P(h.x,h.z+1,h.y)],'rgba(255,255,255,.16)','#fff')}
-  const st=i=>s.p[i].out?`back in ${s.p[i].out}`:s.f[1-i].st===1?'has the flag':'';$('score').innerHTML=`<span style="color:var(--a)">Blue ${s.score[0]}</span> : <span style="color:var(--b)">${s.score[1]} Red</span> · turn ${s.t}`;
+  const st=i=>s.p[i].out?`back in ${s.p[i].out}`:s.f[1-i].st===1?'has the flag':'';$('score').innerHTML=`<span style="color:var(--a)">Blue ${s.score[0]}</span> : <span style="color:var(--b)">${s.score[1]} Red</span> · turn ${s.t} · builds <span style="color:var(--a)">${count(s,0)}</span> / <span style="color:var(--b)">${count(s,1)}</span>`;
   $('msg').textContent=[st(0)&&'Blue '+st(0),st(1)&&'Red '+st(1),s.done?(s.win===2?'Draw':(s.win?'Red':'Blue')+' wins'):'',s.ms!=null?`bot ${s.ms} ms`:''].filter(Boolean).join(' · ')}
 function note(ev){if(!ev)return;const cap=ev&12,w=cap?(cap===12?-1:cap===4?0:1):ev&2?0:1;const t=$('toss');t.textContent=cap?(w<0?'Both score':(w?'Red':'Blue')+' scores'):(w?'Red':'Blue')+' wins the duel';t.style.background=w<0?'#fff':COL[w];t.className='show';clearTimeout(tossT);tossT=setTimeout(()=>t.className='',cap?700:350)}
 function show(i){at=i;cur=frames[i];$('seek').value=i;note(cur.ev);draw()}
@@ -41,4 +42,4 @@ const seg=(id,f)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)ret
 seg('mode',d=>{mode=d.m;$('watch').hidden=mode!=='watch';$('play').hidden=mode!=='play';cur=null;mode==='watch'?watch():fresh()});seg('tool',d=>tool=d.t);seg('lv',d=>lv=+d.l);
 $('turn').onclick=()=>{dir=[3,2,0,1][dir];$('dir').textContent=['↑','↓','→','←'][dir]};$('dir').textContent='→';$('undo').onclick=()=>{act=0n;nb=0;cur=base;draw()};$('wait').onclick=()=>go(mk(0,0,0));
 $('new').onclick=()=>{cur=null;mode==='watch'?watch():fresh()};$('pp').onclick=()=>{playing=!playing;$('pp').textContent=playing?'Pause':'Resume'};$('seek').oninput=e=>{playing=false;$('pp').textContent='Resume';show(+e.target.value)};
-new ResizeObserver(size).observe(cv.parentElement);size();watch();requestAnimationFrame(loop);
+new ResizeObserver(size).observe(cv.parentElement);size();fetch('/rules').then(r=>r.json()).then(q=>{q.forEach(([k,t])=>$('mech').add(new Option(t.replace(/\.$/,''),k)));$('mech').onchange=$('new').onclick;watch()});requestAnimationFrame(loop);

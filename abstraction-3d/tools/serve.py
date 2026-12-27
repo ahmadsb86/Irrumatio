@@ -17,6 +17,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def out(s, b, t="application/json"): s.send_response(200); s.send_header("Content-Type", t); s.send_header("Cache-Control", "no-store"); s.end_headers(); s.wfile.write(b)
     def do_GET(s):
         f = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}.get(s.path.split("?")[0])
+        if s.path == "/rules": return s.out(json.dumps([[m.stem, m.read_text(encoding="utf8").splitlines()[0][3:]] for m in sorted((ROOT / "mech").glob("*.h"), key=lambda m: (m.stem != "base", m.stem))]).encode())
         if not f: return s.send_error(404)
         s.out((ROOT / "web" / f).read_bytes(), {"html": "text/html", "js": "text/javascript", "css": "text/css"}[f.split(".")[-1]] + "; charset=utf-8")
     def do_POST(s):

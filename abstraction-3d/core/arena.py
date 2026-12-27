@@ -16,13 +16,13 @@ class Arena:
         """arms: list of (A, B, toss). Returns one Result per arm. Matches still going after maxt turns count as they stand."""
         g = self.g; g.free(); n = per * len(arms); cap = max(max(a.sims, b.sims) for a, b, _ in arms) + 2; tabn = 1
         while tabn < cap * 2: tabn *= 2
-        st = g.alloc(n * g.S); rc = g.alloc(n * g.R); rng = g.alloc(n * 12); nodes = g.alloc(n * cap * int(g.N)); tab = g.alloc(n * tabn * 2); pg = g.alloc(n * g.P); g.put(pg, bytes(n * int(g.P)))
+        st = g.alloc(n * g.S); rc = g.alloc(n * g.R); rng = g.alloc(n * 12); nodes = g.alloc(n * cap * int(g.N)); tab = g.alloc(n * tabn * 2); pg = g.alloc(n * g.P); g.put(pg, bytes(n * int(g.P))); fd = g.alloc(n * g.F)
         sd = g.alloc(32 * len(arms)); ts = g.alloc(4 * len(arms)); lv = g.alloc(4 * n); dn = g.alloc(n); lg = g.alloc(n * log * 16) if log else C.c_uint64(0)
         g.put(sd, b"".join(a.raw() + b.raw() for a, b, _ in arms)); g.put(ts, np.array([t for *_, t in arms], np.float32)); g.run("kinit", (n + 63) // 64, 64, st, rc, rng, n, seed)
         if start is not None: g.put(st, start)
         live = np.arange(n, dtype=np.int32); g.put(lv, live); t0 = time.time(); t = 0
         while len(live):
-            m = len(live); c0 = time.time(); g.run("krun", (m + 63) // 64, 64, st, rc, pg, nodes, tab, rng, m, cap, tabn, sd, ts, self.chunk, maxt, lg, log, lv, per); dt = time.time() - c0; t += 1
+            m = len(live); c0 = time.time(); g.run("krun", (m + 63) // 64, 64, st, rc, pg, fd, nodes, tab, rng, m, cap, tabn, sd, ts, self.chunk, maxt, lg, log, lv, per); dt = time.time() - c0; t += 1
             if dt > .2: self.chunk = max(16, int(self.chunk * .7))      # short bursts keep the desktop smooth
             elif dt < .1 and self.chunk < 20000: self.chunk = int(self.chunk * 1.4)
             if t % 4 == 0: g.run("kdone", (n + 63) // 64, 64, st, n, dn, maxt); live = np.nonzero(np.frombuffer(g.get(dn, n), np.uint8) == 0)[0].astype(np.int32); len(live) and g.put(lv, live)

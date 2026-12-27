@@ -11,5 +11,5 @@ X int api_can(const S* s,int x,int z,int y,int t){ return canBuild(*s,x,z,y,t); 
 X Act api_bot(const S* s,int me,int sims,int hor,u32 seed){
   if(s->p[me].out) return 0;
   static thread_local std::vector<Node> n; static thread_local std::vector<short> t; int tn=1; while(tn<sims*2+4) tn*=2; n.resize(sims+2); t.assign(tn,0);
-  Rng r{mix(seed)|1}; n[0].key=0; n[0].n=0; n[0].k[0]=n[0].k[1]=0; int used=1; Cfg c{sims,hor,0,0.25f}; for(int i=0;i<sims;i++) simulate(*s,n.data(),t.data(),tn-1,used,sims+2,me,c,r);
+  Rng r{mix(seed)|1}; n[0].key=0; n[0].n=0; n[0].k[0]=n[0].k[1]=0; int used=1; Field F; makeField(*s,F); Cfg c{sims,hor,0,0.25f}; for(int i=0;i<sims;i++) simulate(*s,F,n.data(),t.data(),tn-1,used,sims+2,me,c,r);
   int b=0; for(int i=1;i<n[0].k[me];i++) if(n[0].arm[me][i].n>n[0].arm[me][b].n) b=i; return n[0].arm[me][b].a; }

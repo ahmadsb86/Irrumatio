@@ -11,6 +11,7 @@
 #include <cstring>
 #define HD static inline
 #endif
+#include "mech.h"   // the variant's settings: only #defines
 typedef unsigned int u32; typedef unsigned long long u64; typedef unsigned short u16; typedef unsigned char u8; typedef signed char i8;
 
 #ifndef W
@@ -43,9 +44,23 @@ HD u32 mix(u32 h){ h^=h>>16; h*=0x85ebca6bu; h^=h>>13; h*=0xc2b2ae35u; h^=h>>16;
 
 struct Pl { i8 x,z,y; u8 out; };                 // out: turns until respawn, 0 = on the map
 struct Fl { i8 x,z,y; u8 st; u8 tm; };           // st: 0 home, 1 carried, 2 dropped
-#ifndef MECH_STATE
-#define MECH_STATE
+#ifdef LIFE
+#define QN 64
+#elif defined(OLDEST)
+#define QN (CAP+5)
 #endif
+#ifdef CAP
+#define ST_CAP u8 cnt[2];
+#else
+#define ST_CAP
+#endif
+#ifdef QN
+struct Qe { u16 cell, t; };
+#define ST_Q Qe q[2][QN]; u8 qn[2];     // each player's pieces, oldest first
+#else
+#define ST_Q
+#endif
+#define MECH_STATE ST_CAP ST_Q
 struct S { u32 c[CELLS]; Pl p[2]; Fl f[2]; u8 score[2]; u8 done; u8 win; u16 t; u16 since; MECH_STATE };
 
 // directions: 0 +x, 1 -x, 2 +z, 3 -z, then diagonals; 8 = own column
@@ -118,15 +133,22 @@ HD Act mk(int k,int d,int m,int atk){ return (Act)(k|(d<<2)|(m<<6)|(atk<<8)); }
 HD Act addB(Act a,int col,int lv,int t){ int n=aNb(a); if(n==3) return a; return (a+(1ull<<9))|((Act)(col|(lv<<4)|(t<<6))<<(11+9*n)); }
 
 struct Pend { u8 x,z,y,t; };
+HD int stock(const S& s,int p){   // pieces p may still place
+#if defined(CAP)&&!defined(OLDEST)
+  return CAP-s.cnt[p];
+#else
+  return 99;
+#endif
+}
 // One player's builds for the turn, checked in order on a scratch copy of the map.
 HD int plan(const S& s,S& w,int p,Act a,Pend* o){
-  int n=0; const Pl& q=s.p[p]; if(q.out) return 0;
+  int n=0; const Pl& q=s.p[p]; if(q.out) return 0; int left=stock(s,p);
   for(int i=0;i<aNb(a);i++){ int b=aB(a,i); int d=b&15,y=q.y-1+((b>>4)&3),t=(b>>6)&7; if(d>8||t<1||t>5) continue;
     int x=q.x+DX(d),z=q.z+DZ(d);
-    if(canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } }
+    if(n<left&&canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } }
   if(aKind(a)==1){ int d=aDir(a),m=aMode(a); int x=q.x+DX(d),z=q.z+DZ(d); int E=exitE(get(w,q.x,q.z,q.y),q.y,d);
     if(!(E&1)&&m!=1){ int t=m==0?FLOOR:RAMP+d,y=E/2+(m==2); 
-      if((m==0||d<4)&&canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } } }
+      if(n<left&&(m==0||d<4)&&canBuild(w,x,z,y,t)){ put(w,x,z,y,t,p); o[n].x=x;o[n].z=z;o[n].y=y;o[n].t=t;n++; } } }
   return n; }
 
 HD void sendHome(S& s,int f){ s.f[f].st=0; s.f[f].x=CX; s.f[f].z=homeZ(f); s.f[f].y=0; s.f[f].tm=0; }
@@ -146,7 +168,7 @@ HD bool reach(const S& s,const Pl& a,const Pl& b){
     int o=d<4?opp(d):11-d; return step(s,b.x,b.z,b.y,o)==a.y; }
   return false; }
 
-#include "mech.h"
+#include "hooks.h"
 
 HD void init(S& s){
   for(int i=0;i<CELLS;i++) s.c[i]=0;
@@ -169,15 +191,16 @@ HD int turn(S& s,Act a0,Act a1,float toss,Rng& r){
     int own=rnd(r)>>31;
     for(int i=0;i<n[0];i++) for(int j=0;j<n[1];j++) if(o[0][i].t&&o[1][j].t&&o[0][i].x==o[1][j].x&&o[0][i].z==o[1][j].z&&o[0][i].y==o[1][j].y){
       if(o[0][i].t!=o[1][j].t) o[0][i].t=o[1][j].t=0; else if(own) o[0][i].t=0; else o[1][j].t=0; }
-    for(int p=0;p<2;p++) for(int i=0;i<n[p];i++) if(o[p][i].t) put(s,o[p][i].x,o[p][i].z,o[p][i].y,o[p][i].t,p); }
+    for(int p=0;p<2;p++) for(int i=0;i<n[p];i++) if(o[p][i].t){ put(s,o[p][i].x,o[p][i].z,o[p][i].y,o[p][i].t,p); mechBuilt(s,p,o[p][i].x,o[p][i].z,o[p][i].y); } }
   mechBeforeMove(s,a,r);
   // moves, both from the same map
   { int ny[2]={-9,-9}; for(int p=0;p<2;p++) if(!s.p[p].out&&aKind(a[p])==1&&aDir(a[p])<8) ny[p]=step(s,s.p[p].x,s.p[p].z,s.p[p].y,aDir(a[p]));
     for(int p=0;p<2;p++) if(ny[p]>=0){ int d=aDir(a[p]); s.p[p].x+=DX(d); s.p[p].z+=DZ(d); s.p[p].y=ny[p]; } }
   // breaks, then falls
+  bool broke=false;
   for(int p=0;p<2;p++) if(!s.p[p].out&&aKind(a[p])==2){ int d=aDir(a[p]),y=s.p[p].y-1+aMode(a[p]); if(d>8) continue;
-    int x=s.p[p].x+DX(d),z=s.p[p].z+DZ(d); if(in(x,z)&&y>=0&&y<H&&!isHome(x,z,y)&&get(s,x,z,y)){ put(s,x,z,y,0,0); mechBroke(s,p,x,z,y); } }
-  mechAfterMove(s,a,r);
+    int x=s.p[p].x+DX(d),z=s.p[p].z+DZ(d); if(in(x,z)&&y>=0&&y<H&&!isHome(x,z,y)&&get(s,x,z,y)){ int w=owner(s,x,z,y); put(s,x,z,y,0,0); mechGone(s,w,x,z,y); broke=true; } }
+  mechAfterMove(s,broke);
   for(int p=0;p<2;p++) settle(s,p);
   for(int f=0;f<2;f++) if(s.f[f].st==2){ int y=s.f[f].y; while(y>=0&&!get(s,s.f[f].x,s.f[f].z,y)) y--; if(y<0) sendHome(s,f); else s.f[f].y=y; }
   // duel
