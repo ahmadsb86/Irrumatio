@@ -49,6 +49,8 @@ static func _sample(part: GeometryInstance3D) -> Node3D:
 		one.set_instance_transform(0, Transform3D.IDENTITY)
 		if one.use_colors:
 			one.set_instance_color(0, Color.WHITE)
+		if one.use_custom_data:
+			one.set_instance_custom_data(0, Color.WHITE)
 		size = field.mesh.get_aabb().size.length()
 		var many := MultiMeshInstance3D.new()
 		many.multimesh = one

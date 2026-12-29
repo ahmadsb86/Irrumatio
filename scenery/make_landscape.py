@@ -25,7 +25,8 @@ sys.path.insert(0, str(MODELS))
 import build  # noqa: E402  (models/build.py)
 import plants  # noqa: E402  (scenery/plants.py)
 
-RNG = np.random.default_rng(11)  # plants.py draws from it too
+RNG = np.random.default_rng(11)  # for plants.py alone, so new hills never move its trees
+OWN = np.random.default_rng(23)
 MIDDLE = np.array([11.5, 0.0])  # of the arena, x and z
 TO_SUN = np.array([0.312, 0.407, -0.858])  # as the Sun node in Main.tscn
 FLOOR = -37.0  # the ground under the arena
@@ -33,14 +34,19 @@ WATER = -37.6
 EDGE = 470.0
 LIP = 1.4  # metres from the water to the top of its low bank
 RIVER_END = 262.0  # metres from the middle, both ways
-SHADOW = np.array([0.3, 0.46, 0.58])  # what a shadow does to the ground's colour
+SHADOW = np.array([0.36, 0.5, 0.64])  # what a shadow does to the ground's colour
+HALF_SHADOW = (1 + SHADOW) / 2  # its soft rim, round the big rocks' shadows
 
 GRASS = build.rgb("#17796a")
 GRASS_DARK = build.rgb("#0f4f59")
-OLIVE = build.rgb("#4f8a4e")
-RUST = build.rgb("#5f6656")
-ROCK = build.rgb("#8c5c66")
-ROCK_DARK = build.rgb("#574a66")
+MOSS = build.rgb("#3f8a58")
+OLIVE = build.rgb("#5f8a45")
+DRY = build.rgb("#8a8350")
+RUST = build.rgb("#77584f")
+DAMP = build.rgb("#173f45")
+ROCK = build.rgb("#7f5570")
+ROCK_DARK = build.rgb("#56466a")
+ROCK_PALE = build.rgb("#9c6a74")
 CAVE_LIGHT = build.rgb("#f08a45")
 
 # Big rocks: model, x, z, height of its foot, size, turn in degrees.
@@ -95,18 +101,38 @@ def from_river(x, z):
 
 
 def ring_of_peaks(radius, count, low, high, width):
-    """Mountains round the arena: x, z, height, width of each."""
+    """Mountains round the arena, each with two lower shoulders: x, z, height, width,
+    where the ridges run (their number and turn) and the height it is cut flat at."""
     out = []
     for i in range(count):
-        a = (i + RNG.uniform(-0.3, 0.3)) * math.tau / count
-        r = radius * RNG.uniform(0.92, 1.1)
-        out.append(
-            (MIDDLE[0] + r * math.cos(a), r * math.sin(a), RNG.uniform(low, high), width * RNG.uniform(0.8, 1.25))
-        )
+        a = (i + OWN.uniform(-0.3, 0.3)) * math.tau / count
+        r = radius * OWN.uniform(0.92, 1.1)
+        x, z, tall = MIDDLE[0] + r * math.cos(a), r * math.sin(a), OWN.uniform(low, high)
+        wide = width * OWN.uniform(0.85, 1.2) * (0.65 + 0.35 * tall / high)
+        ridges, flat = OWN.integers(3, 6), 0.6 if i % 5 == 2 else 9.0
+        out.append((x, z, tall, wide, ridges, OWN.uniform(0, math.tau), flat * tall))
+        side = a + math.pi / 2 + OWN.uniform(-0.5, 0.5)
+        for way, near in ((1, OWN.uniform(0.4, 0.6)), (-1, OWN.uniform(0.4, 0.6))):
+            px, pz = x + way * near * wide * math.cos(side), z + way * near * wide * math.sin(side)
+            out.append((px, pz, tall * OWN.uniform(0.45, 0.8), wide * 0.62, 3, OWN.uniform(0, math.tau), 999.0))
     return out
 
 
-PEAKS = ring_of_peaks(255, 21, 22, 46, 54) + ring_of_peaks(390, 21, 52, 96, 92)
+PEAKS = ring_of_peaks(255, 15, 30, 62, 62) + ring_of_peaks(390, 17, 60, 118, 104)
+
+
+def mountains(x, z):
+    """Height above the plain. Ridges run down from each top, or it would be a cone."""
+    out = np.zeros_like(x)
+    for px, pz, tall, wide, ridges, turn, flat in PEAKS:
+        dx, dz = x - px, z - pz
+        away = np.hypot(dx, dz)
+        hit = np.flatnonzero(away < wide * 1.4)
+        a = np.arctan2(dz[hit], dx[hit]) + 0.012 * away[hit]
+        spread = 1 + 0.26 * np.abs(np.sin(ridges * a / 2 + turn)) ** 0.7 * 2 - 0.3 + 0.1 * np.sin(7 * a + 2 * turn)
+        near = np.maximum(1 - away[hit] / (wide * spread), 0)
+        out[hit] = np.maximum(out[hit], np.minimum(tall * near**1.25, flat + 3 * near))
+    return out
 
 
 def ground(x, z):
@@ -114,12 +140,8 @@ def ground(x, z):
     r = from_middle(x, z)
     h = FLOOR + 9 * smooth(45, 180, r)
     h = h + noise(x, z, 46) * (1.2 + 6.5 * smooth(35, 120, r)) + noise(x, z, 17, 9) * (0.5 + 1.3 * smooth(30, 90, r))
-    mountain = np.zeros_like(h)
-    for px, pz, high, width in PEAKS:
-        near = 1 - np.hypot(x - px, z - pz) / width
-        mountain = np.maximum(mountain, high * np.maximum(near, 0) ** 1.15)
-    # Broken flanks, or they would be plain cones.
-    h = h + mountain * (1 + 0.3 * noise(x, z, 27, 13)) + 0.12 * mountain * noise(x, z, 13, 25)
+    mountain = mountains(x, z)
+    h = h + mountain * (1 + 0.16 * noise(x, z, 27, 13)) + 0.07 * mountain * noise(x, z, 13, 25)
     for _, px, pz, foot, size, _ in ROCKS:
         h = h + (foot + 1.0 - h) * (1 - smooth(16 * size, 42 * size, np.hypot(x - px, z - pz)))
     h = np.maximum(h, WATER + 0.7)
@@ -144,20 +166,30 @@ def scatter():
             for off in (0, LIP):
                 fixed.append((x, river_line(x) + side * (river_half(x) + off)))
         x += np.interp(abs(x - MIDDLE[0]), [90, 220], [3.2, 6.5])
-    fixed += [(px, pz) for px, pz, _, _ in PEAKS]
+    for px, pz, _, wide, ridges, turn, _ in PEAKS:
+        fixed.append((px, pz))
+        for k in range(ridges):  # corners along each ridge keep its edge sharp
+            for share in (0.25, 0.5, 0.75):
+                a = ((k + 0.5) * math.pi - turn) * 2 / ridges - 0.012 * share * wide
+                fixed.append((px + share * wide * math.cos(a), pz + share * wide * math.sin(a)))
     fixed += [(EDGE * math.cos(a), EDGE * math.sin(a)) for a in np.linspace(0, math.tau, 48, endpoint=False)]
-    points = np.array(fixed)
-    room = np.full(len(points), 2.6)
-    for _ in range(26000):
-        a, r = RNG.uniform(0, math.tau), EDGE * RNG.uniform(0, 1) ** 0.8
+    points = np.empty((20000, 2))
+    room = np.full(len(points), 1.6)
+    n = 0
+    for p in fixed:
+        if n == 0 or np.hypot(*(points[:n] - p).T).min() > 1.0:
+            points[n], n = p, n + 1
+    first = n
+    for _ in range(90000):
+        a, r = OWN.uniform(0, math.tau), EDGE * OWN.uniform(0, 1) ** 0.7
         p = MIDDLE + r * np.array([math.cos(a), math.sin(a)])
-        gap = np.interp(r, [0, 45, 90, 200, 330, 470], [6.0, 5.2, 6.5, 12.5, 21.0, 40.0])
-        away = np.hypot(*(points - p).T)
-        if np.hypot(*p) < EDGE * 0.97 and np.all(away > np.maximum(room, gap * 0.5)) and away[len(fixed) :].min(
+        gap = np.interp(r, [0, 45, 90, 200, 330, 430, 470], [5.4, 4.7, 5.2, 9.5, 17.0, 26.0, 40.0])
+        away = np.hypot(points[:n, 0] - p[0], points[:n, 1] - p[1])
+        if np.hypot(*p) < EDGE * 0.97 and np.all(away > np.maximum(room[:n], gap * 0.45)) and away[first:].min(
             initial=1e9
         ) > gap:
-            points, room = np.vstack([points, p]), np.append(room, gap * 0.5)
-    return points
+            points[n], room[n], n = p, gap * 0.45, n + 1
+    return points[:n]
 
 
 def triangulate(p):
@@ -198,20 +230,50 @@ def mix(a, b, t):
     return a + (b - a) * np.asarray(t)[:, None]
 
 
+def strata(y, x, z):
+    """Which layer of rock shows at a height, 0 to 1: the same bands as in the big rocks."""
+    layer = np.floor((y + 1.5 * noise(x, z, 60, 80)) / 3.4).astype(int)
+    return LATTICE[layer % 64, 7] * 0.5 + 0.5
+
+
 def paint(tris):
+    """A colour for each facet, times soft light and damp for each corner."""
     at, up = tris.mean(1), build.normals_of(tris)[:, 1]
     x, y, z = at.T
-    r = from_middle(x, z)
+    r, bank = from_middle(x, z), from_river(x, z)
+    # Near the arena everything stays one dark green, so that the tiles read.
+    wild = smooth(26, 80, from_arena(x, z))
     c = mix(np.tile(GRASS_DARK, (len(at), 1)), GRASS, smooth(-0.5, 0.6, noise(x, z, 30, 3)))
-    c = mix(c, OLIVE, 0.65 * smooth(0.25, 0.6, noise(x, z, 38, 21)) * smooth(45, 85, r))
-    c = mix(c, RUST, 0.45 * smooth(0.3, 0.75, noise(x, z, 26, 40)) * smooth(55, 95, r))
-    rock = np.maximum(smooth(-14, 2, y), smooth(0.86, 0.68, up) * smooth(120, 200, r))
-    c = mix(c, mix(np.tile(ROCK_DARK, (len(at), 1)), ROCK, smooth(-0.4, 0.5, noise(x, z, 24, 50))), rock)
-    c = c * (0.66 + 0.34 * smooth(18, 70, from_arena(x, z)))[:, None]
-    c = c * (1 + RNG.uniform(-0.07, 0.07, len(at)))[:, None]
+    c = mix(c, MOSS, 0.7 * smooth(-0.05, 0.5, noise(x, z, 21, 33)) * (0.25 + 0.75 * wild))
+    c = mix(c, OLIVE, 0.6 * smooth(0.15, 0.6, noise(x, z, 38, 21)) * wild)
+    c = mix(c, DRY, 0.6 * smooth(0.42, 0.75, noise(x, z, 29, 40) + 0.25 * noise(x, z, 8, 11)) * wild)
+    c = mix(c, RUST, 0.55 * smooth(0.42, 0.8, noise(x, z, 24, 55) + 0.2 * noise(x, z, 9, 5)) * wild)
+    band = strata(y, x, z)
+    stone = mix(np.tile(ROCK_DARK, (len(at), 1)), ROCK, smooth(0.1, 0.6, band))
+    stone = mix(stone, ROCK_PALE, 0.7 * smooth(0.7, 0.95, band))
+    steep = 0.5 * smooth(0.93, 0.8, up) * smooth(60, 130, r)
+    c = mix(c, stone, np.maximum(steep, smooth(-24, -2, y + 5 * noise(x, z, 15, 60))) * smooth(3, 9, bank))
+    c = c * (1 + OWN.uniform(-1, 1, len(at)) * (0.045 + 0.05 * wild))[:, None]
+    corners = np.repeat(c[:, None], 3, 1).reshape(-1, 3)
+    # Hollows are darker and warmer, crests worn pale.
+    x, y, z = tris.reshape(-1, 3).T
+    low = hollow(x, z)
+    corners = corners * (1 - smooth(0.3, 4.5, low)[:, None] * [0.42, 0.34, 0.3])
+    corners = mix(corners, build.rgb("#b89a78"), 0.22 * smooth(0.5, 4, -low) * smooth(30, 90, from_arena(x, z)))
+    corners = mix(corners, DAMP, 0.75 * smooth(7, 0.5, from_river(x, z)) * (np.abs(x - MIDDLE[0]) < RIVER_END))
+    corners = corners * (0.62 + 0.38 * smooth(14, 85, from_arena(x, z)))[:, None]
     # Light falls out of the cave onto the ground before it.
     spill = np.hypot((x - 11.5) / 1.1, (z + 78) / 1.6)
-    return mix(c, CAVE_LIGHT, 0.85 * smooth(11, 2, spill))
+    return mix(corners, CAVE_LIGHT, 0.85 * smooth(12, 2, spill)).reshape(-1, 3, 3)
+
+
+def hollow(x, z):
+    """Metres a place lies below what is round it."""
+    here, out = ground(x, z), 0.0
+    for reach in (6.0, 15.0):
+        ring = [ground(x + reach * math.cos(a), z + reach * math.sin(a)) for a in np.arange(6) * math.tau / 6]
+        out = out + (np.mean(ring, 0) - here) / 2
+    return out
 
 
 # ---- Water ----
@@ -311,6 +373,21 @@ def fewer(p, most):
     return p
 
 
+def rock_shadows(points, foot):
+    """Outlines of a big rock's shadow, a few heights at a time so that its shape shows."""
+    levels = np.linspace(foot, points[:, 1].max() + 0.01, 7)
+    out = []
+    for low, high in zip(levels, levels[1:]):
+        slab = points[(points[:, 1] >= low - 2.5) & (points[:, 1] < high)]
+        out += shadows_of(slab, foot, 0) if len(slab) > 3 else []
+    return out
+
+
+def grown(outline, by):
+    ring = by * np.array([(math.cos(a), math.sin(a)) for a in np.arange(8) * math.tau / 8])
+    return fewer(hull((outline[:, None] + ring).reshape(-1, 2)), 10)
+
+
 def shadows_of(points, foot, crown):
     """Outlines on the ground (x, z) of the shadow of a thing: its crown and its stem."""
     fall = (points[:, 1] - foot)[:, None] / TO_SUN[1]
@@ -322,7 +399,7 @@ def shadows_of(points, foot, crown):
     return [fewer(hull(flat[high]), 7), fewer(hull(low), 4)]
 
 
-def drape(outline, land, colours, lift):
+def drape(outline, land, colours, lift, tone=SHADOW):
     """The part of the ground inside a convex outline, darker and lifted a little."""
     low, high = land[..., [0, 2]].min(1), land[..., [0, 2]].max(1)
     near = np.flatnonzero((high > outline.min(0)).all(1) & (low < outline.max(0)).all(1))
@@ -346,7 +423,7 @@ def drape(outline, land, colours, lift):
             tri = shape[[0, j, j + 1]]
             if np.linalg.norm(np.cross(tri[1] - tri[0], tri[2] - tri[0])) > 0.12:
                 out.append(tri + [0, lift, 0])
-                tint.append(colours[t] * SHADOW)
+                tint.append(colours[t].mean(0) * tone)
     return out, tint
 
 
@@ -417,24 +494,30 @@ def main():
     land = tris[(tris[..., 1] > WATER + 0.01).any(1)]
     colours = paint(land)
     parts = [land]
-    tints = [np.repeat(colours[:, None], 3, 1)]
+    tints = [colours]
     glow, glow_tints = [], []
     dark, dark_tints = [], []
     over_water = []
 
+    def cast(outline, lift, tone=SHADOW):
+        a, b = drape(outline, land, colours, lift, tone)
+        dark.extend(a)
+        dark_tints.extend(b)
+
     def shade(points3, foot, crown, lift):
         for outline in shadows_of(points3, foot, crown):
-            a, b = drape(outline, land, colours, lift)
-            dark.extend(a)
-            dark_tints.extend(b)
+            cast(outline, lift)
 
     for name, x, z, foot, size, turn in ROCKS:
         basis, at = placed(size, math.radians(turn), (x, foot, z))
         shape, tint = load(name)
         parts.append(shape @ basis.T + at)
         tints.append(tint)
-        shade(parts[-1].reshape(-1, 3), foot, 0, 0.12)
-        over_water += shadows_of(parts[-1].reshape(-1, 3), foot, 0)
+        outlines = rock_shadows(parts[-1].reshape(-1, 3), foot)
+        for outline in outlines:
+            cast(outline, 0.12)
+            cast(grown(outline, 1.8), 0.06, HALF_SHADOW)
+        over_water += outlines
         if (MODELS / f"{name}_glow.obj").exists():
             shape, tint = load(f"{name}_glow")
             glow.append(shape @ basis.T + at)
