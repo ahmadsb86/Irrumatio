@@ -1,7 +1,7 @@
 class_name PlayerHud
 extends RefCounted
 
-## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
+## The local player's HUD: minimap, stats (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
 ## speedometer, slide, credits, score, flags, hit markers / damage numbers / hit
 ## direction, the combat feed, the stun ring (in place of the crosshair),
@@ -12,6 +12,7 @@ extends RefCounted
 const IMPULSE_VIGNETTE_MS := 700
 
 var player: Player
+var minimap: Minimap
 var debug_hud: DebugHud
 var hit_box_overlay: HitBoxOverlay
 var knockback_vignette: KnockbackVignette
@@ -38,6 +39,8 @@ func _init(p_player: Player) -> void:
 	var hud := player.hud
 	hud.show()
 	crosshair = hud.get_node("CenterContainer") as Control
+	minimap = Minimap.new()
+	hud.add_child(minimap)
 	debug_hud = DebugHud.new(hud)
 	hit_box_overlay = HitBoxOverlay.new()
 	hud.add_child(hit_box_overlay)
@@ -76,6 +79,7 @@ func _init(p_player: Player) -> void:
 
 ## Call once per rendered frame.
 func update(delta: float) -> void:
+	minimap.update(player, delta)
 	debug_hud.update(delta, player.get_tree())
 	knockback_vignette.update(delta, player.movement.knocked_back, _vignette_color())
 	health_bar.update(player.health.current, delta)

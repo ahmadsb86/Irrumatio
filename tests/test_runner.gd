@@ -87,6 +87,9 @@ func _initialize() -> void:
 	var connection_tests := ConnectionTests.new(self)
 	for t: String in ConnectionTests.TESTS:
 		suites[t] = connection_tests
+	var minimap_tests := MinimapTests.new(self)
+	for t: String in MinimapTests.TESTS:
+		suites[t] = minimap_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

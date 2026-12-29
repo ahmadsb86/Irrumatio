@@ -112,9 +112,6 @@ func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	version += 1
 	if builder > 0 and not SeedLayout.is_seed_cell(cell):
 		owners[cell] = builder
-	TeamTint.dress(
-		node, builder, multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else SeedLayout.HOST_PEER
-	)
 	if not _quiet:
 		BuildFx.pop_in(node)
 	return true

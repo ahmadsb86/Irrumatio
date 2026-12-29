@@ -244,7 +244,10 @@ player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purp
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
-player/debug_hud.gd            DebugHud: top-left FPS / ping / player count          [owner only]
+player/debug_hud.gd            DebugHud: FPS / ping / player count, under the minimap [owner only]
+player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links [owner only]
+player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
+tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: 5 item slots (bat/fists, build tool, smoke, impulse, teleport) with keys + toast [owner only]
@@ -277,7 +280,6 @@ building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (ev
 building/seed_layout.gd        SeedLayout: spawn floors and mints, spawn cells/positions per peer id
 building/mint_network.gd       MintNetwork: which team's builds connect each mint
 building/mint_tile_fx.gd       MintTileFx: the mint tile's look, holder colour, payout pulse
-building/team_tint.gd          TeamTint: the other team's builds in red (every peer, no RPC)
 floor.tscn / floor.gd          Buildable floor (class_name Floor); collider is a BoxShape3D
 Ramp.tscn / ramp.gd            Buildable ramp (class_name Ramp, get_pointing()); convex wedge collider
 Items/*.tscn                   Simple held-item models (render layer 16)
@@ -289,7 +291,7 @@ tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, no slam damage, death + respawn
 tests/build_limit_tests.gd     Height limit, building never runs out
 tests/match_tests.gd           Flags, mints, match end, the server's side of the shop
-tests/match_view_tests.gd      MatchView, TeamTint
+tests/match_view_tests.gd      MatchView, builds the same purple for both teams
 tests/shop_tests.gd            ShopRules, buy screen, C / countdown wiring
 tests/teleport_tests.gd        Teleports: links, server checks, stepping through; teleport_smoke.gd: two processes
 tests/connection_tests.gd      Join addresses, the host's addresses, pause menu
@@ -354,7 +356,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Building is free and unlimited, only the height is limited
   (`PlacementRules.in_height_limit`, on client and server): from the spawn
   floors' level up to `BUILD_LEVELS` (4) above it. `BuildWorld.owners` keeps who
-  built each piece (also in the join snapshot): it decides mints and the tint.
+  built each piece (also in the join snapshot): it decides mints and
+  where teleports may stand. Both teams' pieces are the same purple.
 - Deletion: swinging the bat at a buildable (`MeleeHitArea.find_piece_cell`, a
   crosshair ray `BREAK_RANGE` long, longer than the build ray; player hits keep
   `RANGE`) sends `request_deletion(cell, heavy)`. The server checks sender,

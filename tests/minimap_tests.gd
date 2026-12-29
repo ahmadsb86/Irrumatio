@@ -1,0 +1,133 @@
+class_name MinimapTests
+extends RefCounted
+
+## The minimap: which tiles it draws for the builds (MinimapTiles), and the
+## panel itself (Minimap: its view, whose side is left, the links). Run by
+## tests/test_runner.gd.
+
+const TESTS: Array[String] = [
+	"test_minimap_levels",
+	"test_minimap_shows_topmost_piece",
+	"test_minimap_ramp_is_two_halves",
+	"test_minimap_bounds",
+	"test_minimap_tower_has_four_levels",
+	"test_minimap_follows_builds_and_links",
+	"test_minimap_own_spawn_is_left",
+]
+const GROUND := float(SeedLayout.LINE_Y)
+
+var t: TestRunner
+
+
+func _init(runner: TestRunner) -> void:
+	t = runner
+
+
+func test_minimap_levels() -> bool:
+	for step in MinimapTiles.LEVELS:
+		t.check_eq(MinimapTiles.level_of(GROUND + step), step, "%d m up is level %d" % [step, step])
+	var top := GROUND + PlacementRules.BUILD_LEVELS
+	t.check_eq(MinimapTiles.level_of(top), MinimapTiles.LEVELS - 1, "the highest floor shares the last level")
+	t.check_eq(MinimapTiles.level_of(GROUND - 3.0), 0, "nothing is below the first level")
+	return true
+
+
+func test_minimap_shows_topmost_piece() -> bool:
+	var tiles := (
+		MinimapTiles
+		. from_registry(
+			{
+				Vector3(3, GROUND + 2, 4): PlacementRules.FLOOR,
+				Vector3(3, GROUND, 4): PlacementRules.FLOOR,
+				Vector3(3, GROUND + 1, 4): BuildWorld.ramp_type(Vector3.RIGHT),
+			}
+		)
+	)
+	t.check_eq(tiles.size(), 1, "a stack is one tile")
+	t.check_eq(tiles[0].level, 2, "at the height of its top piece")
+	t.check_eq(tiles[0].rect, Rect2(2.5, 3.5, 1, 1), "over its cell, z down the board")
+	return true
+
+
+func test_minimap_ramp_is_two_halves() -> bool:
+	# Where the high half of a ramp in the cell (0, 0) lies.
+	var high_halves: Dictionary[Vector3, Rect2] = {
+		Vector3.RIGHT: Rect2(0, -0.5, 0.5, 1),
+		Vector3.LEFT: Rect2(-0.5, -0.5, 0.5, 1),
+		Vector3.BACK: Rect2(-0.5, 0, 1, 0.5),
+		Vector3.FORWARD: Rect2(-0.5, -0.5, 1, 0.5),
+	}
+	for dir in high_halves:
+		var tiles := MinimapTiles.from_registry({Vector3(0, GROUND + 2, 0): BuildWorld.ramp_type(dir)})
+		t.check_eq(tiles.size(), 2, "a ramp is two rectangles")
+		for tile in tiles:
+			var is_high := tile.rect.is_equal_approx(high_halves[dir])
+			t.check_eq(tile.level, 2 if is_high else 1, "ramp %s: half %s has its end's level" % [dir, tile.rect])
+		t.check(tiles[0].level != tiles[1].level, "ramp %s: one half is the high end" % dir)
+		t.check(not tiles[0].rect.intersects(tiles[1].rect), "the halves don't overlap")
+		t.check_eq(MinimapTiles.bounds(tiles), Rect2(-0.5, -0.5, 1, 1), "together they fill the cell")
+	return true
+
+
+func test_minimap_bounds() -> bool:
+	t.check_eq(MinimapTiles.bounds(MinimapTiles.from_registry({})), Rect2(), "no builds, no bounds")
+	var tiles := MinimapTiles.from_registry(
+		{Vector3(-2, GROUND, 5): PlacementRules.FLOOR, Vector3(4, GROUND, -1): PlacementRules.FLOOR}
+	)
+	t.check_eq(MinimapTiles.bounds(tiles), Rect2(-2.5, -1.5, 7, 7), "bounds reach round every tile")
+	return true
+
+
+func test_minimap_tower_has_four_levels() -> bool:
+	var registry: Dictionary = {}
+	for step in PlacementRules.BUILD_LEVELS + 1:
+		registry[Vector3(step, GROUND + step, 0)] = PlacementRules.FLOOR
+		if step > 0:
+			registry[Vector3(step, GROUND + step, 1)] = BuildWorld.ramp_type(Vector3.RIGHT)
+	var seen: Dictionary[int, bool] = {}
+	for tile in MinimapTiles.from_registry(registry):
+		seen[tile.level] = true
+	t.check_eq(seen.size(), MinimapTiles.LEVELS, "every height there is gives four shades")
+	return true
+
+
+func test_minimap_follows_builds_and_links() -> bool:
+	var map := t.player.player_hud.minimap
+	var world := BuildWorld.of(t)
+	map.update(t.player, 1.0)
+	var before := map.tiles.size()
+	t.check(map.view.encloses(Rect2(-0.5, -6, 24, 12)), "the whole arena is in view")
+	world.add_piece(Vector3(40, GROUND, 0), PlacementRules.FLOOR, 2)
+	for i in 20:
+		map.update(t.player, 1.0)
+	t.check_eq(map.tiles.size(), before + 1, "a new floor shows, whoever built it")
+	t.check(map.view.has_point(Vector2(40.5, 0)), "the view widens to a floor past the edge")
+	t.check(Rect2(Vector2.ZERO, Minimap.PANEL_SIZE).has_point(map.to_panel(Vector2(40.5, 0))), "it is on the panel")
+	var teleports := TeleportWorld.of(t)
+	for i in 2:
+		var piece := TeleportPiece.make(i + 1, TeleportPiece.ORTHO, 1)
+		piece.cell = Vector3(4 + i * 5, GROUND + i, 0)
+		teleports.place(piece)
+	map.update(t.player, 0.0)
+	t.check_eq(map.links.size(), 1, "a teleport connection shows")
+	teleports.lift(Vector3(4, GROUND, 0))
+	map.update(t.player, 0.0)
+	t.check_eq(map.links.size(), 0, "and goes when it is broken")
+	teleports.set_all([] as Array[TeleportPiece])
+	return true
+
+
+func test_minimap_own_spawn_is_left() -> bool:
+	var other := TestRunner.PLAYER_SCENE.instantiate() as Player
+	other.name = "2"
+	t.root.add_child(other)
+	for player: Player in [t.player, other]:
+		var map := Minimap.new()
+		map.update(player, 0.0)
+		var team := SeedLayout.team_of(str(player.name).to_int())
+		var own := map.to_panel(TeleportRules.flat(SeedLayout.team_spawn_cell(team)))
+		var far := map.to_panel(TeleportRules.flat(SeedLayout.team_spawn_cell(MatchRules.other_team(team))))
+		t.check(own.x < far.x and is_equal_approx(own.y, far.y), "team %d sees its own spawn on the left" % team)
+		map.free()
+	other.queue_free()
+	return true

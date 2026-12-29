@@ -63,8 +63,8 @@ void fragment() {
 	ALPHA = color.a;
 }
 """
-## A dark line round the silhouette, or a red one would sink into the other team's
-## red builds (TeamTint). The body grown along its normals by about the same
+## A dark line round the silhouette, so it stands out from whatever is
+## behind it. The body grown along its normals by about the same
 ## width on screen at any distance; the marks the silhouette left keep it outside.
 const OUTLINE_SHADER := """
 shader_type spatial;

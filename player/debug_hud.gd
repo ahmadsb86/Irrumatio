@@ -1,14 +1,15 @@
 class_name DebugHud
 extends RefCounted
 
-## Top-left stats in small spaced capitals, no panel: FPS with the 1% low,
+## Stats under the minimap, top left, in small spaced capitals, no panel: FPS with the 1% low,
 ## ping to the host (or HOST when this peer is the server) and how many
 ## players are in; a value turns amber or red only when it is poor. Local only: created
 ## for the player this peer controls; it only reads, never sends anything.
 
 const FRAME_BUFFER_SIZE := 1000
 const REFRESH_EVERY_FRAMES := 30
-const MARGIN := Vector2(16, 14)
+## Below the minimap.
+const GAP := 6.0
 const FONT_SIZE := 10
 const GOOD_FPS := 100
 const OK_FPS := 50
@@ -26,7 +27,7 @@ var _frame_times: Array[float] = []
 func _init(hud: CanvasLayer) -> void:
 	rows = VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.position = MARGIN
+	rows.position = Minimap.MARGIN + Vector2(0, Minimap.PANEL_SIZE.y + GAP)
 	rows.add_theme_constant_override("separation", 2)
 	hud.add_child(rows)
 	fps_label = HudStyle.caps(FONT_SIZE)

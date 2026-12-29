@@ -1,8 +1,8 @@
 class_name MatchViewTests
 extends RefCounted
 
-## What the world shows of the match (MatchView) and whose builds are tinted
-## (TeamTint). Run by tests/test_runner.gd. The test player "1" is the viewer
+## What the world shows of the match (MatchView) and that
+## both teams' builds look alike. Run by tests/test_runner.gd. The test player "1" is the viewer
 ## (team 0); player "2" is the other team.
 
 const TESTS: Array[String] = [
@@ -10,7 +10,7 @@ const TESTS: Array[String] = [
 	"test_carrier_is_marked_and_unmarked",
 	"test_own_body_is_never_marked",
 	"test_mints_are_dressed_and_redressed",
-	"test_only_enemy_builds_are_tinted",
+	"test_both_teams_build_the_same_purple",
 ]
 
 const OWN := 0
@@ -102,19 +102,22 @@ func test_mints_are_dressed_and_redressed() -> bool:
 	return true
 
 
-func test_only_enemy_builds_are_tinted() -> bool:
-	var plain := _override_of(_piece(0, 1))
-	t.check(plain == null, "a spawn floor or mint (no builder) keeps its look")
-	t.check(_override_of(_piece(1, 1)) == null, "your own build keeps its look")
-	t.check(_override_of(_piece(3, 2)) == null, "and a teammate's")
-	var piece := _piece(2, 1)
-	var tinted := _override_of(piece)
-	t.check(tinted != null, "an enemy's is tinted")
-	t.check(_override_of(_piece(2, 1)) == tinted, "all with one shared material")
-	BuildFx.mark_damaged(piece)
-	var damaged := _override_of(piece)
-	t.check(damaged != tinted, "damage doesn't touch the shared material")
-	t.check(damaged.albedo_color.get_luminance() < tinted.albedo_color.get_luminance() * 0.85, "and shows")
+func test_both_teams_build_the_same_purple() -> bool:
+	var world := BuildWorld.of(t)
+	var cells: Array[Vector3] = [Vector3(10, 1, 20), Vector3(12, 1, 20)]
+	for kind: String in [PlacementRules.FLOOR, BuildWorld.ramp_type(Vector3.RIGHT)]:
+		for i in cells.size():
+			t.check(world.add_piece(cells[i], kind, i + 1), "player %d builds a %s" % [i + 1, kind])
+			t.check_eq(world.owners.get(cells[i]), i + 1, "whose it is is still known")
+		var shared := _material_at(cells[0])
+		t.check(shared != null and _material_at(cells[1]) == shared, "both teams' look the same")
+		var plain := shared.albedo_color
+		for cell in cells:
+			world.mark_damaged(cell)
+			t.check(_material_at(cell).albedo_color != plain, "damage shows")
+		t.check_eq(shared.albedo_color, plain, "and leaves the shared material alone")
+		for cell in cells:
+			world.remove_piece(cell)
 	return true
 
 
@@ -142,14 +145,6 @@ func _owned(view: MatchView, cell: Vector3) -> float:
 	return _param(view, cell, "owned")
 
 
-# A loose floor as built by `builder`, dressed for the viewer `me`.
-func _piece(builder: int, me: int) -> Node3D:
-	var piece := (load("res://floor.tscn") as PackedScene).instantiate() as Node3D
-	t.root.add_child(piece)
-	piece.position = Vector3(0, 50, 0)
-	TeamTint.dress(piece, builder, me)
-	return piece
-
-
-func _override_of(piece: Node3D) -> StandardMaterial3D:
-	return (piece.get_node(Floor.MESH_PATH) as MeshInstance3D).material_override as StandardMaterial3D
+func _material_at(cell: Vector3) -> StandardMaterial3D:
+	var piece := BuildWorld.of(t).piece_at(cell)
+	return (piece.get_node(Floor.MESH_PATH) as MeshInstance3D).get_active_material(0) as StandardMaterial3D
