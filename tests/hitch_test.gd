@@ -30,6 +30,9 @@ static func start(main: Node) -> void:
 	if "--cost-test" in OS.get_cmdline_user_args():
 		CostTest.start(main)
 		return
+	if "--match-bench" in OS.get_cmdline_user_args():
+		MatchBench.start(main)
+		return
 	var test := HitchTest.new()
 	test.name = "HitchTest"
 	test._main = main

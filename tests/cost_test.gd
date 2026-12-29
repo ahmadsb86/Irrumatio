@@ -64,6 +64,9 @@ func _run() -> void:
 
 
 func _build() -> void:
+	if "--cost-match" in OS.get_cmdline_user_args():
+		MatchBench.build_board(me)
+		return
 	var spawn := SeedLayout.team_spawn_cell(0)
 	for x in range(1, 7):
 		for z in range(-1, 3):
