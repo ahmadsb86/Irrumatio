@@ -129,7 +129,7 @@ func test_server_checks_a_placement() -> bool:
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, 0))
 	t.check_eq(_world().pieces.size(), 0, "nothing in stock, nothing placed")
 	p._server_stock_teleports({TeleportPiece.CROSS: 2})
-	t.check_eq(p.held_items._teleport_counts[TeleportPiece.CROSS], 2, "the hand knows the stock")
+	t.check_eq(p.held_items.count(HeldItems.CROSS), 2, "the hand knows the stock")
 	p.request_place_teleport.rpc_id(1, "nonsense", Vector3(1, Y, 0))
 	p.request_place_teleport.rpc_id(1, TeleportPiece.ZONE, Vector3(1, Y, 0))
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y + 1, 0))
@@ -333,21 +333,21 @@ func test_buttons_place_and_pick_up() -> bool:
 	p._server_stock_teleports({TeleportPiece.CROSS: 1, TeleportPiece.ZONE: 1})
 	p.rotation.y = 0.0
 	p.camera.rotation.x = -0.5  # at the floor ahead
-	_press_key(HeldItems.KEYS[HeldItems.TELEPORT])
-	t.check_eq(p.held_items.equipped, HeldItems.TELEPORT, "its key takes the teleports out")
+	_press_key(HeldItems.KEYS[HeldItems.ZONE])
+	_press_key(HeldItems.KEYS[HeldItems.CROSS])
+	t.check_eq(p.held_items.equipped, HeldItems.CROSS, "its key takes the cross out")
 	await _frames(3)
 	var cell := Vector3(0, Y, -1)
 	t.check_eq(p.teleport_aim.outline.shown_kind, "floor", "the floor aimed at is outlined")
 	_press_button(MOUSE_BUTTON_LEFT)
 	t.check(_world().has_piece(cell) and _world().pieces[cell].kind == TeleportPiece.CROSS, "left click places it")
-	t.check_eq(p.held_items.teleport_kind, TeleportPiece.ZONE, "the next kind comes to hand")
+	t.check_eq(p.held_items.equipped, HeldItems.ZONE, "the last cross placed, the zone held before comes back")
 	await _frames(2)
 	_press_button(MOUSE_BUTTON_LEFT)
 	t.check_eq(_world().pieces.size(), 1, "not on a taken floor")
 	_press_button(MOUSE_BUTTON_RIGHT)
 	t.check(not _world().has_piece(cell) and p.teleport_stock.size() == 2, "right click picks it up")
-	_press_key(HeldItems.KEYS[HeldItems.TELEPORT])
-	t.check_eq(p.held_items.teleport_kind, TeleportPiece.CROSS, "the key again changes kind")
+	t.check_eq(p.held_items.equipped, HeldItems.CROSS, "and what was picked up comes to hand")
 	return true
 
 

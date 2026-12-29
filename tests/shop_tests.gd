@@ -44,8 +44,9 @@ func test_shop_prices() -> bool:
 	t.check_eq(ShopRules.price(SMOKE), ShopRules.SMOKE_PRICE, "smoke price")
 	t.check_eq(ShopRules.price(SLIDE), ShopRules.SLIDE_PRICE, "slide price")
 	t.check(ShopRules.SLIDE_PRICE < ShopRules.IMPULSE_PRICE, "a little less than an impulse")
-	t.check_eq(ShopRules.price(HeldItems.BUILD), ShopRules.NOT_SOLD, "the build tool isn't sold")
-	t.check(not ShopRules.can_buy(1000, false, {}, HeldItems.BUILD), "so it can't be bought")
+	for item: String in [HeldItems.FLOOR, HeldItems.RAMP]:
+		t.check_eq(ShopRules.price(item), ShopRules.NOT_SOLD, "the %s isn't sold" % item)
+		t.check(not ShopRules.can_buy(1000, false, {}, item), "so it can't be bought")
 	t.check(not ShopRules.can_buy(1000, false, {}, "nonsense"), "nor can an unknown item")
 	return true
 

@@ -95,7 +95,7 @@ func test_switching_items_raises_the_arm() -> bool:
 	motion.tick(motion.equip_length())  # finish any rise in progress
 	held.equip(HeldItems.BAT)
 	t.check(not motion.is_equipping(), "taking out what is already held does nothing")
-	held.equip(HeldItems.BUILD)
+	held.equip(HeldItems.FLOOR)
 	t.check(motion.is_equipping(), "switching items raises the arm")
 	motion.tick(ViewmodelMotion.EQUIP_TIME)
 	t.check(not motion.is_equipping(), "and the rise ends at rest")

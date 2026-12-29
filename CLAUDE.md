@@ -164,8 +164,8 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main/GameSession host`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / E / Q
-     pick bat / build tool / smoke / impulse, 3 the teleport pieces (again = the next kind) (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
+     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1-6 / Q / E
+     pick bat / floor / ramp / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -219,9 +219,11 @@ teleport/teleport_piece.gd     TeleportPiece: one piece, plain data; teleport_li
 teleport/teleport_rules.gd     TeleportRules: which pieces connect (pure maths)
 teleport/teleport_world.gd     TeleportWorld: placed pieces and live links, one per machine (/root/TeleportWorld), no RPCs
 teleport/teleport_view.gd      TeleportView + teleport_tile_fx / _beam: marks and beams (every peer, no RPCs)
-teleport/teleport_ghost.gd     TeleportGhost: preview of a piece and its links; teleport_model.gd: plate in the hand [owner only]
+teleport/teleport_marker.gd    TeleportMarker: a placed piece in 3D, a pole and an emblem facing the camera; beams join tip to tip
+teleport/teleport_emblem.gd    TeleportEmblem: the kinds' solid shapes, shared by the marker, the hand and the icons
+teleport/teleport_ghost.gd     TeleportGhost: preview of a piece and its links; teleport_model.gd: the small one in the hand [owner only]
 player/teleport_step.gd        TeleportStep: moves the player through a link           [owner only]
-player/teleport_aim.gd         TeleportAim: the floor the teleport tool points at      [owner only]
+player/teleport_aim.gd         TeleportAim: the floor a held teleport points at        [owner only]
 player/shop_rules.gd           ShopRules: prices, limits, what can be bought or refunded
 player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
 player/player_movement.gd      PlayerMovement: walk, bhop, drift, jump, FOV, measured speed [owner only]
@@ -250,7 +252,7 @@ player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and t
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
-player/hud/hotbar.gd           Hotbar: 5 item slots (bat/fists, build tool, smoke, impulse, teleport) with keys + toast [owner only]
+player/hud/hotbar.gd           Hotbar: a slot per item (HeldItems.ORDER, 8) with key, count and icon + toast [owner only]
 player/hud/slide_chip.gd       SlideChip: slide key and cooldown, once bought          [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
@@ -258,7 +260,7 @@ player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit dir
 player/hud/combat_feed.gd      CombatFeed: top-right feed (knockouts, falls, joins)  [owner only]
 player/hud/ko_banner.gd        KoBanner: "KO" diamond + name when you knock someone out [owner only]
 player/hud/death_wipe.gd       DeathWipe: black wipe down for the respawn countdown, wipe away [owner only]
-player/held_items.gd           HeldItems: what the viewmodel hand holds, item keys (KEYS) [owner only]
+player/held_items.gd           HeldItems: what the viewmodel hand holds, the switching rules, slot order and keys (ORDER, KEYS) [owner only]
 player/arm_windup.gd           ArmWindup: draws the viewmodel arm back while a throw charges [owner only]
 player/bat_throw.gd            BatThrow: throw rules (charge, launch speed, server checks, knockback)
 player/thrown_bat.gd           ThrownBat: a flying bat on every peer; the server's copy finds hits
@@ -295,6 +297,7 @@ tests/match_view_tests.gd      MatchView, builds the same purple for both teams
 tests/shop_tests.gd            ShopRules, buy screen, C / countdown wiring
 tests/teleport_tests.gd        Teleports: links, server checks, stepping through; teleport_smoke.gd: two processes
 tests/connection_tests.gd      Join addresses, the host's addresses, pause menu
+tests/tool_switch_tests.gd     Item switching through real key and mouse events: keys, wheel, running out, picking up
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
@@ -366,11 +369,22 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   hit broadcasts `damage_piece(cell)` instead, which tints the piece a pinker
   purple (`BuildWorld.damaged`, `BuildFx.mark_damaged`). A join snapshot does
   not carry the damaged state.
-- While the build tool is held, `BuildPreview` outlines the last piece type at
+- While a floor or a ramp is held, `BuildPreview` outlines that piece at
   exactly the spot a press would build. Building works mid-air for now
   (`BuildController.BUILD_NEEDS_GROUND` is false; set it true to need the
-  ground and `GROUND_TIME_TO_BUILD` on it again). Floor/ramp buttons (mouse 8 / middle) build instantly; primary click with the build tool builds the
-  last piece type. Press **P** to print the current registry (to update `SeedLayout`).
+  ground and `GROUND_TIME_TO_BUILD` on it again). Left click builds the piece in hand;
+  the floor/ramp buttons (mouse 8 / middle) take that piece out and build it in one press. A held
+  left button only goes on building if it was pressed with a floor or ramp in hand
+  (`BuildController.attack_builds`). Press **P** to print the current registry (to update `SeedLayout`).
+
+### Items in hand
+- `HeldItems` (rules in its header): every item has its own slot and key: 1 bat (or
+  fists), 2 floor, 3 ramp, 4 cross, 5 ortho, 6 zone, Q impulse, E smoke. The wheel goes
+  through them in slot order. What you have none of can't be taken out and is skipped.
+- The hand changes only when you switch or when what it holds runs out: then it goes
+  back to what was held before that can still be used, else to the bat slot.
+- A teleport kind can be held while you own any, placed ones too (that is how they are
+  picked up). A picked-up kind comes to hand.
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
@@ -494,7 +508,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   out what was bought and `respawn_rpc` goes to the owner. The server ignores
   hits on a player waiting to respawn.
 - Shop (`ShopRules`, `PlayerShopNet`): everyone starts a match with
-  `START_CREDITS` (100), fists and the build tool. Bat 20, impulse 25, smoke 3, at
+  `START_CREDITS` (100), fists, floors and ramps. Bat 20, impulse 25, smoke 3, at
   most 2 of each grenade. Slide 20, kept for the match like the bat. Teleports: cross 25, ortho 25, zone 15, at most 2 of
   each, kept through deaths until the match ends. Purchases are `pending` until the next spawn and can be
   refunded till then. A bought bat returns every life; unused grenades are lost.
@@ -518,8 +532,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   when either reaches the other. Nothing blocks or cuts a link (Haiqa removed those
   rules); of several pieces in one direction the nearest is the destination. The arena
   is seen from above: height makes no difference.
-- With the tool out (key 3), left click places the piece on a floor YOU built
-  and right click picks up your own. The server checks the sender, stun, reach,
+- With a kind in hand (keys 4 / 5 / 6), left click places one on a floor YOU built
+  and right click picks up your own, of any kind. The server checks the sender, stun, reach,
   stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
   no ramp goes on top of it.
 - Stepping onto a linked tile moves the player at once to the linked piece most
