@@ -30,7 +30,7 @@ const ROUTES: Dictionary[String, String] = {
 	INTERFACE: EFFECTS,
 }
 ## The music sits under everything that tells the player something.
-const MUSIC_TRIM_DB := -7.0
+const MUSIC_TRIM_DB := -3.0
 const BEHIND_CUTOFF := 1100.0
 const BEHIND_DB := -4.0
 const OPEN_CUTOFF := 20000.0
