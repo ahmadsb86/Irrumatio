@@ -9,6 +9,9 @@ const TEXT_SIZE := 18.0
 const SMALL_SIZE := 14.0
 const ROW := 44.0
 const PAD := 14.0
+## A slider row's name and number, so the sliders line up.
+const NAME_WIDTH := 78.0
+const NUMBER_WIDTH := 34.0
 const FIELD_BG := Color(0.0, 0.0, 0.0, 0.32)
 const HOVER_BG := Color(1.0, 1.0, 1.0, 0.08)
 
@@ -44,7 +47,14 @@ static func button(text: String, unit: float) -> Button:
 		out.add_theme_stylebox_override(state, plain)
 	for state: String in ["hover", "pressed", "hover_pressed"]:
 		out.add_theme_stylebox_override(state, lit)
+	out.pressed.connect(GameSound.press)
+	out.mouse_entered.connect(_on_hover.bind(out))
 	return out
+
+
+static func _on_hover(button: Button) -> void:
+	if not button.disabled:
+		GameSound.press("ui_hover")
 
 
 static func field(text: String, placeholder: String, unit: float) -> LineEdit:
@@ -101,3 +111,27 @@ static func column(width: float, unit: float) -> VBoxContainer:
 	out.custom_minimum_size.x = roundf(width * unit)
 	out.add_theme_constant_override("separation", roundi(10.0 * unit))
 	return out
+
+
+## A name, a slider and its number in one line; `changed` is called with the new
+## value and returns the number's text.
+static func slider_row(
+	text: String, slider_node: HSlider, shown: String, unit: float, changed: Callable
+) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(12.0 * unit))
+	var title := label(text, unit)
+	title.custom_minimum_size.x = roundf(NAME_WIDTH * unit)
+	row.add_child(title)
+	slider_node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(slider_node)
+	var number := label(shown, unit, HudStyle.TEXT)
+	number.custom_minimum_size.x = roundf(NUMBER_WIDTH * unit)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(number)
+	slider_node.value_changed.connect(
+		func(value: float) -> void:
+			number.text = changed.call(value) as String
+			GameSound.press("ui_slider")
+	)
+	return row
