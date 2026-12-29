@@ -52,7 +52,7 @@ static func _own(tree: SceneTree, p: Player) -> Dictionary:
 		"health": p.health.current,
 		"quota": BuildWorld.of(tree).quota_left(_peer_of(p)),
 		"can_attack": input != null and bool(input.get("_can_attack")),
-		"build_equipped": held != null and HeldItems.is_build(held.equipped),
+		"build_equipped": held != null and held.equipped == HeldItems.BUILD,
 		"last_ramp": build != null and build.last_build == BuildController.RAMP,
 		"kb_timer": p.movement.knockback_timer,
 		"respawn_left": p.movement.respawn_left,

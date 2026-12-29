@@ -18,7 +18,9 @@ const TESTS: Array[String] = [
 	"test_held_button_lays_no_floor_after_a_teleport",
 	"test_losing_everything_ends_on_the_bat_slot",
 	"test_floor_and_ramp_without_side_buttons",
+	"test_holding_right_click_goes_on_with_ramps",
 	"test_side_buttons_take_out_and_build",
+	"test_bar_shows_only_what_you_have",
 ]
 const Y := -1.0
 const NORTH := Vector3(0, Y, -1)
@@ -114,11 +116,10 @@ func test_every_item_has_its_key() -> bool:
 	_loadout(1, 1)
 	_stock({TeleportPiece.CROSS: 1, TeleportPiece.ORTHO: 1, TeleportPiece.ZONE: 1})
 	var keys: Array[Array] = [
-		[KEY_2, HeldItems.FLOOR],
-		[KEY_3, HeldItems.RAMP],
-		[KEY_4, HeldItems.CROSS],
-		[KEY_5, HeldItems.ORTHO],
-		[KEY_6, HeldItems.ZONE],
+		[KEY_2, HeldItems.BUILD],
+		[KEY_3, HeldItems.CROSS],
+		[KEY_4, HeldItems.ORTHO],
+		[KEY_5, HeldItems.ZONE],
 		[KEY_Q, HeldItems.IMPULSE],
 		[KEY_E, HeldItems.SMOKE],
 		[KEY_1, HeldItems.BAT],
@@ -135,9 +136,9 @@ func test_every_item_has_its_key() -> bool:
 func test_nothing_empty_comes_out() -> bool:
 	_loadout(0, 0)
 	_key(KEY_2)
-	for code: Key in [KEY_4, KEY_5, KEY_6, KEY_Q, KEY_E]:
+	for code: Key in [KEY_3, KEY_4, KEY_5, KEY_Q, KEY_E]:
 		_key(code)
-		_expect(HeldItems.FLOOR, "%s does nothing with none of it" % OS.get_keycode_string(code))
+		_expect(HeldItems.BUILD, "%s does nothing with none of it" % OS.get_keycode_string(code))
 	_items().set_has_bat(false)
 	_key(KEY_1)
 	_expect(HeldItems.BAT, "the bat slot always comes out: fists")
@@ -147,15 +148,15 @@ func test_nothing_empty_comes_out() -> bool:
 func test_wheel_follows_the_slots() -> bool:
 	_loadout(1, 1)
 	_stock({TeleportPiece.CROSS: 1, TeleportPiece.ORTHO: 1, TeleportPiece.ZONE: 1})
-	var all: Array[String] = ["bat", "floor", "ramp", "cross", "ortho", "zone", "impulse", "smoke"]
+	var all: Array[String] = ["bat", "build", "cross", "ortho", "zone", "impulse", "smoke"]
 	_check_wheel(all, "with everything")
 	t.player._server_clear_teleport_stock()
 	_stock({TeleportPiece.ORTHO: 1})
 	_loadout(1, 0)
-	_check_wheel(["bat", "floor", "ramp", "ortho", "smoke"], "past what there is none of")
+	_check_wheel(["bat", "build", "ortho", "smoke"], "past what there is none of")
 	t.player._server_clear_teleport_stock()
 	_loadout(0, 0)
-	_check_wheel(["bat", "floor", "ramp"], "with nothing bought")
+	_check_wheel(["bat", "build"], "with nothing bought")
 	return true
 
 
@@ -172,11 +173,11 @@ func _check_wheel(slots: Array[String], label: String) -> void:
 
 func test_getting_items_leaves_the_hand_alone() -> bool:
 	_loadout(0, 0)
-	_key(KEY_3)
+	_key(KEY_2)
 	_loadout(2, 2)
 	_stock({TeleportPiece.CROSS: 1})
-	_expect(HeldItems.RAMP, "new items don't push themselves into the hand")
-	_key(KEY_4)
+	_expect(HeldItems.BUILD, "new items don't push themselves into the hand")
+	_key(KEY_3)
 	_stock({TeleportPiece.ZONE: 1})
 	_expect(HeldItems.CROSS, "nor does another teleport kind")
 	return true
@@ -188,14 +189,14 @@ func test_several_teleport_kinds() -> bool:
 	var items := _items()
 	var counts := [items.count(HeldItems.CROSS), items.count(HeldItems.ORTHO), items.count(HeldItems.ZONE)]
 	t.check_eq(counts, [2, 1, 1], "each kind has its own count")
-	_key(KEY_4)
+	_key(KEY_3)
 	_click(MOUSE_BUTTON_LEFT)
 	t.check_eq(_placed(NORTH), TeleportPiece.CROSS, "the kind in hand is placed")
 	t.check_eq(items.count(HeldItems.CROSS), 1, "one fewer of it")
 	_expect(HeldItems.CROSS, "it stays in hand while there is one left")
 	_click(MOUSE_BUTTON_LEFT)
 	t.check_eq(items.count(HeldItems.CROSS), 1, "a taken floor takes no second one")
-	_key(KEY_6)
+	_key(KEY_5)
 	await _look(YAW_WEST)
 	_click(MOUSE_BUTTON_LEFT)
 	t.check_eq(_placed(WEST), TeleportPiece.ZONE, "then another kind")
@@ -207,7 +208,7 @@ func test_several_teleport_kinds() -> bool:
 
 func test_running_out_goes_back() -> bool:
 	_loadout(1, 1)
-	_key(KEY_3)
+	_key(KEY_2)
 	_key(KEY_E)
 	_key(KEY_Q)
 	_click(MOUSE_BUTTON_LEFT)
@@ -215,7 +216,7 @@ func test_running_out_goes_back() -> bool:
 	_expect(HeldItems.SMOKE, "back to the smoke held before it")
 	_click(MOUSE_BUTTON_LEFT)
 	t.check_eq(t.player.smoke_left, 0, "then the last smoke")
-	_expect(HeldItems.RAMP, "back to the ramp held before that")
+	_expect(HeldItems.BUILD, "back to the build tool held before that")
 	_loadout(2, 0)
 	_key(KEY_E)
 	_click(MOUSE_BUTTON_LEFT)
@@ -229,26 +230,26 @@ func test_going_back_skips_what_is_used_up() -> bool:
 	_stock({TeleportPiece.CROSS: 1, TeleportPiece.ORTHO: 1})
 	_key(KEY_2)
 	_key(KEY_E)
-	_key(KEY_4)
+	_key(KEY_3)
 	t.player._set_smoke_left(0)
 	_expect(HeldItems.CROSS, "something else running out changes nothing")
 	_click(MOUSE_BUTTON_LEFT)
-	_expect(HeldItems.FLOOR, "past the used up smoke to the floor")
+	_expect(HeldItems.BUILD, "past the used up smoke to the build tool")
+	_key(KEY_3)
 	_key(KEY_4)
-	_key(KEY_5)
 	await _look(YAW_WEST)
 	_click(MOUSE_BUTTON_LEFT)
 	t.check_eq(_placed(WEST), TeleportPiece.ORTHO, "the last ortho is placed")
-	_expect(HeldItems.FLOOR, "past the cross, which is all placed")
+	_expect(HeldItems.BUILD, "past the cross, which is all placed")
 	return true
 
 
 func test_picking_up_brings_that_kind_to_hand() -> bool:
 	await _path([Vector3(0, Y, 0), NORTH])
 	_stock({TeleportPiece.CROSS: 1, TeleportPiece.ORTHO: 1})
-	_key(KEY_4)
+	_key(KEY_3)
 	_click(MOUSE_BUTTON_LEFT)
-	_key(KEY_5)
+	_key(KEY_4)
 	_click(MOUSE_BUTTON_RIGHT)
 	t.check_eq(_placed(NORTH), "", "right click picks up another kind than the one in hand")
 	_expect(HeldItems.CROSS, "and it comes to hand")
@@ -263,10 +264,10 @@ func test_placed_kind_still_comes_out() -> bool:
 	await _path([Vector3(0, Y, 0), NORTH, WEST])
 	_loadout(0, 0)
 	_stock({TeleportPiece.ZONE: 1})
-	_key(KEY_6)
+	_key(KEY_5)
 	_click(MOUSE_BUTTON_LEFT)
 	_expect(HeldItems.BAT, "none left to place: back to the bat")
-	_key(KEY_6)
+	_key(KEY_5)
 	_expect(HeldItems.ZONE, "all placed, its key still takes it out")
 	_key(KEY_1)
 	_click(MOUSE_BUTTON_WHEEL_UP)
@@ -286,10 +287,10 @@ func test_held_button_lays_no_floor_after_a_teleport() -> bool:
 	await _path([Vector3(0, Y, 0), NORTH])
 	_stock({TeleportPiece.CROSS: 1})
 	_key(KEY_2)
-	_key(KEY_4)
+	_key(KEY_3)
 	_button(MOUSE_BUTTON_LEFT, true)
 	t.check_eq(_placed(NORTH), TeleportPiece.CROSS, "the last teleport is placed")
-	_expect(HeldItems.FLOOR, "the floor is back in hand")
+	_expect(HeldItems.BUILD, "the build tool is back in hand")
 	var before := t._count_buildables()
 	for yaw: float in [YAW_WEST, YAW_SOUTH]:
 		await _look(yaw)
@@ -308,7 +309,7 @@ func test_losing_everything_ends_on_the_bat_slot() -> bool:
 	await _path([Vector3(0, Y, 0), NORTH])
 	_loadout(1, 1)
 	_stock({TeleportPiece.CROSS: 2, TeleportPiece.ZONE: 1})
-	for code: Key in [KEY_E, KEY_Q, KEY_6, KEY_4]:
+	for code: Key in [KEY_E, KEY_Q, KEY_5, KEY_3]:
 		_key(code)
 	_click(MOUSE_BUTTON_LEFT)
 	t.check_eq(_placed(NORTH), TeleportPiece.CROSS, "one on the board, one in hand")
@@ -325,22 +326,29 @@ func test_losing_everything_ends_on_the_bat_slot() -> bool:
 func test_floor_and_ramp_without_side_buttons() -> bool:
 	await _path([Vector3(0, Y, 0), NORTH])
 	var world := BuildWorld.of(t)
-	var preview := t.player.build_controller.preview
-	_key(KEY_3)
-	await t._physics_frames(2)
-	t.check_eq(preview.shown_kind, PlacementRules.RAMP, "3 outlines a ramp")
-	_click(MOUSE_BUTTON_LEFT)
-	t.check(world.has_piece(NORTH + Vector3.UP), "left click builds it")
-	_click(MOUSE_BUTTON_WHEEL_UP)
-	_expect(HeldItems.FLOOR, "the wheel goes over to the floor")
-	await _look(YAW_WEST)
-	t.check_eq(preview.shown_kind, PlacementRules.FLOOR, "which is outlined now")
-	_click(MOUSE_BUTTON_LEFT)
-	t.check(world.has_piece(WEST), "and left click builds that")
-	_click(MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(HeldItems.RAMP, "and back")
 	_key(KEY_2)
-	_expect(HeldItems.FLOOR, "as do the keys")
+	_click(MOUSE_BUTTON_RIGHT)
+	t.check(world.has_piece(NORTH + Vector3.UP), "right click builds a ramp")
+	await _look(YAW_WEST)
+	_click(MOUSE_BUTTON_LEFT)
+	t.check_eq(world.registry.get(WEST), PlacementRules.FLOOR, "left click a floor")
+	_expect(HeldItems.BUILD, "with the same tool")
+	return true
+
+
+func test_holding_right_click_goes_on_with_ramps() -> bool:
+	await _path([Vector3(0, Y, 0), NORTH, WEST])
+	var world := BuildWorld.of(t)
+	_key(KEY_2)
+	_button(MOUSE_BUTTON_RIGHT, true)
+	await _look(YAW_WEST)
+	await t._physics_frames(5)
+	_button(MOUSE_BUTTON_RIGHT, false)
+	t.check(String(world.registry.get(WEST + Vector3.UP, "")).begins_with(PlacementRules.RAMP), "a second ramp")
+	var before := t._count_buildables()
+	await _look(YAW_SOUTH)
+	await t._physics_frames(5)
+	t.check_eq(t._count_buildables(), before, "and none once it is let go")
 	return true
 
 
@@ -349,11 +357,32 @@ func test_side_buttons_take_out_and_build() -> bool:
 	var world := BuildWorld.of(t)
 	_key(KEY_1)
 	_click(RAMP_BUTTON)
-	_expect(HeldItems.RAMP, "the ramp button takes the ramp out")
-	t.check(world.has_piece(NORTH + Vector3.UP), "and builds it in the same press")
+	_expect(HeldItems.BUILD, "the ramp button takes the build tool out")
+	t.check(world.has_piece(NORTH + Vector3.UP), "and builds a ramp in the same press")
 	_key(KEY_1)
 	await _look(YAW_WEST)
 	_click(FLOOR_BUTTON)
-	_expect(HeldItems.FLOOR, "the floor button takes the floor out")
-	t.check(world.has_piece(WEST), "and builds it in the same press")
+	_expect(HeldItems.BUILD, "so does the floor button")
+	t.check(world.has_piece(WEST), "with a floor")
 	return true
+
+
+func test_bar_shows_only_what_you_have() -> bool:
+	var bar := t.player.player_hud.hotbar
+	_loadout(0, 0)
+	_items().set_has_bat(false)
+	bar.update(_items())
+	t.check_eq(_shown(bar), ["build"], "nothing bought: only the build tool")
+	_loadout(1, 0)
+	_stock({TeleportPiece.ZONE: 1})
+	bar.update(_items())
+	t.check_eq(_shown(bar), ["bat", "build", "zone", "smoke"], "what was bought joins it")
+	return true
+
+
+func _shown(bar: Hotbar) -> Array[String]:
+	var out: Array[String] = []
+	for i in HeldItems.ORDER.size():
+		if bar._slots[i].visible:
+			out.append(HeldItems.ORDER[i])
+	return out

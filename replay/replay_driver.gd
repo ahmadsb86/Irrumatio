@@ -107,7 +107,7 @@ static func apply_action(player: Player, action: Array) -> void:
 	# tick, as in the game).
 	for pair: Array in [
 		[ReplayClip.BIT_EQUIP_BAT, HeldItems.KEYS[HeldItems.BAT]],
-		[ReplayClip.BIT_EQUIP_BUILD, HeldItems.KEYS[player.build_controller.last_build]],
+		[ReplayClip.BIT_EQUIP_BUILD, HeldItems.KEYS[HeldItems.BUILD]],
 		[ReplayClip.BIT_EQUIP_SMOKE, HeldItems.KEYS[HeldItems.SMOKE]],
 		[ReplayClip.BIT_EQUIP_IMPULSE, HeldItems.KEYS[HeldItems.IMPULSE]]
 	]:

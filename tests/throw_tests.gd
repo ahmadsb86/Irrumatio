@@ -138,7 +138,7 @@ func _throw_key(pressed: bool) -> InputEventKey:
 
 func test_holding_f_draws_the_arm_back_then_throws() -> bool:
 	await _aim(0.0)
-	t.player.held_items.equip(HeldItems.FLOOR)
+	t.player.held_items.equip(HeldItems.BUILD)
 	t.player.player_input.handle(_throw_key(true))
 	t.check(t.player.held_items.equipped == HeldItems.BAT, "F takes the bat out")
 	t.player.player_input.tick(BatThrow.MAX_CHARGE_TIME)

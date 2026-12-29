@@ -9,12 +9,12 @@ extends RefCounted
 ## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
 ## draws back); releasing it throws. With a grenade out (smoke or impulse),
 ## holding the attack button charges its throw the same way; with the smoke,
-## HEAVY_BUTTON drops one on the cell the player stands in. With a floor or a
-## ramp out, the attack button builds it. With a teleport out,
+## HEAVY_BUTTON drops one on the cell the player stands in. With the build
+## tool out, the attack button builds a floor and HEAVY_BUTTON a ramp. With a teleport out,
 ## the attack button places it and HEAVY_BUTTON picks one of your own
 ## back up. Any stun stops building; a heavy stun also
 ## stops swinging and throwing. The floor and ramp actions (mouse buttons) take
-## that piece out and build it in one press; HeldItems.KEYS and the mouse wheel
+## the build tool out and build in one press; HeldItems.KEYS and the mouse wheel
 ## switch items (HeldItems has the rules). SHOP_KEY opens and
 ## closes the buy screen, which takes everything here while it is open (blocked).
 
@@ -90,15 +90,15 @@ func handle(event: InputEvent) -> void:
 	if _charge_item != HeldItems.BAT and event.is_action_released("attack"):
 		_release_throw()
 
-	# Floor / ramp buttons: take that piece out and build it right away.
+	# Floor / ramp buttons: take the build tool out and build right away.
 	if event.is_action_pressed("floor"):
 		player._build_now(BuildController.FLOOR)
 	elif event.is_action_pressed("ramp"):
 		player._build_now(BuildController.RAMP)
 	elif event.is_action_pressed("attack"):
-		player.build_controller.attack_builds = HeldItems.is_build(held_items.equipped)
-		if HeldItems.is_build(held_items.equipped):
-			player._build_now(held_items.equipped)
+		player.build_controller.clicked = ""
+		if held_items.equipped == HeldItems.BUILD:
+			_click_build(BuildController.FLOOR)
 		elif held_items.equipped == HeldItems.SMOKE or held_items.equipped == HeldItems.IMPULSE:
 			_start_charge(held_items.equipped)  # hold to charge, release to throw
 		elif HeldItems.is_teleport(held_items.equipped):
@@ -108,11 +108,18 @@ func handle(event: InputEvent) -> void:
 	elif mouse_button and mouse_button.pressed and mouse_button.button_index == HEAVY_BUTTON:
 		if held_items.equipped == HeldItems.BAT:
 			_try_swing(true)
+		elif held_items.equipped == HeldItems.BUILD:
+			_click_build(BuildController.RAMP)
 		elif held_items.equipped == HeldItems.SMOKE and held_items.can_throw() and not is_charging():
 			if not player.is_heavy_stunned():
 				player._drop_smoke()  # a cloud on the cell you stand in
 		elif HeldItems.is_teleport(held_items.equipped):
 			player._lift_teleport()
+
+
+func _click_build(kind: String) -> void:
+	player.build_controller.clicked = kind
+	player._build_now(kind)
 
 
 ## True while the buy screen or the pause menu has the mouse: nothing may swing,

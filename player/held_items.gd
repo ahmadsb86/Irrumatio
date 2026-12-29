@@ -16,24 +16,22 @@ extends RefCounted
 ## while a throw charges.
 
 const BAT := "bat"
-## Both are the build tool; the slot says which piece it builds.
-const FLOOR := PlacementRules.FLOOR
-const RAMP := PlacementRules.RAMP
+## One tool, a button for each piece (PlayerInput).
+const BUILD := "build"
 const SMOKE := "smoke"
 const IMPULSE := "impulse"
 const CROSS := TeleportPiece.CROSS
 const ORTHO := TeleportPiece.ORTHO
 const ZONE := TeleportPiece.ZONE
 ## Slot order: the hotbar and the mouse wheel's cycle.
-const ORDER: Array[String] = [BAT, FLOOR, RAMP, CROSS, ORTHO, ZONE, IMPULSE, SMOKE]
+const ORDER: Array[String] = [BAT, BUILD, CROSS, ORTHO, ZONE, IMPULSE, SMOKE]
 ## The key that takes each item out (PlayerInput); the hotbar shows them.
 const KEYS: Dictionary[String, Key] = {
 	BAT: KEY_1,
-	FLOOR: KEY_2,
-	RAMP: KEY_3,
-	CROSS: KEY_4,
-	ORTHO: KEY_5,
-	ZONE: KEY_6,
+	BUILD: KEY_2,
+	CROSS: KEY_3,
+	ORTHO: KEY_4,
+	ZONE: KEY_5,
 	IMPULSE: KEY_Q,
 	SMOKE: KEY_E,
 }
@@ -151,10 +149,6 @@ static func is_teleport(item: String) -> bool:
 	return item in TeleportPiece.KINDS
 
 
-static func is_build(item: String) -> bool:
-	return item == FLOOR or item == RAMP
-
-
 func set_has_bat(value: bool) -> void:
 	var regained := value and not has_bat
 	has_bat = value
@@ -223,7 +217,7 @@ func _switch_to(item: String) -> void:
 func _show(item: String) -> void:
 	equipped = item
 	_bat.visible = item == BAT and has_bat
-	_build_tool.visible = is_build(item)
+	_build_tool.visible = item == BUILD
 	_smoke.visible = item == SMOKE
 	_impulse.visible = item == IMPULSE
 	for kind in _teleports:

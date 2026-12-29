@@ -37,7 +37,7 @@ const BIT_THROW := 16384
 const BIT_THROW_RELEASE := 32768
 ## The items as the sim and the bots number them: one build tool, no teleports.
 const ITEM_NUMBERS: Dictionary[String, int] = {
-	HeldItems.BAT: 0, HeldItems.FLOOR: 1, HeldItems.RAMP: 1, HeldItems.SMOKE: 2, HeldItems.IMPULSE: 3
+	HeldItems.BAT: 0, HeldItems.BUILD: 1, HeldItems.SMOKE: 2, HeldItems.IMPULSE: 3
 }
 
 var ticks := 0

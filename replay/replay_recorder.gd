@@ -83,7 +83,7 @@ func _player_row(p: Player) -> Array:
 		p.movement.respawn_left,
 		1.0 if p.respawn_pending else 0.0,
 		p.camera.fov,
-		1.0 if held != null and HeldItems.is_build(held.equipped) else 0.0,
+		1.0 if held != null and held.equipped == HeldItems.BUILD else 0.0,
 		p.movement.knockback_timer,
 		build.grounded_time if build != null else 0.0,
 		1.0 if input != null and input.get("_can_attack") else 0.0,

@@ -164,8 +164,8 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main/GameSession host`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1-6 / Q / E
-     pick bat / floor / ramp / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
+     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1-5 / Q / E
+     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -252,9 +252,9 @@ player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and t
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
 player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; no all caps  [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
-player/hud/hotbar.gd           Hotbar: a slot per item (HeldItems.ORDER, 8) with key, count and icon + toast [owner only]
+player/hud/hotbar.gd           Hotbar: a slot for each item you have, with key, icon and count, no names [owner only]
 player/hud/slide_chip.gd       SlideChip: slides left, their key and the cooldown      [owner only]
-player/hud/price_tag.gd        PriceTag: coin + current price on the build slots       [owner only]
+player/hud/price_tag.gd        PriceTag: coin + current price on the build slot        [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
@@ -380,17 +380,17 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   hit broadcasts `damage_piece(cell)` instead, which tints the piece a pinker
   purple (`BuildWorld.damaged`, `BuildFx.mark_damaged`). A join snapshot does
   not carry the damaged state.
-- While a floor or a ramp is held, `BuildPreview` outlines that piece at
+- While the build tool is held, `BuildPreview` outlines the last piece type at
   exactly the spot a press would build. Building works mid-air for now
   (`BuildController.BUILD_NEEDS_GROUND` is false; set it true to need the
-  ground and `GROUND_TIME_TO_BUILD` on it again). Left click builds the piece in hand;
-  the floor/ramp buttons (mouse 8 / middle) take that piece out and build it in one press. A held
-  left button only goes on building if it was pressed with a floor or ramp in hand
-  (`BuildController.attack_builds`). Press **P** to print the current registry (to update `SeedLayout`).
+  ground and `GROUND_TIME_TO_BUILD` on it again). With the build tool out,
+  left click builds a floor and right click a ramp; the floor/ramp buttons (mouse 8 / middle)
+  do the same from any tool, taking it out. A held click only goes on building if it was
+  pressed with the build tool in hand (`BuildController.clicked`). Press **P** to print the current registry (to update `SeedLayout`).
 
 ### Items in hand
 - `HeldItems` (rules in its header): every item has its own slot and key: 1 bat (or
-  fists), 2 floor, 3 ramp, 4 cross, 5 ortho, 6 zone, Q impulse, E smoke. The wheel goes
+  fists), 2 build tool, 3 cross, 4 ortho, 5 zone, Q impulse, E smoke. The wheel goes
   through them in slot order. What you have none of can't be taken out and is skipped.
 - The hand changes only when you switch or when what it holds runs out: then it goes
   back to what was held before that can still be used, else to the bat slot.
@@ -543,7 +543,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   when either reaches the other. Nothing blocks or cuts a link (Haiqa removed those
   rules); of several pieces in one direction the nearest is the destination. The arena
   is seen from above: height makes no difference.
-- With a kind in hand (keys 4 / 5 / 6), left click places one on a floor YOU built
+- With a kind in hand (keys 3 / 4 / 5), left click places one on a floor YOU built
   and right click picks up your own, of any kind. The server checks the sender, stun, reach,
   stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
   no ramp goes on top of it.

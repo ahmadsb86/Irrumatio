@@ -127,7 +127,7 @@ func test_client_only_asks_for_what_it_can_pay() -> bool:
 	_start(2)
 	var builds := t.player.build_controller
 	await t._look(-0.8, 0.0)
-	t.player.held_items.equip(HeldItems.FLOOR)
+	t.player.held_items.equip(HeldItems.BUILD)
 	await t._physics_frames(2)
 	t.check(builds.can_pay() and not builds.current.is_empty(), "two credits, one floor to build")
 	builds._pending[Vector3(9, -1, 9)] = [PlacementRules.FLOOR, Time.get_ticks_msec() + 10000]
@@ -148,7 +148,7 @@ func test_client_only_asks_for_what_it_can_pay() -> bool:
 func test_held_button_builds_once_paid() -> bool:
 	_start(0)
 	await t._look(-0.8, 0.0)
-	t.player.held_items.equip(HeldItems.FLOOR)
+	t.player.held_items.equip(HeldItems.BUILD)
 	await t._physics_frames(2)
 	Input.action_press("floor")
 	t.player._build_now(BuildController.FLOOR)
@@ -167,13 +167,11 @@ func test_price_on_the_hotbar() -> bool:
 	_start(5, 200.0)
 	await t.process_frame
 	await t.process_frame
-	var tags := t.player.player_hud.hotbar._prices
-	t.check(not tags.is_empty(), "the build slots show the price")
-	for tag in tags:
-		t.check(tag.visible and tag._number.text == "2", "a number and nothing else")
-		t.check(tag._payable, "not red while it can be paid")
+	var tag := t.player.player_hud.hotbar._price
+	t.check(tag.visible and tag._number.text == "2", "the build slot shows the price, a number and nothing else")
+	t.check(tag._payable, "not red while it can be paid")
 	t.player.credits = 1
 	await t.process_frame
 	await t.process_frame
-	t.check(not tags[0]._payable, "red when it can't")
+	t.check(not tag._payable, "red when it can't")
 	return true

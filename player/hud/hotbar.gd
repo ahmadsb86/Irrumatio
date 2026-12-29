@@ -1,51 +1,42 @@
 class_name Hotbar
 extends Control
 
-## Item slots at the bottom of the screen, one per HeldItems.ORDER, each with its
-## key and, for what runs out, how many are left: bat (or fists without one),
-## floor, ramp, the three teleport pieces, impulse and smoke grenades. What there
-## is none of is dim. Flat slots with grey silhouette icons of the held
-## models (rendered once by IconRenderer); the held slot lifts and turns mint,
-## and a small label above the bar names it on every change. Owning peer only.
+## Item slots at the bottom of the screen, one for each thing the player has, in
+## HeldItems.ORDER: its key, its icon and, for what runs out, how many are left.
+## What it doesn't have isn't shown, bare fists included; a teleport kind whose
+## pieces are all placed stays, dim, since holding it picks them up. No names:
+## those are in the shop. Flat slots with grey silhouette icons of the held
+## models (rendered once by IconRenderer); the held slot lifts and turns mint.
+## Owning peer only.
 
-## Square, so eight fit between the health panel and the speedometer in a small window.
 const SLOT_SIZE := Vector2(58, 58)
 const ICON_SIZE := 128
-const ICON_RECT := Rect2(4, 5, 50, 42)
-const BUILD_ICON_RECT := Rect2(10, 10, 38, 32)
+const ICON_RECT := Rect2(5, 9, 48, 46)
+const BUILD_ICON_RECT := Rect2(9, 14, 40, 38)
 ## The grenades are small and round: drawn smaller still.
-const GRENADE_ICON_RECT := Rect2(12, 11, 34, 30)
-const TELEPORT_ICON_RECT := Rect2(11, 8, 36, 36)
+const GRENADE_ICON_RECT := Rect2(12, 16, 34, 34)
+const TELEPORT_ICON_RECT := Rect2(9, 13, 40, 40)
 ## HeldItems.ORDER.size(), as a constant for layouts beside the bar.
-const SLOT_COUNT := 8
+const SLOT_COUNT := 7
 const GAP := 6
-## How a floor and a ramp are looked at for their icons: yaw and pitch, degrees.
-const FLOOR_VIEW := Vector2(30.0, -28.0)
-const RAMP_VIEW := Vector2(15.0, -10.0)  # nearly from the side, where the slope shows
 const BOTTOM_MARGIN := 22.0
 const LIFT := 5.0
 const ANIM_TIME := 0.14
 const IDLE_ALPHA := 0.6
-const TOAST_HOLD := 1.1
-const TOAST_FADE := 0.35
-const FISTS_TINT := Color(1.0, 1.0, 1.0, 0.25)
+const EMPTY_TINT := Color(1.0, 1.0, 1.0, 0.25)
 const TOP_LINE := 2
 
 const BAT_MODEL := preload("res://Items/BatItem.tscn")
-const FLOOR_MODEL := preload("res://floor.tscn")
-const RAMP_MODEL := preload("res://Ramp.tscn")
+const BUILD_TOOL_MODEL := preload("res://Items/BuildToolItem.tscn")
 const SMOKE_MODEL := preload("res://Items/SmokeItem.tscn")
 const IMPULSE_MODEL := preload("res://Items/ImpulseItem.tscn")
 
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
-var _names: Array[Label] = []
 ## Item -> its "xN" label, for what runs out.
 var _counts: Dictionary[String, Label] = {}
-## On every slot that builds: what one piece costs now.
-var _prices: Array[PriceTag] = []
-var _toast: Label
-var _toast_tween: Tween
+## On the build slot: what one piece costs now.
+var _price: PriceTag
 var _selected := -1
 var _shown_key := ""
 
@@ -59,29 +50,26 @@ func _init() -> void:
 func _ready() -> void:
 	for item in HeldItems.ORDER:
 		_add_slot(item)
-	_toast = HudStyle.small(14, HudStyle.TEXT)
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.modulate.a = 0.0
-	add_child(_toast)
 	resized.connect(_layout)
+	resized.connect(_place_heights)
 	_layout()
+	_place_heights()
 
 
 ## Call once per frame with what the player holds and has left.
 func update(items: HeldItems) -> void:
+	var has: Array[bool] = []
 	var counts: Array[int] = []
-	var usable: Array[bool] = []
 	for item in HeldItems.ORDER:
+		has.append(items.has_bat if item == HeldItems.BAT else items.has(item))
 		counts.append(items.count(item))
-		usable.append(counts[-1] != 0 and (item != HeldItems.BAT or items.has_bat))
-	var key := "%s|%s|%s" % [items.equipped, usable, counts]
+	var key := "%s|%s|%s" % [items.equipped, has, counts]
 	if key == _shown_key:
 		return
-	var first := _shown_key.is_empty()
 	_shown_key = key
-	_names[0].text = "Bat" if items.has_bat else "Fists"
 	for i in _slots.size():
-		_icons[i].modulate = Color.WHITE if usable[i] else FISTS_TINT
+		_slots[i].visible = has[i]
+		_icons[i].modulate = EMPTY_TINT if counts[i] == 0 else Color.WHITE
 		if counts[i] >= 0:
 			var count := _counts[HeldItems.ORDER[i]]
 			count.text = "x%d" % counts[i]
@@ -91,14 +79,12 @@ func update(items: HeldItems) -> void:
 		_selected = selected
 		for i in _slots.size():
 			_select(i, i == selected)
-	if not first:
-		_show_toast(_names[selected].text)
+	_layout()
 
 
 ## Call once per frame with what a build costs (0 = free) and whether it can be paid.
 func update_price(price: int, payable: bool) -> void:
-	for tag in _prices:
-		tag.update(price, payable)
+	_price.update(price, payable)
 
 
 func _add_slot(item: String) -> void:
@@ -122,18 +108,12 @@ func _add_slot(item: String) -> void:
 	number.text = OS.get_keycode_string(HeldItems.KEYS[item])
 	number.position = Vector2(5, 3)
 	slot.add_child(number)
-	var item_name := HudStyle.small(11)
-	item_name.text = item.capitalize()
-	item_name.position = Vector2(5, SLOT_SIZE.y - 15)
-	slot.add_child(item_name)
 	_slots.append(slot)
 	_icons.append(icon)
-	_names.append(item_name)
-	if HeldItems.is_build(item):
-		var tag := PriceTag.new()
-		tag.position = Vector2(SLOT_SIZE.x - 5, 11)
-		slot.add_child(tag)
-		_prices.append(tag)
+	if item == HeldItems.BUILD:
+		_price = PriceTag.new()
+		_price.position = Vector2(SLOT_SIZE.x - 5, 11)
+		slot.add_child(_price)
 	if HeldItems.runs_out(item):
 		var count := HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
 		count.position = Vector2(SLOT_SIZE.x - 19, 3)
@@ -145,10 +125,8 @@ func _icon_of(item: String) -> Texture2D:
 	if HeldItems.is_teleport(item):
 		return IconRenderer.render(self, TeleportModel.scene(item), ICON_SIZE, 0.0, -10.0)
 	match item:
-		HeldItems.FLOOR:
-			return IconRenderer.render(self, FLOOR_MODEL, ICON_SIZE, FLOOR_VIEW.x, FLOOR_VIEW.y)
-		HeldItems.RAMP:
-			return IconRenderer.render(self, RAMP_MODEL, ICON_SIZE, RAMP_VIEW.x, RAMP_VIEW.y)
+		HeldItems.BUILD:
+			return IconRenderer.render(self, BUILD_TOOL_MODEL, ICON_SIZE, 0.0, -10.0, 1.0, 45.0)
 		HeldItems.SMOKE:
 			return IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0)
 		HeldItems.IMPULSE:
@@ -159,19 +137,23 @@ func _icon_of(item: String) -> Texture2D:
 static func _icon_rect(item: String) -> Rect2:
 	if HeldItems.is_teleport(item):
 		return TELEPORT_ICON_RECT
-	if HeldItems.is_build(item):
+	if item == HeldItems.BUILD:
 		return BUILD_ICON_RECT
 	return ICON_RECT if item == HeldItems.BAT else GRENADE_ICON_RECT
 
 
+# The shown slots side by side in the middle. Their height is _select's to animate.
 func _layout() -> void:
-	var total := SLOT_SIZE.x * _slots.size() + GAP * (_slots.size() - 1)
-	var x := (size.x - total) * 0.5
-	for i in _slots.size():
-		_slots[i].position = Vector2(x, _slot_y(i == _selected))
+	var shown := _slots.filter(func(slot: Panel) -> bool: return slot.visible)
+	var x := (size.x - SLOT_SIZE.x * shown.size() - GAP * (shown.size() - 1)) * 0.5
+	for slot: Panel in shown:
+		slot.position.x = x
 		x += SLOT_SIZE.x + GAP
-	_toast.size = Vector2(300, 18)
-	_toast.position = Vector2((size.x - _toast.size.x) * 0.5, _slot_y(false) - 30.0)
+
+
+func _place_heights() -> void:
+	for i in _slots.size():
+		_slots[i].position.y = _slot_y(i == _selected)
 
 
 func _slot_y(selected: bool) -> float:
@@ -182,7 +164,6 @@ func _select(index: int, on: bool) -> void:
 	var slot := _slots[index]
 	slot.add_theme_stylebox_override("panel", _slot_box(on))
 	slot.material = HudStyle.glass_material(on)
-	_names[index].add_theme_color_override("font_color", HudStyle.ACCENT if on else HudStyle.TEXT_DIM)
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(slot, "position:y", _slot_y(on), ANIM_TIME)
 	tween.tween_property(slot, "modulate:a", 1.0 if on else IDLE_ALPHA, ANIM_TIME)
@@ -193,13 +174,3 @@ func _slot_box(on: bool) -> StyleBoxFlat:
 	if on:
 		box.border_width_top = TOP_LINE
 	return box
-
-
-func _show_toast(text: String) -> void:
-	_toast.text = text
-	if _toast_tween:
-		_toast_tween.kill()
-	_toast.modulate.a = 1.0
-	_toast_tween = create_tween()
-	_toast_tween.tween_interval(TOAST_HOLD)
-	_toast_tween.tween_property(_toast, "modulate:a", 0.0, TOAST_FADE)

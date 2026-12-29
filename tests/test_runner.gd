@@ -280,14 +280,14 @@ func test_preview_follows_build_tool() -> bool:
 	player.held_items.equip(HeldItems.BAT)
 	await _physics_frames(2)
 	check_eq(player.build_controller.preview.shown_kind, "", "no preview with the bat")
-	player.held_items.equip(HeldItems.FLOOR)
+	player.held_items.equip(HeldItems.BUILD)
 	await _physics_frames(2)
 	var preview := player.build_controller.preview
 	check_eq(preview.shown_kind, "floor", "preview shows the piece in hand")
 	check(preview.global_position.is_equal_approx(Vector3(0, -1, -2)), "preview sits where the floor would go")
 	player.global_position = Vector3(0, -0.6, 0)
 	await _physics_frames(30)
-	player.held_items.equip(HeldItems.RAMP)
+	player.build_controller.last_build = BuildController.RAMP
 	await _look(-0.5, 0.0)
 	check_eq(preview.shown_kind, "ramp", "preview switches to the ramp")
 	check(preview.global_position.is_equal_approx(Vector3(0, 0, -1)), "preview sits where the ramp would go")
@@ -321,7 +321,7 @@ func test_building_right_after_landing() -> bool:
 func test_holding_build_builds_each_new_cell_once() -> bool:
 	await _stand_at_edge()
 	await _look(-0.15, 0.0)  # nearly level: the crosshair passes over the next tile
-	player.held_items.equip(HeldItems.FLOOR)
+	player.held_items.equip(HeldItems.BUILD)
 	await _physics_frames(2)
 	var before := _count_buildables()
 	check_eq(player.build_controller.drag_build_kind(true), "", "nothing builds while no button is held")
