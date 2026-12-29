@@ -5,7 +5,7 @@ extends RefCounted
 ## sliding, dazed. Each fills in a BodyPose; BodyMotion mixes them. Feet on the ground
 ## are BodyGait's. Pure maths.
 
-const Part := BodyPose.Part
+const PART := BodyPose.Part
 const RIGHT_ELBOW := Vector3(-0.7, -0.6, -0.45)
 const LEFT_ELBOW := Vector3(0.75, -0.5, -0.5)
 ## Speed (units a second) of a full run.
@@ -26,21 +26,19 @@ static func stand(pose: BodyPose, armed: bool, item: String, clock: float) -> vo
 	var breath := sin(clock * BREATH_RATE)
 	var shift := sin(clock * BREATH_RATE * 0.37)
 	var p := pose.parts
-	p[Part.HIPS] = Vector3(shift * 0.018, -SINK - breath * 0.006, 0.0)
-	p[Part.HIPS_TURN] = Vector3(0.02, -0.22, shift * -0.02)
-	p[Part.SPINE_TURN] = Vector3(0.03 - breath * 0.012, 0.05, shift * 0.02)
-	p[Part.CHEST_TURN] = Vector3(0.03 - breath * 0.02, 0.05, 0.0)
-	p[Part.HEAD_TURN] = Vector3(breath * 0.008, 0.0, shift * 0.02)
+	p[PART.HIPS] = Vector3(shift * 0.018, -SINK - breath * 0.006, 0.0)
+	p[PART.HIPS_TURN] = Vector3(0.02, -0.22, shift * -0.02)
+	p[PART.SPINE_TURN] = Vector3(0.03 - breath * 0.012, 0.05, shift * 0.02)
+	p[PART.CHEST_TURN] = Vector3(0.03 - breath * 0.02, 0.05, 0.0)
+	p[PART.HEAD_TURN] = Vector3(breath * 0.008, 0.0, shift * 0.02)
 	pose.parts = p
 	_hold(pose, armed, item)
-	pose.parts[Part.HAND_R].y += breath * 0.012
-	pose.parts[Part.HAND_L].y += sin(clock * BREATH_RATE - 0.5) * 0.012
+	pose.parts[PART.HAND_R].y += breath * 0.012
+	pose.parts[PART.HAND_L].y += sin(clock * BREATH_RATE - 0.5) * 0.012
 
 
 ## Running with the gait at `phase`, its feet down for `down` of the cycle.
-static func run(
-	pose: BodyPose, gait: BodyGait, velocity: Vector3, facing: float, armed: bool, item: String
-) -> void:
+static func run(pose: BodyPose, gait: BodyGait, velocity: Vector3, facing: float, armed: bool, item: String) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var hard := clampf(speed / RUN_SPEED, 0.0, 1.3)
 	var way := Vector3(velocity.x, 0.0, velocity.z) / maxf(speed, 0.001)
@@ -51,12 +49,12 @@ static func run(
 	var bounce := -cos((gait.phase - gait.down * 0.5) * 2.0 * TAU)
 	var late_bounce := -cos((gait.phase - gait.down * 0.5 - 0.07) * 2.0 * TAU)
 	var side := sin((gait.phase - gait.down * 0.5 + 0.25) * TAU)
-	pose.parts[Part.HIPS] = Vector3(side * 0.02, -RUN_SINK + bounce * BOUNCE * hard, 0.0)
-	pose.parts[Part.HIPS_TURN] = Vector3(0.06 * ahead, facing - 0.24 * stride * ahead * hard, side * -0.07 * hard)
+	pose.parts[PART.HIPS] = Vector3(side * 0.02, -RUN_SINK + bounce * BOUNCE * hard, 0.0)
+	pose.parts[PART.HIPS_TURN] = Vector3(0.06 * ahead, facing - 0.24 * stride * ahead * hard, side * -0.07 * hard)
 	var back := -facing * 0.75
-	pose.parts[Part.SPINE_TURN] = Vector3(0.05, back * 0.5 + 0.22 * stride * hard, side * 0.05 * hard)
-	pose.parts[Part.CHEST_TURN] = Vector3(0.04 + late_bounce * 0.025, back * 0.5 + 0.26 * stride * hard, side * 0.04)
-	pose.parts[Part.HEAD_TURN] = Vector3(late_bounce * -0.035 * hard, 0.0, side * 0.03 * hard)
+	pose.parts[PART.SPINE_TURN] = Vector3(0.05, back * 0.5 + 0.22 * stride * hard, side * 0.05 * hard)
+	pose.parts[PART.CHEST_TURN] = Vector3(0.04 + late_bounce * 0.025, back * 0.5 + 0.26 * stride * hard, side * 0.04)
+	pose.parts[PART.HEAD_TURN] = Vector3(late_bounce * -0.035 * hard, 0.0, side * 0.03 * hard)
 	_hold(pose, armed, item)
 	_trail_bat(pose, armed, item)
 	var held := pose.copy()
@@ -65,8 +63,8 @@ static func run(
 	if armed:
 		# What is held keeps its place, and only nods along.
 		for i in 4:
-			pose.parts[Part.HAND_R + i] = pose.parts[Part.HAND_R + i].lerp(held.parts[Part.HAND_R + i], 0.72)
-	for hand: Part in [Part.HAND_L, Part.HAND_R]:
+			pose.parts[PART.HAND_R + i] = pose.parts[PART.HAND_R + i].lerp(held.parts[PART.HAND_R + i], 0.72)
+	for hand: PART in [PART.HAND_L, PART.HAND_R]:
 		pose.parts[hand].y += late_bounce * -0.03 * hard
 
 
@@ -79,13 +77,25 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var way := Vector3(velocity.x, 0.0, velocity.z) / maxf(speed, 0.001) * clampf(speed / RUN_SPEED, 0.15, 1.0)
 	var tail := 1 - lead
-	pose.parts[Part.HIPS] = Vector3(0.0, -0.02 * up + 0.02 * top - 0.05 * fall, 0.0)
-	pose.parts[Part.HIPS_TURN] = Vector3(-0.05 * up + 0.12 * top, 0.12 * (1.0 if lead == 1 else -1.0), 0.0)
-	pose.parts[Part.SPINE_TURN] = Vector3(-0.1 * up + 0.16 * top + 0.12 * fall, 0.0, 0.0)
-	pose.parts[Part.CHEST_TURN] = Vector3(-0.08 * up + 0.12 * top + 0.08 * fall, 0.0, 0.0)
-	pose.parts[Part.HEAD_TURN] = Vector3(-0.08 * up + 0.1 * fall, 0.0, 0.0)
-	_foot(pose, lead, way * (0.2 * up + 0.2 * top + 0.14 * fall), 0.2 * up + 0.24 * top + 0.05 * fall, 0.1 * top - 0.2 * fall)
-	_foot(pose, tail, way * -(0.24 * up + 0.22 * top + 0.07 * fall), 0.03 * up + 0.16 * top + 0.08 * fall, 0.95 * up + 0.6 * top + 0.25 * fall)
+	pose.parts[PART.HIPS] = Vector3(0.0, -0.02 * up + 0.02 * top - 0.05 * fall, 0.0)
+	pose.parts[PART.HIPS_TURN] = Vector3(-0.05 * up + 0.12 * top, 0.12 * (1.0 if lead == 1 else -1.0), 0.0)
+	pose.parts[PART.SPINE_TURN] = Vector3(-0.1 * up + 0.16 * top + 0.12 * fall, 0.0, 0.0)
+	pose.parts[PART.CHEST_TURN] = Vector3(-0.08 * up + 0.12 * top + 0.08 * fall, 0.0, 0.0)
+	pose.parts[PART.HEAD_TURN] = Vector3(-0.08 * up + 0.1 * fall, 0.0, 0.0)
+	_foot(
+		pose,
+		lead,
+		way * (0.2 * up + 0.2 * top + 0.14 * fall),
+		0.2 * up + 0.24 * top + 0.05 * fall,
+		0.1 * top - 0.2 * fall
+	)
+	_foot(
+		pose,
+		tail,
+		way * -(0.24 * up + 0.22 * top + 0.07 * fall),
+		0.03 * up + 0.16 * top + 0.08 * fall,
+		0.95 * up + 0.6 * top + 0.25 * fall
+	)
 	_hold(pose, armed, item)
 	_trail_bat(pose, armed, item)
 	var held := pose.copy()
@@ -99,7 +109,7 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 		pose.hand(left, at, Vector3(0.0, 0.4, 0.9), reaches, LEFT_ELBOW if left else RIGHT_ELBOW)
 	if armed:
 		for i in 4:
-			pose.parts[Part.HAND_R + i] = pose.parts[Part.HAND_R + i].lerp(held.parts[Part.HAND_R + i], 0.6)
+			pose.parts[PART.HAND_R + i] = pose.parts[PART.HAND_R + i].lerp(held.parts[PART.HAND_R + i], 0.6)
 
 
 ## Sliding along `velocity`, leaning back on one hand with a leg out in front.
@@ -107,15 +117,15 @@ static func slide(pose: BodyPose, velocity: Vector3, armed: bool, item: String) 
 	var way := Vector3(velocity.x, 0.0, velocity.z).normalized()
 	var yaw := atan2(way.x, way.z)
 	var turned := Basis(Vector3.UP, yaw)
-	pose.parts[Part.HIPS] = Vector3(0.0, -0.27, 0.0) - way * 0.14
-	pose.parts[Part.HIPS_TURN] = Vector3(-0.5, clampf(yaw, -FACING_MOST, FACING_MOST), 0.12)
-	pose.parts[Part.SPINE_TURN] = Vector3(0.05, -pose.parts[Part.HIPS_TURN].y * 0.4, 0.05)
-	pose.parts[Part.CHEST_TURN] = Vector3(0.2, -pose.parts[Part.HIPS_TURN].y * 0.4 + 0.25, 0.05)
-	pose.parts[Part.HEAD_TURN] = Vector3(-0.05, 0.0, -0.08)
-	pose.parts[Part.FOOT_R] = turned * Vector3(-0.1, 0.05, 0.27)
-	pose.parts[Part.SOLE_R] = Vector3(-0.75, yaw, 0.0)
-	pose.parts[Part.FOOT_L] = turned * Vector3(0.17, 0.0, 0.06)
-	pose.parts[Part.SOLE_L] = Vector3(0.15, yaw + 0.3, 0.0)
+	pose.parts[PART.HIPS] = Vector3(0.0, -0.27, 0.0) - way * 0.14
+	pose.parts[PART.HIPS_TURN] = Vector3(-0.5, clampf(yaw, -FACING_MOST, FACING_MOST), 0.12)
+	pose.parts[PART.SPINE_TURN] = Vector3(0.05, -pose.parts[PART.HIPS_TURN].y * 0.4, 0.05)
+	pose.parts[PART.CHEST_TURN] = Vector3(0.2, -pose.parts[PART.HIPS_TURN].y * 0.4 + 0.25, 0.05)
+	pose.parts[PART.HEAD_TURN] = Vector3(-0.05, 0.0, -0.08)
+	pose.parts[PART.FOOT_R] = turned * Vector3(-0.1, 0.05, 0.27)
+	pose.parts[PART.SOLE_R] = Vector3(-0.75, yaw, 0.0)
+	pose.parts[PART.FOOT_L] = turned * Vector3(0.17, 0.0, 0.06)
+	pose.parts[PART.SOLE_L] = Vector3(0.15, yaw + 0.3, 0.0)
 	_hold(pose, armed, item)
 	pose.hand(true, Vector3(0.46, -0.5, -0.26), Vector3(0.2, 0.3, 0.9), Vector3(0.4, -0.9, -0.3), LEFT_ELBOW)
 	pose.hand(false, Vector3(-0.55, 0.05, 0.16), Vector3(-0.2, 0.9, -0.2), Vector3(-0.7, 0.35, 0.6), RIGHT_ELBOW)
@@ -134,8 +144,8 @@ static func facing_for(velocity: Vector3) -> float:
 
 static func _foot(pose: BodyPose, side: int, along: Vector3, height: float, roll: float) -> void:
 	var out := 0.13 if side == 0 else -0.13
-	pose.parts[Part.FOOT_L + side] = Vector3(out, height, 0.0) + along
-	pose.parts[Part.SOLE_L + side] = Vector3(roll, 0.0, 0.0)
+	pose.parts[PART.FOOT_L + side] = Vector3(out, height, 0.0) + along
+	pose.parts[PART.SOLE_L + side] = Vector3(roll, 0.0, 0.0)
 
 
 # The arms at rest around what is held.

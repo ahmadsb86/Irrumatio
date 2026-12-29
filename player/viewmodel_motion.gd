@@ -18,15 +18,6 @@ const LOWER_TIME := 0.06
 const RISE_TIME := 0.3
 ## A throw's follow-through this long is seen before the next thing comes up.
 const THROW_SHOWN := 0.22
-## The bat's flight in a toss, in seconds of the move (HandMoves.toss), how high it goes,
-## how far through it is highest, and how hard it drops back.
-const TOSS_FROM := 0.085
-const TOSS_UNTIL := 0.285
-const TOSS_HEIGHT := 0.2
-const TOSS_APEX := 0.55
-const TOSS_FALL_POWER := 2.6
-## The bat turns about this point of itself, above the grip.
-const TOSS_PIVOT := Vector3(0.0, 0.35, 0.0)
 ## How fast the last move's leftovers fade: into a swing, and otherwise (radians a second).
 const CARRY_SWING := 75.0
 const CARRY_SOFT := 24.0
@@ -73,11 +64,7 @@ var _out: HandPose
 var _speed := Vector3.ZERO
 var _spin := Vector3.ZERO
 ## What is left of the move before.
-var _left_at := AnimSpring.new(CARRY_SOFT)
-var _left_turn := AnimSpring.new(CARRY_SOFT)
-## Those leftovers as they were last frame, for the smear between the two.
-var _was_left_at := Vector3.ZERO
-var _was_left_turn := Vector3.ZERO
+var _left := HandCarry.new()
 var _clock := 0.0
 
 
@@ -201,12 +188,11 @@ func _step(delta: float) -> void:
 		_time += _clip_time(delta)
 		if _time >= _clip.length:
 			_finish()
-	_left_at.tick(Vector3.ZERO, delta)
-	_left_turn.tick(Vector3.ZERO, delta)
+	_left.tick(delta)
 	var before := _out
-	_out = _carried(_raw(_time))
+	_out = _left.onto(_raw(_time))
 	_speed = (_out.at - before.at) / delta
-	_spin = _turn_between(before.turn, _out.turn) / delta
+	_spin = HandCarry.turn_between(before.turn, _out.turn) / delta
 
 
 # A swing that hits something stands still for a moment, then hurries to end on time.
@@ -254,18 +240,9 @@ func _start(move: Move, clip: HandClip, fade: float) -> void:
 	_hits = false
 	var raw := _raw(0.0)
 	var soon := _raw(LONGEST_STEP * 0.25)
-	_left_at.speed = fade
-	_left_turn.speed = fade
-	_left_at.value = _out.at - raw.at
-	_left_turn.value = _turn_between(raw.turn, _out.turn)
-	_left_at.velocity = _speed - (soon.at - raw.at) / (LONGEST_STEP * 0.25)
-	_left_turn.velocity = _spin - _turn_between(raw.turn, soon.turn) / (LONGEST_STEP * 0.25)
+	_left.start(_out, _speed, _spin, raw, soon, LONGEST_STEP * 0.25, fade)
 	if fade == CARRY_SWING:
-		# Into a swing only the place is carried: old speed would bend its path.
-		_left_at.velocity = Vector3.ZERO
-		_left_turn.velocity = Vector3.ZERO
-	_was_left_at = _left_at.value
-	_was_left_turn = _left_turn.value
+		_left.stand_still()
 
 
 # Puts what was asked for in the hand now, if anything is waiting.
@@ -299,14 +276,6 @@ func _raw(time: float) -> HandPose:
 	return pose
 
 
-# `ago` 0..1: how far back toward last frame's leftovers.
-func _carried(raw: HandPose, ago := 0.0) -> HandPose:
-	var pose := HandPose.new()
-	pose.at = raw.at + _left_at.value.lerp(_was_left_at, ago)
-	pose.turn = (HandSway._turn(_left_turn.value.lerp(_was_left_turn, ago)) * raw.turn).normalized()
-	return pose
-
-
 func _calm() -> float:
 	return 0.85 if _move in [Move.STAB, Move.HEAVY, Move.THROW] else _windup.amount * 0.6
 
@@ -315,7 +284,7 @@ func _draw(delta: float) -> void:
 	var calm := _calm()
 	_arm.draw(sway.on(_out, calm))
 	if _move == Move.TOSS and _model:
-		_model.transform = _tossed()
+		_model.transform = HandToss.at(_clip, _time)
 	_smear.tick(delta)
 	var smearing := _clip != null and _has_bat and _model and _time > _clip.smear_from and _time < _clip.smear_to
 	if smearing and _move in [Move.STAB, Move.HEAVY]:
@@ -323,43 +292,8 @@ func _draw(delta: float) -> void:
 			var ago := minf(delta, _time) * i / SMEAR_STEPS
 			if _time - ago < _clip.smear_from:
 				continue
-			var pose := sway.on(_carried(_clip.at(_time - ago), float(i) / SMEAR_STEPS), calm)
+			var pose := sway.on(_left.onto(_clip.at(_time - ago), float(i) / SMEAR_STEPS), calm)
 			var held := Transform3D(Basis(pose.turn) * HandArm.SIZE, pose.at)
 			_smear.mark(ago, held * SMEAR_INNER, held * SMEAR_OUTER)
 	_smear.draw()
-	_was_left_at = _left_at.value
-	_was_left_turn = _left_turn.value
-
-
-# The tossed bat's place in the hand's own frame: up and down on its own arc while it
-# turns once (seen from the left: down, forward, up) about its middle.
-func _tossed() -> Transform3D:
-	var air := clampf((_time - TOSS_FROM) / (TOSS_UNTIL - TOSS_FROM), 0.0, 1.0)
-	if air <= 0.0 or air >= 1.0:
-		return Transform3D.IDENTITY
-	var let_go := _clip.at(TOSS_FROM)
-	var caught := _clip.at(TOSS_UNTIL)
-	var turn := Quaternion(Vector3.RIGHT, TAU * air) * let_go.turn.slerp(caught.turn, air)
-	var pivot := let_go.transform() * (TOSS_PIVOT * HandArm.SIZE)
-	pivot = pivot.lerp(caught.transform() * (TOSS_PIVOT * HandArm.SIZE), air)
-	pivot += Vector3.UP * _toss_height(air)
-	var grip := pivot - turn * (TOSS_PIVOT * HandArm.SIZE)
-	var hand := _clip.at(_time)
-	var back := hand.turn.inverse()
-	return Transform3D(Basis(back * turn), back * (grip - hand.at) / HandArm.SIZE)
-
-
-static func _toss_height(air: float) -> float:
-	if air < TOSS_APEX:
-		var up := 1.0 - air / TOSS_APEX
-		return TOSS_HEIGHT * (1.0 - up * up)
-	return TOSS_HEIGHT * (1.0 - pow((air - TOSS_APEX) / (1.0 - TOSS_APEX), TOSS_FALL_POWER))
-
-
-# The turn from `a` to `b` the short way, as an axis scaled by its angle.
-static func _turn_between(a: Quaternion, b: Quaternion) -> Vector3:
-	var turn := (b * a.inverse()).normalized()
-	if turn.w < 0.0:
-		turn = -turn
-	var angle := turn.get_angle()
-	return turn.get_axis() * angle if angle > 0.00001 else Vector3.ZERO
+	_left.drawn()

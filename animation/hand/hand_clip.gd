@@ -47,9 +47,6 @@ func at(time: float) -> HandPose:
 	var pose := HandPose.new()
 	pose.at = a.at.cubic_interpolate_in_time(b.at, before.at, after.at, share, span, pre, post)
 	pose.turn = (
-		a
-		. turn
-		. spherical_cubic_interpolate_in_time(b.turn, before.turn, after.turn, share, span, pre, post)
-		. normalized()
+		a.turn.spherical_cubic_interpolate_in_time(b.turn, before.turn, after.turn, share, span, pre, post).normalized()
 	)
 	return pose

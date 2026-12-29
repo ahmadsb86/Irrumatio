@@ -67,7 +67,9 @@ func _edge(i: int, share: float) -> void:
 	var ends: Array[Vector3] = []
 	for end: int in [1, 2]:
 		ends.append(
-			(a[end] as Vector3).cubic_interpolate(b[end] as Vector3, before[end] as Vector3, after[end] as Vector3, share)
+			(a[end] as Vector3).cubic_interpolate(
+				b[end] as Vector3, before[end] as Vector3, after[end] as Vector3, share
+			)
 		)
 	var fresh := 1.0 - clampf(lerpf(float(a[0]), float(b[0]), share) / LIFE, 0.0, 1.0)
 	_mesh.surface_add_vertex(ends[1])

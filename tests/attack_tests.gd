@@ -80,10 +80,12 @@ func test_light_swing_is_a_stab() -> bool:
 	var motion := t.player.held_items.motion
 	t.player.player_input._swing(false)
 	t.check(motion.is_stabbing(), "a light swing plays the stab")
-	motion.tick(ViewmodelMotion.STAB_OUT)
-	t.check(is_equal_approx(motion.stab_pose.amount, 1.0), "at full reach right after the click")
-	motion.tick(ViewmodelMotion.STAB_HOLD + ViewmodelMotion.STAB_BACK + 0.01)
-	t.check(not motion.is_stabbing() and motion.stab_pose.amount == 0.0, "then back to idle")
+	var home := HandMoves.rest(HeldItems.BAT, true)
+	var reached := HandMoves.stab(home, false).at(HandMoves.LIGHT_CONTACT)
+	t.check(home.at.z - reached.at.z > 0.15, "far out at the moment it lands")
+	t.check(HandMoves.LIGHT_CONTACT <= 0.06, "which is right after the click")
+	motion.tick(AttackRules.LIGHT_COOLDOWN + 0.01)
+	t.check(not motion.is_stabbing(), "then back to rest as the next swing is ready")
 	t.player.player_input._can_attack = true
 	return true
 
@@ -92,17 +94,17 @@ func test_switching_items_raises_the_arm() -> bool:
 	var held := t.player.held_items
 	var motion := held.motion
 	held.equip(HeldItems.BAT)
-	motion.tick(motion.equip_length())  # finish any rise in progress
+	motion.tick(1.0)  # finish any rise in progress
 	held.equip(HeldItems.BAT)
 	t.check(not motion.is_equipping(), "taking out what is already held does nothing")
 	held.equip(HeldItems.BUILD)
 	t.check(motion.is_equipping(), "switching items raises the arm")
-	motion.tick(ViewmodelMotion.EQUIP_TIME)
+	motion.tick(ViewmodelMotion.LOWER_TIME + ViewmodelMotion.RISE_TIME + 0.05)
 	t.check(not motion.is_equipping(), "and the rise ends at rest")
 	held.equip(HeldItems.BAT)
-	motion.tick(ViewmodelMotion.TOSS_START + ViewmodelMotion.TOSS_FLIGHT * 0.5)
+	motion.tick(ViewmodelMotion.LOWER_TIME + (HandToss.FROM + HandToss.UNTIL) * 0.5)
 	t.check(held._bat.position.length() > 0.1, "the bat is tossed out of the hand")
-	motion.tick(ViewmodelMotion.TOSS_FLIGHT)
+	motion.tick(1.0)
 	t.check(not motion.is_equipping() and held._bat.transform == Transform3D.IDENTITY, "and caught back in it")
 	return true
 

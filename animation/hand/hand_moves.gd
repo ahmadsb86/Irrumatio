@@ -156,8 +156,14 @@ static func below(home: HandPose) -> HandPose:
 static func rise(home: HandPose, length: float) -> HandClip:
 	var clip := HandClip.new()
 	clip.key(0.0, below(home))
-	clip.key(length * 0.42, home.swung(Quaternion(Vector3.RIGHT, 0.09), Vector3(0.3, -0.45, -0.2), Vector3(-0.012, -0.008, 0.0)))
-	clip.key(length * 0.68, home.swung(Quaternion(Vector3.RIGHT, 0.05), Vector3(0.3, -0.45, -0.2), Vector3(-0.004, 0.004, 0.0)))
+	clip.key(
+		length * 0.42,
+		home.swung(Quaternion(Vector3.RIGHT, 0.09), Vector3(0.3, -0.45, -0.2), Vector3(-0.012, -0.008, 0.0))
+	)
+	clip.key(
+		length * 0.68,
+		home.swung(Quaternion(Vector3.RIGHT, 0.05), Vector3(0.3, -0.45, -0.2), Vector3(-0.004, 0.004, 0.0))
+	)
 	clip.key(length, home)
 	return clip
 

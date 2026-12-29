@@ -6,7 +6,7 @@ extends RefCounted
 ## whatever the body is doing, so a swing works standing, running or in the air.
 ## Plain data.
 
-const Part := BodyPose.Part
+const PART := BodyPose.Part
 ## What a key holds, in this order: twist, shift, then both hands as in BodyPose.
 const TWIST := 0
 const SHIFT := 1
@@ -53,11 +53,11 @@ func lay_over(pose: BodyPose, time: float) -> void:
 	var now := _at(time)
 	var weight := smoothstep(0.0, 1.0, clampf((length - time) / give_back, 0.0, 1.0))
 	for i in HAND_PARTS:
-		pose.parts[Part.HAND_L + i] = pose.parts[Part.HAND_L + i].lerp(now[HANDS + i], weight)
-	pose.parts[Part.HIPS_TURN] += now[TWIST] * HIPS_SHARE * weight
-	pose.parts[Part.SPINE_TURN] += now[TWIST] * SPINE_SHARE * weight
-	pose.parts[Part.CHEST_TURN] += now[TWIST] * CHEST_SHARE * weight
-	pose.parts[Part.HIPS] += now[SHIFT] * weight
+		pose.parts[PART.HAND_L + i] = pose.parts[PART.HAND_L + i].lerp(now[HANDS + i], weight)
+	pose.parts[PART.HIPS_TURN] += now[TWIST] * HIPS_SHARE * weight
+	pose.parts[PART.SPINE_TURN] += now[TWIST] * SPINE_SHARE * weight
+	pose.parts[PART.CHEST_TURN] += now[TWIST] * CHEST_SHARE * weight
+	pose.parts[PART.HIPS] += now[SHIFT] * weight
 
 
 func _at(time: float) -> PackedVector3Array:

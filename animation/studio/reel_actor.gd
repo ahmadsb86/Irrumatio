@@ -40,9 +40,7 @@ func start(player: Player, at: Vector3, yaw: float, delay: float) -> void:
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	movement.physics_step(delta)
-	var state := PlayerAnimation.state_for(
-		ghost.velocity, ghost.rotation.y, movement.on_floor(), movement.slide.active
-	)
+	var state := PlayerAnimation.state_for(ghost.velocity, ghost.rotation.y, movement.on_floor(), movement.slide.active)
 	_post(_deliver.bind(ghost.global_position, ghost.velocity, ghost.rotation.y, state))
 	while not _mail.is_empty() and float(_mail[0][0]) <= _clock:
 		var next := _mail.pop_front() as Array
@@ -80,7 +78,7 @@ func _perform(word: String, text: String) -> void:
 		"floor", "ramp":
 			body.play(BodyMotion.Move.PLACE)
 		"look":
-			body.look = deg_to_rad(text.to_float())
+			body.weight.look = deg_to_rad(text.to_float())
 		"fists":
 			body.hold("")
 		_:
