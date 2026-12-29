@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bph757g8pkcvr" path="res://ramp.gd" id="2_lamue"]
 [ext_resource type="ArrayMesh" path="res://models/ramp.obj" id="mesh"]
-[ext_resource type="Material" path="res://models/clay.tres" id="clay"]
+[ext_resource type="Material" path="res://models/clay_tile.tres" id="clay"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ramp"]
 size = Vector3(1.4142135, 0.07071068, 1)

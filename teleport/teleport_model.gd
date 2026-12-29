@@ -9,7 +9,7 @@ extends RefCounted
 const TIP := 0.125
 const SCALE := 0.62
 const GRIP: ArrayMesh = preload("res://models/teleport_grip.obj")
-const CLAY: Material = preload("res://models/clay.tres")
+const CLAY: Material = preload("res://models/clay_print.tres")
 const CORE_RADIUS := 0.026
 const CORE_SEGMENTS := 10
 const ICON_HALF_WIDTH := 0.13

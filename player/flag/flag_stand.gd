@@ -17,7 +17,7 @@ const FLY_YAW := deg_to_rad(65.0)
 const DROPPED_TILT := deg_to_rad(28.0)
 const DROPPED_SCALE := 0.9
 const BASE_MESH: Mesh = preload("res://models/flag_base.obj")
-const BASE_MATERIAL: Material = preload("res://models/clay.tres")
+const BASE_MATERIAL: Material = preload("res://models/clay_print.tres")
 ## Rings lie this far above the floor, so they don't flicker into it.
 const RING_LIFT := 0.012
 const HOME_RING_SIZE := 0.6

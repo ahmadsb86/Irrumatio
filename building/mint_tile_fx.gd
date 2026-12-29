@@ -11,7 +11,7 @@ extends Node3D
 const WORLD_RENDER_LAYER := 1
 const TILE: ArrayMesh = preload("res://models/mint_tile.obj")
 const COIN: ArrayMesh = preload("res://models/mint_coin.obj")
-const CLAY: StandardMaterial3D = preload("res://models/clay.tres")
+const CLAY: StandardMaterial3D = preload("res://models/clay_tile.tres")
 ## A little of its own light: in the arena's shade plain amber turns brown.
 const TILE_GLOW := Color(0.36, 0.17, 0.03)
 const HALF := 0.5
