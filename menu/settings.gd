@@ -35,11 +35,11 @@ static func apply_window(window: Window) -> void:
 	window.mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
 
 
-## Smooth edges and soft shadows cost a weak, built-in graphics chip too much at full strength.
+## What the graphics card can carry, see Graphics. A level once lowered stays for this launch.
 static func apply_graphics(window: Window) -> void:
-	if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
-		window.msaa_3d = Viewport.MSAA_2X
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+	if not GameSession.launched:
+		Graphics.level = Graphics.level_for(RenderingServer.get_video_adapter_type())
+	Graphics.apply(window)
 
 
 static func toggle_fullscreen(window: Window) -> void:

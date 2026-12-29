@@ -4,4 +4,4 @@ extends RefCounted
 
 
 static func things() -> Array[Callable]:
-	return []
+	return [Clouds.warm]

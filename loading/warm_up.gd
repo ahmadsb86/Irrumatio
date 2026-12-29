@@ -94,7 +94,7 @@ func _show_all(main: Node) -> void:
 
 # The game's own sky, haze and sun, or the programs would be for something else.
 func _light(main: Node) -> void:
-	for title: String in ["WorldEnvironment", "Sun", "HandSun"]:
+	for title: String in ["WorldEnvironment", "Sun", "Fill", "HandSun"]:
 		_view.add_child(main.get_node(title).duplicate())
 	var spark := OmniLight3D.new()  # hits and blasts bring one
 	spark.position = Vector3(0.0, 1.0, -NEAREST)
@@ -109,6 +109,25 @@ func _light(main: Node) -> void:
 	add_child(outside)
 	outside.look_at_from_position(Vector3(-1.5, 1.6, 3.2), Vector3(6.0, -1.0, 0.0))
 	outside.current = true
+	_hand_view(camera)
+
+
+# The hand is drawn by a camera of its own, over the picture (player.tscn), and what it
+# holds needs programs of its own there.
+func _hand_view(like: Camera3D) -> void:
+	var view := SubViewport.new()
+	view.size = VIEW_SIZE
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.msaa_3d = _view.msaa_3d
+	view.world_3d = _view.find_world_3d()
+	add_child(view)
+	var camera := Camera3D.new()
+	camera.fov = like.fov
+	camera.cull_mask = HAND_LAYER
+	view.add_child(camera)
+	camera.global_transform = like.global_transform
+	camera.current = true
 
 
 func _place(thing: Node3D) -> void:

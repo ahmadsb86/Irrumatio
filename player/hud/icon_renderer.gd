@@ -9,6 +9,7 @@ const LIGHT_ANGLES := Vector3(-50.0, -35.0, 0.0)
 const AMBIENT := Color(0.75, 0.78, 0.85)
 const AMBIENT_ENERGY := 0.7
 const LIGHT_ENERGY := 1.4
+const LIGHT := Color(1.0, 0.93, 0.82)
 ## Margin round the framed model, as a share of its size.
 const MARGIN := 1.15
 
@@ -48,6 +49,7 @@ static func render(
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = LIGHT_ANGLES
 	light.light_energy = LIGHT_ENERGY
+	light.light_color = LIGHT
 	viewport.add_child(light)
 
 	var model := scene.instantiate() as Node3D

@@ -4,6 +4,8 @@
 
 [ext_resource type="Environment" path="res://models/golden_hour.tres" id="2_golden"]
 [ext_resource type="PackedScene" path="res://scenery/landscape.tscn" id="3_land"]
+[ext_resource type="Script" path="res://lighting/graphics_guard.gd" id="4_guard"]
+[ext_resource type="Script" path="res://lighting/clouds.gd" id="5_clouds"]
 
 [node name="Main" type="Node3D" unique_id=2029145128]
 script = ExtResource("1_glv2v")
@@ -13,17 +15,26 @@ script = ExtResource("1_glv2v")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=488020019]
 environment = ExtResource("2_golden")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." groups=["sun"]]
 rotation = Vector3(-0.418879, 2.792527, 0)
-light_color = Color(1, 0.79, 0.606, 1)
-light_energy = 2.74
+light_color = Color(1, 0.77, 0.56, 1)
+light_energy = 2.9
+light_angular_distance = 0.6
 light_cull_mask = 1048559
 shadow_enabled = true
 shadow_bias = 0.05
-shadow_normal_bias = 2.0
-shadow_blur = 1.6
-directional_shadow_mode = 1
+shadow_normal_bias = 2.5
+shadow_blur = 1.0
+directional_shadow_blend_splits = true
 directional_shadow_max_distance = 38.0
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.35, 6.43412, 0)
+light_color = Color(0.8, 0.72, 1, 1)
+light_energy = 0.35
+light_specular = 0.0
+light_cull_mask = 1048559
+sky_mode = 1
 
 [node name="HandSun" type="DirectionalLight3D" parent="."]
 layers = 16
@@ -33,7 +44,13 @@ light_energy = 1.08
 light_cull_mask = 16
 sky_mode = 1
 
+[node name="GraphicsGuard" type="Node" parent="."]
+script = ExtResource("4_guard")
+
 [node name="Landscape" parent="." instance=ExtResource("3_land")]
+
+[node name="Clouds" type="Node3D" parent="."]
+script = ExtResource("5_clouds")
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="." unique_id=167306733]
 _spawnable_scenes = PackedStringArray("uid://bf5t8hhyuxhh1")
