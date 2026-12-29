@@ -193,7 +193,8 @@ expensive kind of bug in this project, so:
 Main.tscn / main.gd            Entry scene: dev launch flags, player spawning        [NETWORK]
 net/game_session.gd            GameSession: host, join, leave back to the menu       [NETWORK]
 net/connection.gd              Connection: makes the network peer, reads addresses   [NETWORK]
-net/host_address.gd            HostAddress: the host's addresses, asks the router for its port (UPnP) [host only]
+net/host_address.gd            HostAddress: the host's addresses                       [host only]
+net/router_port.gd             RouterPort: opens and closes the port on the router (UPnP) [host only]
 menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
                                requests, respawns (restarted by a capture)
