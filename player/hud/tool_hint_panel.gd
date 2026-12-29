@@ -2,9 +2,8 @@ class_name ToolHintPanel
 extends Control
 
 ## The held tool's buttons, right over its hotbar slot: each button drawn beside a tiny
-## diagram of what it does (ToolHints), without words. With a teleport out there
-## is one short line above them. Slides along as the tool changes. Owning peer
-## only; it only reads.
+## diagram of what it does (ToolHints), without words. Slides along as the tool
+## changes. Owning peer only; it only reads.
 
 const PAD := Vector2(9, 5)
 const CELL_GAP := 12.0
@@ -17,14 +16,10 @@ const KEY_GAP := 5.0
 const HOLD_LINE := Vector2(14, 2)
 const HOLD_GAP := 2.0
 const HOLD_SHARE := 0.6
-const LINE_SIZE := 11
-const LINE_HEIGHT := 17.0
 ## Between the panel and the held slot.
 const ABOVE_SLOT := 9.0
 const POINTER := 5.0
-## Without the line of text, and with it.
-const BASE_HEIGHT := PAD.y * 2.0 + DIAGRAM_SIZE.y
-const MAX_HEIGHT := BASE_HEIGHT + LINE_HEIGHT
+const HEIGHT := PAD.y * 2.0 + DIAGRAM_SIZE.y
 const SLIDE_TIME := 0.14
 const HOLD_TRACK := Color(1.0, 1.0, 1.0, 0.25)
 ## Laid over a hint that can't be used now.
@@ -32,12 +27,10 @@ const SPENT := Color(0.02, 0.04, 0.05, 0.6)
 ## Darkens the glass, so mint lines read over a mint floor too.
 const SHADE := Color(0.02, 0.04, 0.05, 0.5)
 
-## The glass draws apart from what lies on it: its material eats black, and so
-## would it the text's shadow.
+## The glass draws apart from what lies on it: its material eats black.
 var _glass := Control.new()
 var _content := Control.new()
 var _hints: Array[ToolHints.Hint] = []
-var _line := ""
 var _shown: Array = []
 var _slide: Tween
 ## The panel's left edge and width, and the middle of the held slot.
@@ -74,8 +67,7 @@ func update(items: HeldItems, slot: Rect2, bar: Rect2) -> void:
 	if not visible:
 		return
 	_hints = ToolHints.for_items(items)
-	_line = ToolHints.line_for(items)
-	_width = _content_width() + PAD.x * 2.0
+	_width = _cells_width() + PAD.x * 2.0
 	# Over the slot, but not past the bar's ends, where the other panels are.
 	var left := clampf(slot.get_center().x - _width * 0.5, bar.position.x, maxf(bar.position.x, bar.end.x - _width))
 	if _slide:
@@ -95,14 +87,8 @@ func _move(left: float, slot_x: float) -> void:
 
 
 func _box() -> Rect2:
-	var height := BASE_HEIGHT if _line.is_empty() else MAX_HEIGHT
 	var slot := _shown[3] as Rect2
-	return Rect2(_left, slot.position.y - ABOVE_SLOT - height, _width, height)
-
-
-func _content_width() -> float:
-	var font := HudStyle.font()
-	return maxf(_cells_width(), font.get_string_size(_line, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_SIZE).x)
+	return Rect2(_left, slot.position.y - ABOVE_SLOT - HEIGHT, _width, HEIGHT)
 
 
 func _cells_width() -> float:
@@ -133,10 +119,6 @@ func _draw_content() -> void:
 	_content.draw_rect(box.grow(-1.0), SHADE)
 	var middle := box.get_center().x
 	var y := box.position.y + PAD.y
-	if not _line.is_empty():
-		var base := _baseline(y, LINE_HEIGHT - PAD.y)
-		HudStyle.draw_text(_content, _line, middle, base, LINE_SIZE, HudStyle.TEXT, HudStyle.REGULAR)
-		y += LINE_HEIGHT
 	var x := roundf(middle - _cells_width() * 0.5)
 	for hint in _hints:
 		_draw_hint(hint, Vector2(x, y))
@@ -157,9 +139,3 @@ func _draw_hint(hint: ToolHints.Hint, at: Vector2) -> void:
 	_content.draw_set_transform(Vector2.ZERO)
 	if not hint.ready:
 		_content.draw_rect(Rect2(at, Vector2(_cell_width(hint), DIAGRAM_SIZE.y)), SPENT)
-
-
-## The baseline that centres the line in a row, whatever the font.
-func _baseline(top: float, height: float) -> float:
-	var font := HudStyle.font()
-	return roundf(top + (height + font.get_ascent(LINE_SIZE) - font.get_descent(LINE_SIZE)) * 0.5)

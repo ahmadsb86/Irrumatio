@@ -10,11 +10,9 @@ const TESTS: Array[String] = [
 	"test_bat_throw_hint_needs_a_bat",
 	"test_empty_tools_fade",
 	"test_hints_follow_the_slot",
-	"test_teleport_lines",
 	"test_ramp_hint_builds_a_ramp",
 	"test_grenades_show_only_the_throw",
 ]
-const MAX_LINE := 60
 
 var t: TestRunner
 
@@ -114,20 +112,6 @@ func test_empty_tools_fade() -> bool:
 				t.check_eq(place.ready, count > 0, "%s can be placed with %d" % [kind, count])
 			var lift := _find(hints, HintDiagram.Kind.LIFT)
 			t.check(lift != null and lift.ready, "a placed %s can always be picked up" % kind)
-	return true
-
-
-func test_teleport_lines() -> bool:
-	_stock(1)
-	var seen: Array[String] = []
-	for item in HeldItems.ORDER:
-		t.player.held_items.equip(item)
-		var line := ToolHints.line_for(t.player.held_items)
-		t.check_eq(not line.is_empty(), HeldItems.is_teleport(item), "only teleports have a line (%s)" % item)
-		t.check(line.length() <= MAX_LINE, "and it is short (%s)" % item)
-		if not line.is_empty():
-			t.check(not seen.has(line), "each kind has its own (%s)" % item)
-			seen.append(line)
 	return true
 
 

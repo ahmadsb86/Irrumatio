@@ -1,17 +1,10 @@
 class_name ToolHints
 extends RefCounted
 
-## What the held tool's buttons do, as data: one Hint per button, without words,
-## and one short line for the teleports. ToolHintPanel draws them over the hotbar.
+## What the held tool's buttons do, as data: one Hint per button, without words.
+## ToolHintPanel draws them over the hotbar.
 ## Must say what PlayerInput does: change both together. Owning peer only; pure
 ## data, no scene access.
-
-## Teleport kind -> what it connects to (TeleportRules.reaches).
-const TELEPORT_LINES: Dictionary[String, String] = {
-	TeleportPiece.CROSS: "Teleporter - connects to teleporters on the same diagonal",
-	TeleportPiece.ORTHO: "Teleporter - connects to teleporters in a straight line",
-	TeleportPiece.ZONE: "Teleporter - connects to teleporters in the zone around it",
-}
 
 
 class Hint:
@@ -47,11 +40,6 @@ static func for_items(items: HeldItems) -> Array[Hint]:
 	if items.has_bat:
 		out.append(_hint(_key(PlayerInput.THROW_KEY), HintDiagram.Kind.BAT_THROW, true))
 	return out
-
-
-## The one line of text over the hints, empty for most tools.
-static func line_for(items: HeldItems) -> String:
-	return TELEPORT_LINES.get(items.equipped, "")
 
 
 static func _hint(press: InputEvent, diagram: HintDiagram.Kind, hold: bool = false, ready: bool = true) -> Hint:
