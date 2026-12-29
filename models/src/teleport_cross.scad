@@ -1,8 +1,8 @@
 // The X on a teleport piece, round the origin.
-// shade: 0.5
+// shade: 0.35
 // facets: 0.04
 // colour: white #ffffff
-// colour: grey #9a9a9a
+// colour: grey #b4b4b4
 include <_teleport_shape.scad>
 
 turns = [45, 136.5, 224, 315.5];

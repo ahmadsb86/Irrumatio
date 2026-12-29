@@ -55,11 +55,13 @@ float pull_at(float z, float gap) {
 const ROD_SHADER := """
 const float STEP = 0.01;
 varying float seen;
+varying float warm;
 void vertex() {
 	float reach = min(END, run * 0.5) * UV.y;
 	float z = mix(reach, run - reach, UV.x);
 	vec3 axis = (MODELVIEW_MATRIX * vec4(0.0, 0.0, z, 1.0)).xyz;
 	float gap = length(axis);
+	warm = mix(0.5, 1.0, flare_at(z));
 	vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX * width_at(z, gap) + vec3(0.0, 0.0, z), 1.0)).xyz;
 	seen = seen_from(gap);
 	// Leans with the widening, so the light doesn't dull where it meets the core.
@@ -70,7 +72,7 @@ void vertex() {
 }
 void fragment() {
 	float facing = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
-	vec3 hot = mix(mix(color, WARM, 0.35), WARM, smoothstep(0.1, 0.72, facing));
+	vec3 hot = mix(color, WARM, warm * smoothstep(0.0, 0.75, facing));
 	vec3 cold = color * (0.1 + 0.3 * facing * facing);
 	ALBEDO = mix(cold, hot, max(lit, kick));
 #ifdef SEE_THROUGH
@@ -109,7 +111,7 @@ void fragment() {
 	float reach = max(mix(0.07, REACH * grown_at(gap), flare), width * 3.0);
 	float soft = max(1.0 - off / reach, 0.0);
 	float glow = soft * soft * mix(0.45 + 0.2 * pulse_at(z), 0.4 + 0.15 * breath, flare);
-	float sheath = 0.8 * (1.0 - smoothstep(width * 0.9, width * mix(2.4, 1.35, flare), off));
+	float sheath = 0.9 * (1.0 - smoothstep(width * 0.9, width * mix(2.4, 1.35, flare), off));
 	ALBEDO = mix(color, WARM, max(0.45 * flare, 0.6 * kick));
 	ALPHA = clamp(max(glow, sheath) + soft * kick * 0.4, 0.0, 1.0) * max(lit, kick) * strength * seen_from(gap);
 	vec4 view = VIEW_MATRIX * MODEL_MATRIX * vec4(eye + look * (gap - pull_at(z, gap)), 1.0);

@@ -17,6 +17,8 @@ const MESHES: Dictionary[String, ArrayMesh] = {
 }
 ## The shader moves the vertices, so the engine can't know the real bounds.
 const CULL_MARGIN := 0.4
+## The light on the hand leaves its face in the shade.
+const HELD_LIGHT := 0.75
 
 ## Close to the camera a piece dissolves, since players stand right in it.
 ## Shared by every part of a marker (`seen` 0 = gone, 1 = solid).
@@ -50,6 +52,8 @@ uniform float turns = 1.0;
 uniform float linked = 0.0;
 uniform float strength = 1.0;
 uniform float kick = 0.0;
+// Its own light when connected, enough to show the team's colour in the shade.
+uniform float own_light = 0.38;
 const vec3 WARM = vec3(1.0, 0.8, 0.5);
 const float SWAY = 0.2;
 varying vec2 at;
@@ -90,14 +94,13 @@ void vertex() {
 void fragment() {
 	float lit = max(linked, kick);
 	// A loose piece is dry, dull clay without any light of its own.
-	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.55) * 0.5;
+	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.7;
 	vec3 clay = mix(dry, color, lit) * COLOR.rgb;
 	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
 	float warmth = exp(-max(length(at) - 0.045, 0.0) * 34.0) * linked * (0.22 + 0.1 * breath);
 	ALBEDO = clay;
 	ROUGHNESS = 1.0;
-	// Enough of its own light to show the team's colour in the shade.
-	EMISSION = clay * mix(0.12, 0.38, lit) + WARM * warmth * COLOR.rgb + vec3(1.0, 0.92, 0.8) * kick * 0.6;
+	EMISSION = clay * mix(0.2, own_light, lit) + WARM * warmth * COLOR.rgb + vec3(1.0, 0.92, 0.8) * kick * 0.6;
 #ifdef SEE_THROUGH
 	ALPHA = strength * seen;
 #else
@@ -160,6 +163,7 @@ static func held_material() -> ShaderMaterial:
 		_held.set_shader_parameter("color", HudStyle.ACCENT)
 		_held.set_shader_parameter("turns", 0.0)
 		_held.set_shader_parameter("linked", 1.0)
+		_held.set_shader_parameter("own_light", HELD_LIGHT)
 	return _held
 
 

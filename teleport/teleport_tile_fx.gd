@@ -58,7 +58,7 @@ void fragment() {
 	vec2 lean = -out_of / max(length(out_of), 0.0001) * slope;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * vec3(lean.x, 1.0, lean.y));
 	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
-	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.5) * 0.45;
+	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.65;
 	vec3 clay = mix(dry, color, max(linked, kick)) * mix(0.85, 0.6, slope);
 	ALBEDO = clay;
 	ROUGHNESS = 1.0;
