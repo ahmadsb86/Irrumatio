@@ -110,7 +110,8 @@ func _start_over() -> void:
 func _sliding(vertical: float) -> bool:
 	if _mine:
 		return player.movement.slide.active
-	return absf(vertical) < 1.0
+	# Its place moves unevenly from frame to frame, what it sends of its speed does not.
+	return absf(vertical) < 1.0 and Vector2(player.sync_velocity.x, player.sync_velocity.z).length() > SLIDE_SPEED
 
 
 func _landed() -> void:

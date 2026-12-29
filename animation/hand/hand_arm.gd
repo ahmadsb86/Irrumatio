@@ -26,6 +26,8 @@ const SHOULDER := Vector3(0.36, -0.42, -0.14)
 const WRIST_STIFFNESS := 0.45
 ## A wrist bends no further than this (radians); past it the elbow comes round instead.
 const WRIST_MOST := 0.42
+## Hand and arm together bend no further than this (radians).
+const ARM_MOST := 0.95
 
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}
@@ -50,19 +52,24 @@ func draw(pose: HandPose) -> void:
 	var hand_at := pose.at - grip * HAND_TO_GRIP
 	var wrist := hand_at - grip.x * WRIST_TO_HAND
 	var from_shoulder := wrist - SHOULDER
+	var turned := from_shoulder.angle_to(grip.x)
+	if turned > ARM_MOST:
+		# The elbow goes out to the side, unseen, so the sleeve in view needn't fold.
+		from_shoulder = from_shoulder.normalized().slerp(grip.x, 1.0 - ARM_MOST / turned) * from_shoulder.length()
+	var shoulder := wrist - from_shoulder
 	var along := (from_shoulder.normalized() * (1.0 - WRIST_STIFFNESS) + grip.x * WRIST_STIFFNESS).normalized()
 	var bend := along.angle_to(grip.x)
 	if bend > WRIST_MOST:
 		along = grip.x.slerp(along, WRIST_MOST / bend)
 	var elbow := wrist - along * FORE_LENGTH
-	var sleeve := _limb((elbow - SHOULDER).normalized(), grip.z)
+	var sleeve := _limb((elbow - shoulder).normalized(), grip.z)
 	var to_skeleton := _skeleton.global_transform.affine_inverse() * camera.global_transform
 	# The hand bone's own axes: along the hand is Y, the grip's -Y is its X.
 	_put(HAND, to_skeleton, Basis(-grip.y, grip.x, grip.z).scaled(Vector3.ONE * SIZE), hand_at)
 	_put(SLOT, to_skeleton, grip.scaled(Vector3.ONE * SIZE), pose.at)
 	_put(FORE, to_skeleton, _limb(along, grip.z), elbow)
 	_put(UPPER, to_skeleton, sleeve, elbow - sleeve.y * UPPER_LENGTH / SIZE)
-	var root := Transform3D(sleeve, SHOULDER) * _root_offset
+	var root := Transform3D(sleeve, shoulder) * _root_offset
 	_put(ROOT, to_skeleton, root.basis, root.origin)
 
 

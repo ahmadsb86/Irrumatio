@@ -53,6 +53,7 @@ var _spinner: Node3D
 ## Carries the spinner from the hand onto the path.
 var _joiner := Node3D.new()
 var _speed := 0.0
+var _trailing := false
 var _meshes: Array[MeshInstance3D] = []
 
 
@@ -79,7 +80,6 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	_speed = velocity.length()
 	_join()
 	flying = true
-	ClayTrail.follow(self, TRAIL_COLOR, ClayBurst.Kind.SLIVER)
 
 
 func _physics_process(delta: float) -> void:
@@ -121,6 +121,9 @@ func _join() -> void:
 		for mesh in _meshes:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_meshes.clear()
+		if flying and not _trailing:
+			_trailing = true  # not before: chips by the hand would cover the crosshair
+			ClayTrail.follow(_joiner, TRAIL_COLOR, ClayBurst.Kind.SLIVER)
 
 
 ## Every peer: the server says the bat stops here. It shows there for a

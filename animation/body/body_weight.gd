@@ -18,8 +18,8 @@ const STOP_DIP := 0.055
 const LEAN_MOST := 0.5
 const SQUASH_LAND := 0.055
 const SQUASH_MOST := 0.24
-const DIP_LAND := 0.045
-const DIP_MOST := 0.16
+const DIP_LAND := 0.075
+const DIP_MOST := 0.24
 const STRETCH_JUMP := 0.13
 ## How a look up or down is shared out, and how much a look down moves the hand aside.
 const LOOK_HEAD := 0.65
