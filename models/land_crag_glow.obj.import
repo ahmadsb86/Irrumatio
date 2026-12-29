@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cocerf245nujn"
+path="res://.godot/imported/land_crag_glow.obj-01ad276a2e5ae702a4cfeebc3beb49cb.mesh"
+
+[deps]
+
+files=["res://.godot/imported/land_crag_glow.obj-01ad276a2e5ae702a4cfeebc3beb49cb.mesh"]
+
+source_file="res://models/land_crag_glow.obj"
+dest_files=["res://.godot/imported/land_crag_glow.obj-01ad276a2e5ae702a4cfeebc3beb49cb.mesh", "res://.godot/imported/land_crag_glow.obj-01ad276a2e5ae702a4cfeebc3beb49cb.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

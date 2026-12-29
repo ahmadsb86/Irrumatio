@@ -1,25 +1,27 @@
-// A tree of the land below: a crooked trunk with lumps of coral leaves.
-// facets: 0.08
+// A tree of the land below: a crooked dark trunk that forks, with lumps of coral leaves.
+// facets: 0.07
+// shade: 0.85
 include <clay.scad>
 
 module limb(a, b, r1, r2) {
-	hull() { translate(a) sphere(r1, $fn = 6); translate(b) sphere(r2, $fn = 6); }
+	hull() {
+		translate(a) cylinder(h = 1, r = r1, $fn = 5);
+		translate(b) cylinder(h = 1, r = r2, $fn = 4);
+	}
 }
 
 part("bark") {
-	limb([0, 0, 0], [15, 5, 130], 24, 16);
-	limb([15, 5, 130], [-10, 0, 260], 16, 11);
-	limb([15, 5, 130], [120, 20, 270], 12, 7);
-	limb([0, 0, 200], [-110, -30, 300], 10, 6);
-	limb([-10, 0, 260], [20, 10, 370], 11, 6);
+	limb([0, 0, 0], [18, 5, 150], 24, 13);
+	limb([18, 5, 145], [-15, 0, 350], 13, 6);
+	limb([18, 5, 145], [120, 20, 290], 11, 5);
+	limb([4, 3, 220], [-115, -25, 310], 9, 4);
 }
 part("coral") {
-	translate([25, 10, 410]) lump(85, 1, 22);
-	translate([130, 25, 300]) lump(66, 2, 20);
-	translate([-125, -30, 330]) lump(70, 3, 20);
-	translate([60, -60, 340]) lump(52, 4, 18);
+	translate([-5, 0, 430]) lump(82, 1, 14, 0.14, [1, 1, 0.9]);
+	translate([135, 25, 325]) lump(68, 2, 14, 0.14, [1, 1, 0.85]);
+	translate([-135, -30, 335]) lump(72, 3, 14, 0.14, [1, 1, 0.85]);
 }
 part("coral_dark") {
-	translate([-50, 40, 370]) lump(60, 5, 20);
-	translate([85, 70, 355]) lump(50, 6, 18);
+	translate([50, -85, 335]) lump(54, 4, 12, 0.14);
+	translate([20, 85, 345]) lump(62, 5, 12, 0.14);
 }
