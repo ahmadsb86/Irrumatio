@@ -6,7 +6,12 @@ extends CanvasLayer
 ## before the menu. Without this the game stood still the first time
 ## a teleporter, a smoke or a flag carrier showed up, for seconds on a PC that had
 ## never run it. New models, shaders and effects belong in _things() (or _flat() for
-## the HUD's materials); tools/hitch_test.ps1 tells which ones are missing.
+## the HUD's materials), or in a script of their own in loading/warm/;
+## tools/hitch_test.ps1 tells which ones are missing.
+##
+## Each script in loading/warm/ has `static func things() -> Array[Callable]`. Each
+## callable makes one Node3D, which is then put in the view (or null, if there is
+## nothing to place). What only works inside the tree goes in the node's `ready` signal.
 ## Every peer, once per launch; no RPCs, and it is gone before a game starts.
 
 const BACK := Color(0.07, 0.08, 0.08)
@@ -27,6 +32,7 @@ const PREVIEW := 0.5
 const WORLD_LAYER := 1
 const HAND_LAYER := 16
 const MAIN := "res://Main.tscn"
+const MORE_THINGS := "res://loading/warm/"
 
 ## Programs belong to materials and go when the last material using them does, so
 ## the ones made on the way stay for as long as the game runs.
@@ -79,7 +85,7 @@ func _show_all(main: Node) -> void:
 	_light(main)
 	# All in one frame: the engine then prepares them side by side on every core, which
 	# takes a third of the time that one after the other does.
-	for thing in _things():
+	for thing in _things() + more_things():
 		_place(thing.call() as Node3D)
 	await _until_quiet()
 	for node: Node in _view.find_children("*", "GeometryInstance3D", true, false):
@@ -135,6 +141,17 @@ func _things() -> Array[Callable]:
 	]:
 		things.append(_model.bind(scene, HAND_LAYER))
 		things.append(_model.bind(scene, WORLD_LAYER))
+	return things
+
+
+## What the scripts in loading/warm/ add. ResourceLoader lists them under their own
+## names in an exported game too, where the files are renamed.
+static func more_things() -> Array[Callable]:
+	var things: Array[Callable] = []
+	for file in ResourceLoader.list_directory(MORE_THINGS):
+		if file.ends_with(".gd"):
+			var script := load(MORE_THINGS + file) as GDScript
+			things.append_array(script.call("things") as Array)
 	return things
 
 
