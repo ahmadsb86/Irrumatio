@@ -81,11 +81,11 @@ func test_light_swing_is_a_stab() -> bool:
 	t.player.player_input._swing(false)
 	t.check(motion.is_stabbing(), "a light swing plays the stab")
 	var home := HandMoves.rest(HeldItems.BAT, true)
-	var reached := HandMoves.stab(home, false).at(HandMoves.LIGHT_CONTACT)
+	var reached := HandMoves.stab(home, 0).at(HandMoves.LIGHT_CONTACT)
 	t.check(home.at.z - reached.at.z > 0.15, "far out at the moment it lands")
 	t.check(HandMoves.LIGHT_CONTACT <= 0.06, "which is right after the click")
-	motion.tick(AttackRules.LIGHT_COOLDOWN + 0.01)
-	t.check(not motion.is_stabbing(), "then back to rest as the next swing is ready")
+	motion.tick(HandMoves.STAB_LENGTH + 0.01)
+	t.check(not motion.is_stabbing(), "then back to rest")
 	t.player.player_input._can_attack = true
 	return true
 

@@ -24,6 +24,8 @@ const HAND_TO_GRIP := Vector3(0.0961, 0.0, -0.0575) * SIZE
 const SHOULDER := Vector3(0.36, -0.42, -0.14)
 ## How much the forearm goes on in the hand's own line instead of toward the shoulder.
 const WRIST_STIFFNESS := 0.45
+## A wrist bends no further than this (radians); past it the elbow comes round instead.
+const WRIST_MOST := 0.65
 
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}
@@ -49,6 +51,9 @@ func draw(pose: HandPose) -> void:
 	var wrist := hand_at - grip.x * WRIST_TO_HAND
 	var from_shoulder := wrist - SHOULDER
 	var along := (from_shoulder.normalized() * (1.0 - WRIST_STIFFNESS) + grip.x * WRIST_STIFFNESS).normalized()
+	var bend := along.angle_to(grip.x)
+	if bend > WRIST_MOST:
+		along = grip.x.slerp(along, WRIST_MOST / bend)
 	var elbow := wrist - along * FORE_LENGTH
 	var sleeve := _limb((elbow - SHOULDER).normalized(), grip.z)
 	var to_skeleton := _skeleton.global_transform.affine_inverse() * camera.global_transform

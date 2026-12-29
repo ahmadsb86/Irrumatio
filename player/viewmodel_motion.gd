@@ -14,8 +14,8 @@ extends RefCounted
 enum Move { REST, STAB, HEAVY, THROW, RISE, TOSS, LOWER, SMALL }
 
 ## Seconds the hand takes out of sight to swap things, and to bring the new one up.
-const LOWER_TIME := 0.06
-const RISE_TIME := 0.3
+const LOWER_TIME := 0.05
+const RISE_TIME := 0.34
 ## A throw's follow-through this long is seen before the next thing comes up.
 const THROW_SHOWN := 0.22
 ## How fast the last move's leftovers fade: into a swing, and otherwise (radians a second).
@@ -32,7 +32,7 @@ const SMEAR_STEPS := 4
 ## Where on the bat the smear starts and ends (its own metres).
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
 const SMEAR_OUTER := Vector3(0.0, 0.78, 0.0)
-const TREMBLE := 0.0022
+const TREMBLE := 0.003
 ## The first-person hand is drawn on this render layer.
 const VIEW_LAYER := 16
 
@@ -50,7 +50,8 @@ var _model: Node3D
 ## What comes up next: [model, item, has_bat, toss], and seconds until it does.
 var _next: Array = []
 var _next_in := 0.0
-var _second := false
+## Which of a run of quick light swings this is.
+var _nth := 0
 var _since_stab := INF
 var _stop_left := 0.0
 var _stopped := 0.0
@@ -102,9 +103,9 @@ func take(model: Node3D, item: String, has_bat: bool, raised: bool) -> void:
 
 func play_stab() -> void:
 	_swap()
-	_second = not _second if _since_stab < RUN_GAP else false
+	_nth = _nth + 1 if _since_stab < RUN_GAP else 0
 	_since_stab = 0.0
-	var clip := HandMoves.stab(_home(), _second) if _has_bat else HandMoves.punch(_home(), _second)
+	var clip := HandMoves.stab(_home(), _nth % 3) if _has_bat else HandMoves.punch(_home(), _nth % 2 == 1)
 	_strike(Move.STAB, clip, HandMoves.LIGHT_CONTACT, STOP_LIGHT)
 
 
@@ -232,7 +233,7 @@ func _reaches_something() -> bool:
 
 # Starts a move, or the rest, from however the hand is now.
 func _start(move: Move, clip: HandClip, fade: float) -> void:
-	if _model and _move == Move.TOSS:
+	if _model and _move in [Move.TOSS, Move.RISE]:
 		_model.transform = Transform3D.IDENTITY
 	_move = move
 	_clip = clip
@@ -285,6 +286,8 @@ func _draw(delta: float) -> void:
 	_arm.draw(sway.on(_out, calm))
 	if _move == Move.TOSS and _model:
 		_model.transform = HandToss.at(_clip, _time)
+	elif _move == Move.RISE and _model:
+		_model.transform = HandToss.flourish(_item, _time / _clip.length)
 	_smear.tick(delta)
 	var smearing := _clip != null and _has_bat and _model and _time > _clip.smear_from and _time < _clip.smear_to
 	if smearing and _move in [Move.STAB, Move.HEAVY]:

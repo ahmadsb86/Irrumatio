@@ -17,23 +17,33 @@ const TIP_TRAIL := 0.02
 const TIP_MOST := 0.13
 ## Metres run for one whole swing of the arm (two steps).
 const STRIDE := 1.75
-const BOB := Vector3(0.018, 0.012, 0.008)
-const BOB_ROLL := 0.022
+const BOB := Vector3(0.026, 0.016, 0.012)
+const BOB_ROLL := 0.055
+## In a run the hand is carried lower, the bat tipped in.
+const RUN_SHIFT := Vector3(-0.008, -0.016, 0.012)
+const RUN_TURN := Vector3(-0.05, 0.0, 0.1)
+## Setting off and stopping: the arm is left behind (metres and radians per m/s).
+const GAIN_SHIFT := 0.011
+const GAIN_TURN := 0.035
+const GAIN_RATE := 9.0
 const LEAN := 0.0045
-const AIR_FLOAT := 0.0042
-const AIR_MOST := 0.028
-const JUMP_DIP := 0.016
-const LAND_DIP := 0.0052
-const LAND_MOST := 0.045
-const SLIDE_TILT := 0.3
-const SLIDE_SHIFT := Vector3(-0.045, -0.02, 0.035)
-const BREATH := 0.0028
+const AIR_FLOAT := 0.0065
+const AIR_MOST := 0.035
+const JUMP_DIP := 0.028
+const LAND_DIP := 0.0105
+const LAND_MOST := 0.065
+const SLIDE_TILT := 0.42
+const SLIDE_SHIFT := Vector3(-0.03, -0.03, 0.05)
+const SLIDE_SHAKE := 0.0025
+const BREATH := 0.0045
 const BREATH_RATE := 1.5
 const STEP_MOST := 0.05
 ## A hit taken throws the arm this far (metres) and turns it this much, a heavy one more.
 const HIT_SHIFT := 0.06
 const HIT_TURN := 0.3
 const HIT_HEAVY := 1.7
+## What is held is whipped after the hand by this much.
+const HIT_TIP := 0.24
 
 var _player: Player
 var _look := AnimSpring.new(20.0, 0.8)
@@ -44,6 +54,8 @@ var _slide := AnimSpring.new(16.0, 0.65)
 ## Knocks: hits given and taken, landings, presses.
 var _knock := AnimSpring.new(24.0, 0.45)
 var _knock_turn := AnimSpring.new(22.0, 0.42)
+var _gain := AnimSpring.new(15.0, 0.5)
+var _trail := Vector3.ZERO
 var _last_look := Vector2.ZERO
 var _steps := 0.0
 var _bob := 0.0
@@ -80,6 +92,9 @@ func tick(delta: float) -> void:
 	_bob = lerpf(_bob, stepping, 1.0 - exp(-12.0 * delta))
 	_steps = fmod(_steps + minf(speed * delta / STRIDE, STEP_MOST) * TAU, TAU)
 	_lean.tick(Vector3(velocity.z * 0.5, 0.0, -velocity.x) * LEAN, delta)
+	_trail = _trail.lerp(velocity, 1.0 - exp(-GAIN_RATE * delta))
+	var gain := velocity - _trail
+	_gain.tick(Vector3(gain.x, 0.0, gain.z), delta)
 	_slide.tick(Vector3.RIGHT if sliding else Vector3.ZERO, delta)
 	if on_floor != _was_on_floor:
 		if on_floor:
@@ -99,6 +114,7 @@ func tick(delta: float) -> void:
 func _take_hit(way: Vector3) -> void:
 	var hard := HIT_HEAVY if _player.stun_heavy else 1.0
 	knock(-way * HIT_SHIFT * hard + Vector3(0.0, -0.02, 0.0), Vector3(-way.z, way.x * 0.5, way.x) * HIT_TURN * hard)
+	_tip.kick(Vector3(-way.z, 0.0, way.x) * HIT_TIP * hard)
 
 
 ## The pose with all of it on top. `calm` 0..1 quiets the steps and breath (in a swing).
@@ -108,15 +124,21 @@ func on(pose: HandPose, calm: float) -> HandPose:
 	var steps := Vector3(side * BOB.x, -cos(_steps * 2.0) * BOB.y, side * side * BOB.z) * _bob * loose
 	var breath := Vector3(cos(_clock * BREATH_RATE * 0.5) * 0.5, sin(_clock * BREATH_RATE), 0.0) * BREATH * loose
 	var slid := _slide.value.x
+	var gain := _gain.value
+	var run := _bob * loose
 	var turning := Vector3(
-		_look.value.x + _knock_turn.value.x + _lean.value.x,
+		_look.value.x + _knock_turn.value.x + _lean.value.x - gain.z * GAIN_TURN,
 		_look.value.y + _knock_turn.value.y,
-		_look.value.y * LOOK_ROLL + _knock_turn.value.z + _lean.value.z * 3.0 + slid * SLIDE_TILT
+		_look.value.y * LOOK_ROLL + _knock_turn.value.z + _lean.value.z * 3.0 + slid * SLIDE_TILT + gain.x * GAIN_TURN
 	)
-	turning.z += side * BOB_ROLL * _bob * loose
+	turning += RUN_TURN * run
 	var shift := steps + breath + _shift.value + _knock.value + SLIDE_SHIFT * slid
+	shift += RUN_SHIFT * run - gain * GAIN_SHIFT
+	shift += Vector3(sin(_clock * 71.0), cos(_clock * 59.0), 0.0) * SLIDE_SHAKE * slid
 	var out := pose.swung(_turn(turning), PIVOT, shift)
-	return out.swung(_turn(_tip.value * lerpf(1.0, 0.3, calm)), out.at, Vector3.ZERO)
+	# What is held rolls a little later than the hand steps, and breathes after it.
+	var late := Vector3(cos(_clock * BREATH_RATE - 0.7) * BREATH * 3.0 * loose, 0.0, sin(_steps - 0.7) * BOB_ROLL * run)
+	return out.swung(_turn(_tip.value * lerpf(1.0, 0.3, calm) + late), out.at, Vector3.ZERO)
 
 
 func _tick_look(delta: float) -> void:
