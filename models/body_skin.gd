@@ -48,7 +48,7 @@ func _add(tool: SurfaceTool, limb: Dictionary, bone: int, mirrored: bool) -> voi
 	var normals := limb["normals"] as Array
 	var colours := limb["colours"] as Array
 	var side := Vector3(-1.0 if mirrored else 1.0, 1.0, 1.0)
-	for i in points.size() / 9 * 3:
+	for i in range(points.size() / 3):
 		var at := i * 3
 		if not mirrored:
 			at = (i - i % 3 + 2 - i % 3) * 3

@@ -24,8 +24,9 @@ ENGINE = os.environ.get("SUMMER") or str(
     Path(os.environ["LOCALAPPDATA"])
     / "Packages/Claude_pzs8sxrjxfjjc/LocalCache/Local/SummerEngine/current/Summer.exe"
 )
-# These hardly move against each other, so they may throw soft shade on one another.
-TRUNK = ("head", "chest", "spine", "hips")
+# Limbs are shaded alone, as they move against each other; only the head always sits
+# over the collar, so it may throw soft shade on it.
+TOGETHER = ("head", "chest")
 
 
 def render(tmp: Path, text: str, limb: str) -> tuple[np.ndarray, np.ndarray]:
@@ -59,7 +60,7 @@ def main() -> None:
         with ThreadPoolExecutor(4) as pool:
             made = dict(zip(limbs, pool.map(lambda limb: render(tmp, text, limb), limbs)))
         out = {}
-        for seed, group in enumerate([TRUNK] + [(limb,) for limb in limbs if limb not in TRUNK]):
+        for seed, group in enumerate([TOGETHER] + [(limb,) for limb in limbs if limb not in TOGETHER]):
             tris = np.concatenate([made[limb][0] for limb in group])
             normals, colours = shaded(text, tris, np.concatenate([made[limb][1] for limb in group]), seed)
             start = 0

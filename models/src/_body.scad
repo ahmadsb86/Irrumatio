@@ -3,11 +3,11 @@
 // meshes by models/body.py, which asks for one `limb` at a time. Only the right side
 // (-X) is modelled, the left is its mirror. Each limb is stiff and turns with its bone,
 // so neighbours overlap in balls round the joints.
-// colour: skin #f6dcb8
+// colour: skin #ffd68c
 // colour: knit #f2b035
-// colour: knit_dark #c97a26
-// colour: cloth #6a3b3a
-// colour: cloth_dark #46282f
+// colour: knit_dark #d0702c
+// colour: cloth #8a4a40
+// colour: cloth_dark #4a2a34
 // colour: eye #2b1a24
 // colour: blush #ee8a66
 // facets: 0.035
@@ -59,11 +59,11 @@ at_limb("head") {
 
 // ---- trunk
 at_limb("chest") {
-	part("knit") rings([[90, 32, 26, 0], [98, 33, 27, 1], [112, 28, 23, 0], [120, 19, 17, 0]]);
+	part("knit") rings([[86, 29, 24, 0], [96, 33.5, 27.5, 1], [112, 28, 23, 0], [120, 19, 17, 0]]);
 	part("knit_dark") rings([[113, 20, 19, 1], [116, 24, 23, 1], [122, 24, 23, 1], [126, 19, 18, 1]], 8, 10);
 }
 at_limb("spine") {
-	part("knit") rings([[60, 32, 27, 0], [70, 34, 29, 2], [88, 33, 27, 1], [98, 29, 23, 0]]);
+	part("knit") rings([[60, 32, 27, 0], [70, 34, 29, 2], [90, 33.5, 27.5, 1], [99, 29, 23, 0]]);
 	part("knit_dark") rings([[56, 31, 27, 0], [58, 34, 30, 0], [65, 34.5, 30.5, 0], [67, 32, 28, 0]]);
 }
 at_limb("hips") part("cloth") rings([[38, 17, 15, 0], [45, 28, 23, 0], [62, 31, 26, 0]]);
@@ -76,21 +76,17 @@ at_limb("lowerarm.r") {
 	part("knit") limb(ELBOW, WRIST + [10, 0, 0], 10.5, 11.8);
 	part("knit_dark") translate(WRIST + [7, 0, 0]) rotate([0, -90, 0]) post(9, 13, 13.4, 8, 1.6);
 }
-// A mitten shut round a handle that lies along Y through GRIP, thumb over the fingers.
+// A mitten shut round a handle that lies along Y through GRIP. The thumb side stays low,
+// so a grenade, held 8 further out, sits in it and is seen.
 at_limb("hand.r") part("skin") {
-	knob(WRIST, 9);
 	hull() {
-		translate(WRIST + [-3, 0, 0]) rotate([0, -90, 0]) cylinder(h = 1, r = 8, $fn = 8);
-		translate([-84, 0, 110]) chunk([16, 24, 10], 3.5);
+		knob(WRIST, 8.5);
+		translate([-85, 4, 99]) chunk([15, 19, 19], 5);
 	}
-	translate([-88.5, 1, 93]) chunk([21, 24, 25], 5.5);
+	translate([-90, 5, 92.5]) chunk([19, 20, 26], 5.5);
 	hull() {
-		translate([-78, -10, 108]) sphere(5.4, $fn = 7);
-		translate([-83, -13.5, 101]) sphere(5.2, $fn = 7);
-	}
-	hull() {
-		translate([-83, -13.5, 101]) sphere(5.2, $fn = 7);
-		translate([-91, -12, 95.5]) sphere(4.4, $fn = 7);
+		translate([-78, -4, 105]) rotate(20) sphere(5.8, $fn = 7);
+		translate([-86.5, -9, 96]) rotate(20) sphere(5.2, $fn = 7);
 	}
 }
 
