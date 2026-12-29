@@ -45,7 +45,6 @@ const SWING_RISE := 0.1
 const BUSY_RATE := 25.0
 const DRAW_RATE := 4.5
 const TREMBLE := 0.012
-const RUN_GAP := 0.8
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
 const SMEAR_OUTER := Vector3(0.0, 0.8, 0.0)
 
@@ -71,8 +70,6 @@ var _running := 0.0
 var _move := Move.NONE
 var _clip: BodyClip
 var _time := 0.0
-var _nth := 0
-var _since_light := INF
 var _wanted := ""
 var _swap_left := 0.0
 var _stun := 0.0
@@ -117,9 +114,7 @@ func play(move: Move) -> void:
 	var armed := _items.item == HeldItems.BAT
 	match move:
 		Move.LIGHT:
-			_nth = _nth + 1 if _since_light < RUN_GAP else 0
-			_since_light = 0.0
-			_clip = BodyMoves.stab(_nth % 3) if armed else BodyBlows.punch(_nth % 2 == 1)
+			_clip = BodyMoves.stab() if armed else BodyBlows.punch()
 		Move.HEAVY:
 			_clip = BodyMoves.cut() if armed else BodyBlows.haymaker()
 		Move.NONE, Move.DRAW:
@@ -225,7 +220,6 @@ func _tick_news(delta: float, place: Transform3D) -> void:
 
 
 func _tick_move(delta: float) -> void:
-	_since_light += delta
 	_time += delta
 	if _clip and _move != Move.NONE and _time >= _clip.length:
 		if _move == Move.THROW:

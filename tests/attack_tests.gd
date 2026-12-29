@@ -23,6 +23,8 @@ const TESTS: Array[String] = [
 ]
 
 const STAND_Y := -0.6
+## The furthest a swing may take the hand forward from its rest (view metres).
+const REACH_MOST := 0.11
 
 var t: TestRunner
 
@@ -81,8 +83,16 @@ func test_light_swing_is_a_stab() -> bool:
 	t.player.player_input._swing(false)
 	t.check(motion.is_stabbing(), "a light swing plays the stab")
 	var home := HandMoves.rest(HeldItems.BAT, true)
-	var reached := HandMoves.stab(home, 0).at(HandMoves.LIGHT_CONTACT)
-	t.check(home.at.distance_to(reached.at) > 0.15 and reached.at.z < home.at.z - 0.1, "far out at the moment it lands")
+	var swings: Array[HandClip] = [
+		HandMoves.stab(home), HandMoves.cut(home), HandMoves.punch(home), HandMoves.haymaker(home)
+	]
+	for i in swings.size():
+		var furthest := 0.0
+		for step in int(swings[i].length * 200.0):
+			furthest = maxf(furthest, home.at.z - swings[i].at(step / 200.0).at.z)
+		t.check(furthest < REACH_MOST, "the arm never stretches out in swing %d (%.2f m)" % [i, furthest])
+	t.check(HandMoves.STAB_LENGTH < AttackRules.LIGHT_COOLDOWN, "the hand is home before the next light swing")
+	t.check(HandMoves.HEAVY_LENGTH < AttackRules.HEAVY_COOLDOWN, "and before the next heavy one")
 	t.check(HandMoves.LIGHT_CONTACT <= 0.06, "which is right after the click")
 	motion.tick(HandMoves.STAB_LENGTH + 0.01)
 	t.check(not motion.is_stabbing(), "then back to rest")

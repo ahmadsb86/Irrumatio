@@ -210,9 +210,7 @@ func test_thrown_bat_keeps_its_path() -> bool:
 # Seen as a sudden roll of the fist: two keys whose wrists face opposite ways.
 func test_no_wrist_flips_in_a_move() -> bool:
 	var clips: Array[BodyClip] = [
-		BodyMoves.stab(0),
-		BodyMoves.stab(1),
-		BodyMoves.stab(2),
+		BodyMoves.stab(),
 		BodyMoves.cut(),
 		BodyBlows.haymaker(),
 		BodyBlows.throw()

@@ -5,24 +5,23 @@ extends RefCounted
 ## what it holds. Made like the swings in BodyMoves. Data only.
 
 
-## Bare fists: a straight right, then a straight left, the other fist back at the ribs.
-static func punch(second: bool) -> BodyClip:
+## Bare fists: a straight right, the other fist back at the ribs.
+static func punch() -> BodyClip:
 	var clip := BodyClip.new()
 	var guard := _fist(-0.24, -0.1, 0.38, Vector3(0.3, 0.6, 0.7))
 	var ribs := _fist(-0.36, -0.28, 0.04, Vector3(0.1, 0.1, 1))
-	_blow(clip, second, 0.0, Vector3(0.05, -0.35, 0), 0.02, _fist(-0.34, -0.02, 0.28, Vector3(0.1, 0.1, 1)), guard)
-	_blow(clip, second, 0.035, Vector3(0.18, 0.85, 0), 0.17, _fist(-0.06, 0.04, 0.82, Vector3(0.15, 0.45, 1)), ribs)
-	_blow(clip, second, 0.08, Vector3(0.24, 1.15, 0), 0.22, _fist(0.02, 0.03, 0.9, Vector3(0.22, 0.5, 1)), ribs)
-	_blow(clip, second, 0.15, Vector3(0.2, 0.98, 0), 0.19, _fist(0.02, 0.0, 0.85, Vector3(0.22, 0.48, 1)), ribs)
-	_blow(clip, second, 0.27, Vector3(0.05, 0.25, 0), 0.05, _fist(-0.26, -0.16, 0.44, Vector3(0.2, 0.4, 0.9)), guard)
-	_blow(clip, second, BodyMoves.LIGHT_LENGTH, Vector3.ZERO, 0.0, guard, guard)
+	_blow(clip, 0.0, Vector3(0.05, -0.35, 0), 0.02, _fist(-0.34, -0.02, 0.28, Vector3(0.1, 0.1, 1)), guard)
+	_blow(clip, 0.035, Vector3(0.18, 0.85, 0), 0.17, _fist(-0.06, 0.04, 0.82, Vector3(0.15, 0.45, 1)), ribs)
+	_blow(clip, 0.08, Vector3(0.24, 1.15, 0), 0.22, _fist(0.02, 0.03, 0.9, Vector3(0.22, 0.5, 1)), ribs)
+	_blow(clip, 0.15, Vector3(0.2, 0.98, 0), 0.19, _fist(0.02, 0.0, 0.85, Vector3(0.22, 0.48, 1)), ribs)
+	_blow(clip, 0.27, Vector3(0.05, 0.25, 0), 0.05, _fist(-0.26, -0.16, 0.44, Vector3(0.2, 0.4, 0.9)), guard)
+	_blow(clip, BodyMoves.LIGHT_LENGTH, Vector3.ZERO, 0.0, guard, guard)
 	return clip
 
 
-# Written for the right fist (`strikes`) with the left at `rests`, mirrored for the left.
+# Written for the right fist (`strikes`), with the left at `rests` (written as if it were the right one).
 static func _blow(
 	clip: BodyClip,
-	left: bool,
 	time: float,
 	twist: Vector3,
 	lunge: float,
@@ -30,10 +29,7 @@ static func _blow(
 	rests: Array[Vector3]
 ) -> void:
 	var shift := Vector3(0.0, -lunge * 0.35, lunge)
-	if left:
-		clip.key(time, Vector3(twist.x, -twist.y, 0.0), shift, rests, BodyMoves.mirror(strikes))
-	else:
-		clip.key(time, twist, shift, strikes, BodyMoves.mirror(rests))
+	clip.key(time, twist, shift, strikes, BodyMoves.mirror(rests))
 
 
 static func _fist(x: float, y: float, z: float, reaches: Vector3) -> Array[Vector3]:

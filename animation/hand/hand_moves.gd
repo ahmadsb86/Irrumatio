@@ -4,14 +4,14 @@ extends RefCounted
 ## Every first-person move as key poses (HandClip), in the view's own frame: metres to
 ## the right, up and back from the eye; at the hand's depth (about 0.45 m) the screen is
 ## 0.35 m from middle to top. The hit lands on the click, so a swing has no wind-up: it
-## is in full flight on the first frame, passes its mark hard, and spends its time on
-## the follow-through and an easy way home.
+## is in full flight on the first frame, stops dead just past its mark, and snaps home.
+## The hand stays near its rest: wrist and forearm swing, the arm never stretches out.
+## One move for each kind of swing.
 ## Data only, owning peer only.
 
-const LIGHT_LENGTH := AttackRules.LIGHT_COOLDOWN
-## A stab eases home a little past its cooldown; the next one cuts in from there.
-const STAB_LENGTH := LIGHT_LENGTH + 0.12
-const HEAVY_LENGTH := AttackRules.HEAVY_COOLDOWN
+## Swings are home well before their cooldowns end, so the hand waits, not the player.
+const STAB_LENGTH := 0.3
+const HEAVY_LENGTH := 0.46
 ## Seconds into a swing at which it meets what it hits.
 const LIGHT_CONTACT := 0.05
 const HEAVY_CONTACT := 0.075
@@ -30,90 +30,56 @@ static func rest(item: String, has_bat: bool) -> HandPose:
 	return HandPose.make(Vector3(0.33, -0.23, -0.46), Vector3(-0.277, 0.75, 0.6), Vector3(-0.266, 0.54, -0.8))
 
 
-## The stab, bat levelled at the crosshair as it lands, then past it and a hard pull back.
-## Three make a run: from the right, from low on the left, and a deeper one from above.
-## Each ends off toward where the next begins, and is only home if none follows.
-static func stab(home: HandPose, nth: int) -> HandClip:
+## The light swing: a table tennis forehand, cut short. The elbow stays put and the
+## wrist flicks the bat from the right across the crosshair, stops dead, and comes home.
+static func stab(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
-	match nth:
-		0:
-			clip.key(0.0, _pose(0.335, -0.2, -0.5, Vector3(-0.05, 0.9, -0.4), Vector3(-0.35, 0.2, -0.9)))
-			clip.key(0.022, _pose(0.29, -0.175, -0.56, Vector3(0.05, 0.75, -0.65), Vector3(-0.35, 0.1, -0.95)))
-			clip.key(LIGHT_CONTACT, _pose(0.17, -0.185, -0.6, Vector3(-0.42, 0.58, -0.72), Vector3(-0.35, 0.15, -0.9)))
-			clip.key(0.078, _pose(0.12, -0.19, -0.635, Vector3(-0.62, 0.5, -0.68), Vector3(-0.3, 0.15, -0.9)))
-			clip.key(0.125, _pose(0.135, -0.2, -0.6, Vector3(-0.66, 0.58, -0.55), Vector3(-0.3, 0.15, -0.9)))
-			clip.key(0.24, _pose(0.21, -0.25, -0.525, Vector3(-0.62, 0.7, -0.4), Vector3(-0.35, 0.2, -0.9)))
-			clip.key(0.37, _shifted(home, Vector3(-0.035, -0.02, -0.01), -0.05))
-		1:
-			clip.key(0.0, _pose(0.24, -0.27, -0.51, Vector3(-0.7, 0.55, -0.45), Vector3(-0.45, 0.1, -0.85)))
-			clip.key(0.022, _pose(0.13, -0.245, -0.575, Vector3(-0.8, 0.4, -0.6), Vector3(-0.4, 0.1, -0.9)))
-			clip.key(LIGHT_CONTACT, _pose(0.145, -0.18, -0.61, Vector3(-0.4, 0.55, -0.75), Vector3(-0.35, 0.2, -0.9)))
-			clip.key(0.078, _pose(0.225, -0.13, -0.63, Vector3(0.14, 0.7, -0.7), Vector3(-0.3, 0.25, -0.9)))
-			clip.key(0.125, _pose(0.265, -0.135, -0.59, Vector3(0.22, 0.8, -0.56), Vector3(-0.3, 0.3, -0.9)))
-			clip.key(0.24, _pose(0.33, -0.17, -0.52, Vector3(0.04, 0.95, -0.3), Vector3(-0.3, 0.3, -0.9)))
-			clip.key(0.37, _shifted(home, Vector3(0.015, 0.03, 0.01), 0.1))
-		_:
-			clip.key(0.0, _pose(0.31, -0.11, -0.49, Vector3(-0.15, 0.95, -0.1), Vector3(-0.3, 0.3, -0.9)))
-			clip.key(0.022, _pose(0.25, -0.1, -0.57, Vector3(-0.18, 0.88, -0.45), Vector3(-0.35, 0.1, -0.95)))
-			clip.key(LIGHT_CONTACT, _pose(0.15, -0.17, -0.64, Vector3(-0.38, 0.5, -0.8), Vector3(-0.35, -0.05, -0.9)))
-			clip.key(0.082, _pose(0.105, -0.225, -0.68, Vector3(-0.48, 0.28, -0.85), Vector3(-0.35, -0.1, -0.9)))
-			clip.key(0.14, _pose(0.12, -0.235, -0.63, Vector3(-0.52, 0.42, -0.75), Vector3(-0.35, 0.0, -0.9)))
-			clip.key(0.26, _pose(0.23, -0.275, -0.52, Vector3(-0.5, 0.75, -0.45), Vector3(-0.35, 0.2, -0.9)))
-			clip.key(0.38, _shifted(home, Vector3(0.0, -0.02, 0.005), 0.04))
+	clip.key(0.0, _pose(0.33, -0.205, -0.475, Vector3(0.1, 0.88, -0.45), Vector3(-0.3, 0.2, -0.9)))
+	clip.key(0.025, _pose(0.295, -0.185, -0.5, Vector3(0.12, 0.75, -0.65), Vector3(-0.35, 0.15, -0.9)))
+	clip.key(LIGHT_CONTACT, _pose(0.235, -0.18, -0.515, Vector3(-0.42, 0.62, -0.66), Vector3(-0.45, 0.1, -0.88)))
+	clip.key(0.075, _pose(0.205, -0.185, -0.51, Vector3(-0.78, 0.5, -0.42), Vector3(-0.45, 0.1, -0.88)))
+	clip.key(0.12, _pose(0.203, -0.187, -0.508, Vector3(-0.8, 0.5, -0.4), Vector3(-0.45, 0.1, -0.88)))
+	clip.key(0.22, _shifted(home, Vector3(-0.012, -0.006, -0.004), -0.03))
 	clip.key(STAB_LENGTH, home)
-	# The second turns back on itself as it starts: its smear waits for the way up.
-	return clip.smear(0.03, 0.095) if nth == 1 else clip.smear(0.0, 0.11)
+	return clip.smear(0.015, 0.085)
 
 
-## The heavy: a flat-out cut from high right to low left across the whole view.
+## The heavy swing: a table tennis backhand smash. The bat is across the body two frames
+## after the click, whips out to the right through the crosshair, and stops dead there.
 static func cut(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
-	clip.key(0.0, _pose(0.36, -0.06, -0.44, Vector3(0.35, 0.9, 0.1), Vector3(-0.2, 0.35, -0.9)))
-	clip.key(0.03, _pose(0.3, -0.02, -0.52, Vector3(0.6, 0.8, -0.15), Vector3(-0.35, 0.3, -0.9)))
-	clip.key(HEAVY_CONTACT, _pose(0.09, -0.12, -0.59, Vector3(-0.25, 0.88, -0.42), Vector3(-0.6, 0.0, -0.8)))
-	clip.key(0.12, _pose(-0.12, -0.2, -0.55, Vector3(-0.88, 0.36, -0.25), Vector3(-0.3, 0.0, -0.95)))
-	clip.key(0.17, _pose(-0.2, -0.25, -0.5, Vector3(-0.92, -0.38, 0.08), Vector3(-0.1, 0.35, -0.93)))
-	clip.key(0.26, _pose(-0.215, -0.265, -0.485, Vector3(-0.97, -0.14, 0.1), Vector3(-0.1, 0.35, -0.93)))
-	clip.key(0.38, _pose(-0.09, -0.3, -0.47, Vector3(-0.96, 0.14, -0.1), Vector3(-0.15, 0.25, -0.95)))
-	clip.key(0.5, _pose(0.15, -0.3, -0.465, Vector3(-0.75, 0.62, -0.3), Vector3(-0.3, 0.1, -0.9)))
-	clip.key(0.61, _shifted(home, Vector3(0.012, -0.008, 0.012), 0.06))
-	clip.key(HEAVY_LENGTH - 0.03, home)
-	return clip.smear(0.03, 0.21)
+	clip.key(0.0, _pose(0.21, -0.215, -0.475, Vector3(-0.75, 0.6, -0.25), Vector3(-0.55, 0.1, -0.8)))
+	clip.key(0.03, _pose(0.135, -0.2, -0.495, Vector3(-0.88, 0.42, -0.35), Vector3(-0.6, 0.1, -0.75)))
+	clip.key(HEAVY_CONTACT, _pose(0.175, -0.165, -0.525, Vector3(-0.22, 0.72, -0.68), Vector3(-0.5, 0.15, -0.85)))
+	clip.key(0.105, _pose(0.265, -0.135, -0.52, Vector3(0.55, 0.68, -0.48), Vector3(-0.2, 0.2, -0.95)))
+	clip.key(0.135, _pose(0.31, -0.125, -0.505, Vector3(0.84, 0.5, -0.22), Vector3(-0.05, 0.25, -0.95)))
+	clip.key(0.23, _pose(0.313, -0.128, -0.5, Vector3(0.83, 0.52, -0.2), Vector3(-0.05, 0.25, -0.95)))
+	clip.key(0.37, _shifted(home, Vector3(0.006, 0.01, 0.0), 0.03))
+	clip.key(HEAVY_LENGTH, home)
+	return clip.smear(0.035, 0.145)
 
 
-## A bare-fisted jab, then (every second one) a hook from the side.
-static func punch(home: HandPose, second: bool) -> HandClip:
+## A bare-fisted jab: a short straight punch from the guard, elbow still bent at its end.
+static func punch(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
-	if second:
-		clip.key(0.0, _pose(0.34, -0.15, -0.48, Vector3(-0.35, 0.9, 0.0), Vector3(-0.35, 0.1, -0.9)))
-		clip.key(0.022, _pose(0.28, -0.1, -0.56, Vector3(-0.2, 0.95, 0.0), Vector3(-0.6, 0.1, -0.8)))
-		clip.key(LIGHT_CONTACT, _pose(0.08, -0.085, -0.62, Vector3(-0.1, 1.0, 0.05), Vector3(-0.9, 0.05, -0.45)))
-		clip.key(0.1, _pose(-0.03, -0.12, -0.58, Vector3(-0.1, 1.0, 0.1), Vector3(-0.95, -0.05, -0.25)))
-		clip.key(0.155, _pose(-0.02, -0.15, -0.55, Vector3(-0.2, 0.95, 0.1), Vector3(-0.9, 0.0, -0.4)))
-	else:
-		clip.key(0.0, _pose(0.27, -0.17, -0.48, Vector3(-0.8, 0.55, 0.1), Vector3(-0.4, 0.3, -0.85)))
-		clip.key(0.022, _pose(0.21, -0.13, -0.55, Vector3(-0.88, 0.45, 0.1), Vector3(-0.5, 0.55, -0.67)))
-		clip.key(LIGHT_CONTACT, _pose(0.085, -0.09, -0.6, Vector3(-0.85, 0.5, 0.15), Vector3(-0.52, 0.72, -0.45)))
-		clip.key(0.095, _pose(0.068, -0.08, -0.61, Vector3(-0.85, 0.5, 0.15), Vector3(-0.52, 0.74, -0.43)))
-		clip.key(0.145, _pose(0.08, -0.09, -0.595, Vector3(-0.85, 0.5, 0.15), Vector3(-0.5, 0.7, -0.5)))
-	clip.key(0.24, _pose(0.2, -0.165, -0.54, Vector3(-0.85, 0.45, 0.1), Vector3(-0.28, 0.2, -0.9)))
-	clip.key(0.33, _shifted(home, Vector3(0.01, -0.01, 0.014), 0.04))
-	clip.key(LIGHT_LENGTH, home)
+	clip.key(0.0, _pose(0.255, -0.18, -0.475, Vector3(-0.8, 0.55, 0.1), Vector3(-0.35, 0.3, -0.88)))
+	clip.key(LIGHT_CONTACT, _pose(0.185, -0.135, -0.535, Vector3(-0.85, 0.5, 0.12), Vector3(-0.42, 0.45, -0.78)))
+	clip.key(0.1, _pose(0.183, -0.134, -0.537, Vector3(-0.85, 0.5, 0.12), Vector3(-0.42, 0.45, -0.78)))
+	clip.key(0.19, _shifted(home, Vector3(0.004, -0.004, 0.006), 0.02))
+	clip.key(0.26, home)
 	return clip
 
 
-## The heavy punch: an overhand haymaker.
+## The heavy punch: a short hook, the forearm turning in from the right in one piece.
 static func haymaker(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
-	clip.key(0.0, _pose(0.36, 0.0, -0.42, Vector3(-0.5, 0.6, 0.6), Vector3(-0.3, 0.55, -0.75)))
-	clip.key(0.03, _pose(0.31, 0.06, -0.53, Vector3(-0.7, 0.65, 0.2), Vector3(-0.42, 0.6, -0.68)))
-	clip.key(HEAVY_CONTACT, _pose(0.08, -0.05, -0.7, Vector3(-0.85, 0.5, 0.15), Vector3(-0.48, 0.74, -0.48)))
-	clip.key(0.12, _pose(-0.09, -0.2, -0.62, Vector3(-0.7, 0.65, 0.25), Vector3(-0.68, 0.52, -0.52)))
-	clip.key(0.18, _pose(-0.15, -0.27, -0.54, Vector3(-0.5, 0.8, 0.3), Vector3(-0.85, 0.1, -0.5)))
-	clip.key(0.27, _pose(-0.15, -0.285, -0.52, Vector3(-0.5, 0.8, 0.3), Vector3(-0.82, 0.15, -0.55)))
-	clip.key(0.48, _pose(0.1, -0.3, -0.48, Vector3(-0.7, 0.65, 0.2), Vector3(-0.55, 0.25, -0.8)))
-	clip.key(0.61, _shifted(home, Vector3(0.01, -0.01, 0.014), 0.05))
-	clip.key(HEAVY_LENGTH - 0.03, home)
+	clip.key(0.0, _pose(0.32, -0.15, -0.45, Vector3(-0.5, 0.8, 0.2), Vector3(-0.25, 0.3, -0.9)))
+	clip.key(0.03, _pose(0.29, -0.12, -0.5, Vector3(-0.5, 0.82, 0.15), Vector3(-0.45, 0.3, -0.84)))
+	clip.key(HEAVY_CONTACT, _pose(0.15, -0.12, -0.555, Vector3(-0.45, 0.88, 0.1), Vector3(-0.75, 0.3, -0.6)))
+	clip.key(0.11, _pose(0.09, -0.135, -0.54, Vector3(-0.4, 0.9, 0.1), Vector3(-0.85, 0.25, -0.5)))
+	clip.key(0.2, _pose(0.092, -0.138, -0.537, Vector3(-0.4, 0.9, 0.1), Vector3(-0.85, 0.25, -0.5)))
+	clip.key(0.36, _shifted(home, Vector3(-0.006, -0.008, 0.0), 0.0))
+	clip.key(HEAVY_LENGTH, home)
 	return clip
 
 
@@ -130,10 +96,10 @@ static func drawn(home: HandPose, far: float) -> HandPose:
 static func throw(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
 	clip.key(0.0, _pose(0.29, 0.03, -0.52, Vector3(-0.1, 0.95, 0.1), Vector3(-0.25, 0.4, -0.88)))
-	clip.key(0.033, _pose(0.14, 0.0, -0.66, Vector3(-0.4, 0.75, -0.3), Vector3(-0.42, 0.42, -0.8)))
-	clip.key(0.085, _pose(-0.03, -0.15, -0.64, Vector3(-0.6, 0.7, -0.1), Vector3(-0.66, 0.36, -0.66)))
-	clip.key(0.15, _pose(-0.13, -0.3, -0.53, Vector3(-0.6, 0.7, -0.05), Vector3(-0.78, 0.2, -0.6)))
-	clip.key(0.24, _pose(-0.1, -0.42, -0.46, Vector3(-0.65, 0.65, -0.1), Vector3(-0.7, 0.0, -0.7)))
+	clip.key(0.033, _pose(0.16, -0.02, -0.58, Vector3(-0.4, 0.75, -0.3), Vector3(-0.42, 0.42, -0.8)))
+	clip.key(0.085, _pose(0.03, -0.14, -0.57, Vector3(-0.6, 0.7, -0.1), Vector3(-0.66, 0.36, -0.66)))
+	clip.key(0.15, _pose(-0.04, -0.29, -0.51, Vector3(-0.6, 0.7, -0.05), Vector3(-0.78, 0.2, -0.6)))
+	clip.key(0.24, _pose(-0.03, -0.41, -0.46, Vector3(-0.65, 0.65, -0.1), Vector3(-0.7, 0.0, -0.7)))
 	# Round below the picture, and straight up into the guard.
 	clip.key(0.33, _shifted(home, Vector3(0.03, -0.26, 0.02), 0.3))
 	clip.key(0.47, _shifted(home, Vector3(0.0, 0.014, -0.006), -0.05))

@@ -17,46 +17,41 @@ const ACROSS := 0.1
 const LEFT_ELBOW := Vector3(0.8, -0.4, -0.5)
 
 
-## A light swing: a lunge behind a straight arm, the bat going on past the left side. The
-## second of a run comes back the other way, the third is the first one, bigger.
-static func stab(nth: int) -> BodyClip:
-	return _backhand() if nth == 1 else _lunge(1.18 if nth == 2 else 1.0)
-
-
-static func _lunge(big: float) -> BodyClip:
+## A light swing: a lunge behind a straight arm, the bat going on past the left side.
+static func stab() -> BodyClip:
 	var clip := BodyClip.new()
 	clip.key(
 		0.0,
-		Vector3(0.04, -0.45, 0.0) * big,
-		Vector3(0.0, -0.01, 0.0) * big,
+		Vector3(0.04, -0.45, 0.0),
+		Vector3(0.0, -0.01, 0.0),
 		right(-0.44, -0.04, 0.22, Vector3(-0.25, 0.35, 1), Vector3(0.3, 0.0, 0.8)),
 		left(0.26, -0.12, 0.4, Vector3(-0.2, 0.2, 1))
 	)
 	clip.key(
 		0.035,
-		Vector3(0.2, 0.62, 0.05) * big,
-		Vector3(0.0, -0.06, 0.17) * big,
+		Vector3(0.2, 0.62, 0.05),
+		Vector3(0.0, -0.06, 0.17),
 		right(-0.08, 0.02, 0.61, Vector3(0.1, 0.16, 1), Vector3(0.7, -0.2, 0.5)),
 		left(0.46, -0.3, -0.12, Vector3(0.3, -0.5, -0.2))
 	)
 	clip.key(
 		0.085,
-		Vector3(0.25, 1.0, 0.08) * big,
-		Vector3(0.0, -0.08, 0.21) * big,
+		Vector3(0.25, 1.0, 0.08),
+		Vector3(0.0, -0.08, 0.21),
 		right(0.18, 0.02, 0.72, Vector3(0.6, 0.14, 0.8), Vector3(0.85, -0.1, 0.1)),
 		left(0.5, -0.2, -0.36, Vector3(0.5, -0.3, -0.5))
 	)
 	clip.key(
 		0.16,
-		Vector3(0.23, 0.94, 0.07) * big,
-		Vector3(0.0, -0.07, 0.19) * big,
+		Vector3(0.23, 0.94, 0.07),
+		Vector3(0.0, -0.07, 0.19),
 		right(0.21, -0.02, 0.69, Vector3(0.78, 0.12, 0.62), Vector3(0.7, -0.25, -0.2)),
 		left(0.5, -0.22, -0.32, Vector3(0.45, -0.35, -0.45))
 	)
 	clip.key(
 		0.28,
-		Vector3(0.09, 0.42, 0.0) * big,
-		Vector3(0.0, -0.03, 0.06) * big,
+		Vector3(0.09, 0.42, 0.0),
+		Vector3(0.0, -0.03, 0.06),
 		right(-0.22, -0.3, 0.46, Vector3(0.1, 0.8, 0.55), Vector3(0.1, -0.1, 1)),
 		left(0.45, -0.38, 0.02, Vector3(0.1, -0.6, 0.5))
 	)
@@ -68,53 +63,6 @@ static func _lunge(big: float) -> BodyClip:
 		left(0.42, -0.42, 0.16, Vector3(0.05, -0.7, 0.7))
 	)
 	return clip.smear(0.0, 0.12)
-
-
-static func _backhand() -> BodyClip:
-	var clip := BodyClip.new()
-	clip.key(
-		0.0,
-		Vector3(0.14, 0.7, 0.06),
-		Vector3(0.0, -0.04, 0.08),
-		right(0.16, -0.08, 0.5, Vector3(0.75, 0.3, 0.6), Vector3(0.6, -0.2, 0.3)),
-		left(0.46, -0.28, -0.1, Vector3(0.3, -0.5, -0.2))
-	)
-	clip.key(
-		0.035,
-		Vector3(0.16, 0.1, 0.0),
-		Vector3(0.0, -0.06, 0.17),
-		right(-0.14, 0.04, 0.6, Vector3(0.05, 0.25, 1), Vector3(0.3, -0.5, 0.5)),
-		left(0.44, -0.26, 0.12, Vector3(0.2, -0.4, 0.4))
-	)
-	clip.key(
-		0.085,
-		Vector3(0.1, -1.25, -0.12),
-		Vector3(-0.07, -0.06, 0.18),
-		right(-0.68, 0.1, 0.42, Vector3(-0.9, 0.25, 0.4), Vector3(-0.3, -0.3, 0.8)),
-		left(0.3, -0.12, 0.42, Vector3(-0.2, 0.1, 1))
-	)
-	clip.key(
-		0.16,
-		Vector3(0.08, -1.36, -0.12),
-		Vector3(-0.07, -0.06, 0.16),
-		right(-0.78, 0.07, 0.2, Vector3(-0.95, 0.3, 0.1), Vector3(-0.65, 0.05, 0.75)),
-		left(0.28, -0.14, 0.42, Vector3(-0.2, 0.1, 1))
-	)
-	clip.key(
-		0.28,
-		Vector3(0.04, -0.4, 0.0),
-		Vector3(0.0, -0.02, 0.05),
-		right(-0.52, -0.24, 0.26, Vector3(-0.7, 0.75, 0.0), Vector3(-0.1, -0.1, 1)),
-		left(0.38, -0.32, 0.26, Vector3(0.0, -0.4, 0.9))
-	)
-	clip.key(
-		LIGHT_LENGTH,
-		Vector3(0, 0, 0),
-		Vector3(0, 0, 0),
-		right(-0.46, -0.42, 0.2, Vector3(-0.5, 0.75, 0.1), Vector3(0.0, -0.3, 1)),
-		left(0.42, -0.42, 0.16, Vector3(0.05, -0.7, 0.7))
-	)
-	return clip.smear(0.018, 0.13)
 
 
 ## The heavy: the whole body unwinds from high right to low left, and the bat ends wide

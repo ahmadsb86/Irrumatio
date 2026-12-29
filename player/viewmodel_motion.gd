@@ -29,8 +29,6 @@ const STOP_LIGHT := 0.035
 const STOP_HEAVY := 0.07
 ## The slowest frame drawn as one step.
 const LONGEST_STEP := 1.0 / 30.0
-## Two stabs closer together than this (seconds) are one run.
-const RUN_GAP := 0.75
 const SMEAR_STEPS := 4
 ## Where on the bat the smear starts and ends (its own metres).
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
@@ -53,9 +51,6 @@ var _model: Node3D
 ## What comes up next: [model, item, has_bat, toss], and seconds until it does.
 var _next: Array = []
 var _next_in := 0.0
-## Which of a run of quick light swings this is.
-var _nth := 0
-var _since_stab := INF
 var _stop_left := 0.0
 var _stopped := 0.0
 var _contact := 0.0
@@ -105,9 +100,7 @@ func take(model: Node3D, item: String, has_bat: bool, raised: bool) -> void:
 
 func play_stab() -> void:
 	_swap()
-	_nth = _nth + 1 if _since_stab < RUN_GAP else 0
-	_since_stab = 0.0
-	var clip := HandMoves.stab(_home(), _nth % 3) if _has_bat else HandMoves.punch(_home(), _nth % 2 == 1)
+	var clip := HandMoves.stab(_home()) if _has_bat else HandMoves.punch(_home())
 	_strike(Move.STAB, clip, HandMoves.LIGHT_CONTACT, STOP_LIGHT)
 	made.emit(BodyMotion.Move.LIGHT)
 
@@ -175,7 +168,6 @@ func tick(delta: float) -> void:
 
 func _step(delta: float) -> void:
 	_clock += delta
-	_since_stab += delta
 	sway.tick(delta)
 	if not _next.is_empty():
 		_next_in -= delta
