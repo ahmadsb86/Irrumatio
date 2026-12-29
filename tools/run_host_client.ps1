@@ -3,8 +3,9 @@
 #   Headless smoke check:     powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1 -Smoke
 #   Headless whole match:     powershell -ExecutionPolicy Bypass -File tools\run_host_client.ps1 -Match
 # -Match has both play a scripted match on the real arena (tests/match_smoke.gd) and
-# compares what they print; any difference or failed step gives exit code 1. It has a
-# port of its own, so it can run beside -Smoke.
+# compares what they print; any difference or failed step gives exit code 1.
+# Every run takes a free port and a log folder of its own, so any number can run at
+# once. -Port N picks the port instead.
 # -Smoke runs both headless for a few seconds, then checks that each peer sees
 # 2 players and prints any engine errors. Exit code 0 = both peers saw 2 players.
 # Errors are printed but don't fail the run yet: some are known, pre-existing
@@ -13,23 +14,30 @@
 param(
     [switch]$Smoke,
     [switch]$Match,
-    [int]$Port = $(if ($Match) { 9878 } else { 9876 }),
+    [int]$Port = 0,
     [int]$Seconds = 20,
     [int]$MatchLimit = 180
 )
 
 $project = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "find_engine.ps1")
+. (Join-Path $PSScriptRoot "run_logs.ps1")
 $godot = Find-Engine
 if (-not $godot -or -not (Test-Path $godot)) {
     Write-Host "Engine not found. Set `$env:GODOT to Summer.exe or godot.exe." -ForegroundColor Red
     exit 2
 }
 
+# The game talks over UDP, so ask Windows for a UDP port nobody has.
+if ($Port -eq 0) {
+    $probe = New-Object System.Net.Sockets.UdpClient 0
+    $Port = $probe.Client.LocalEndPoint.Port
+    $probe.Close()
+}
+
 # Whole match: the peers quit by themselves when done or stuck.
 if ($Match) {
-    $logDir = Join-Path $env:TEMP "irrumatio-match"
-    New-Item -ItemType Directory -Force $logDir | Out-Null
+    $logDir = New-LogDir "match"
     $procs = @()
     foreach ($role in @("host", "client")) {
         $flag = if ($role -eq "host") { "--host" } else { "--join" }
@@ -79,8 +87,7 @@ if (-not $Smoke) {
     exit 0
 }
 
-$logDir = Join-Path $env:TEMP "irrumatio-smoke"
-New-Item -ItemType Directory -Force $logDir | Out-Null
+$logDir = New-LogDir "smoke"
 $hostLog = Join-Path $logDir "host.log"
 $clientLog = Join-Path $logDir "client.log"
 

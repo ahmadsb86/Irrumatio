@@ -12,6 +12,7 @@ param([switch]$SkipSmoke)
 $ErrorActionPreference = "Continue"
 $project = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "find_engine.ps1")
+. (Join-Path $PSScriptRoot "run_logs.ps1")
 $godot = Find-Engine
 if (-not $godot -or -not (Test-Path $godot)) {
     Write-Host "Engine not found. Set `$env:GODOT to Summer.exe or godot.exe." -ForegroundColor Red
@@ -19,6 +20,7 @@ if (-not $godot -or -not (Test-Path $godot)) {
 }
 
 $failed = @()
+$log = Join-Path (New-LogDir "verify") "engine.log"
 function Invoke-Step($name, [scriptblock]$body) {
     Write-Host "== $name" -ForegroundColor Cyan
     & $body
@@ -29,7 +31,6 @@ function Invoke-Step($name, [scriptblock]$body) {
 # Summer.exe / godot.exe are GUI-subsystem programs: PowerShell's & does not wait
 # for them, so run through Start-Process -Wait and read the real exit code.
 function Invoke-Godot([string[]]$godotArgs, [string]$showPattern) {
-    $log = Join-Path $env:TEMP "irrumatio-verify.log"
     $p = Start-Process $godot -ArgumentList $godotArgs -Wait -PassThru -NoNewWindow `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     if ($showPattern) {
@@ -48,7 +49,7 @@ try {
         Invoke-Godot @("--headless", "--path", ".", "--script", "res://tools/check_scripts_compile.gd") `
             "BROKEN|Parse Error|scripts checked"
         # The engine sometimes crashes while quitting after this, so go by what the check said.
-        $said = Get-Content (Join-Path $env:TEMP "irrumatio-verify.log") | Select-String "scripts checked: \d+, broken: 0$"
+        $said = Get-Content $log | Select-String "scripts checked: \d+, broken: 0$"
         $global:LASTEXITCODE = if ($said) { 0 } else { 1 }
     }
     Invoke-Step "gdlint" { python -m gdtoolkit.linter . }

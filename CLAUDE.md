@@ -159,6 +159,7 @@ expensive kind of bug in this project, so:
   game, on a first launch, and prints the worst frame of each step.
 - Host + client together: `tools/run_host_client.ps1` (main.gd accepts dev flags
   `--host`, `--join`, `--join=ADDRESS`, `--port=N`, `--smoke-seconds=N` after `--`).
+  Each run takes a free port and its own log folder, so several can run at once; `-Port N` picks one.
 - Compiled sim (C++, `sim/cpp/`, loaded by `sim/native.py`; builds itself with MSYS2 g++):
   the game's exact rules, used for training. `python -m sim.bench --native` measures it. The
   bot's planner, walk graph, pilot and observation are compiled too (`sim/cpp/rl/`,
