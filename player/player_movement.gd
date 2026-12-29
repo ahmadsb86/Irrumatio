@@ -8,6 +8,12 @@ extends RefCounted
 
 ## Emitted after respawn() puts the player back at spawn (owning peer).
 signal respawned
+## The body touched ground after being in the air, falling at `speed` (m/s) just before.
+signal landed(speed: float)
+## A jump started.
+signal jumped
+## A bought slide started, toward `direction`.
+signal slid(direction: Vector3)
 
 const GRAVITY := 15.0
 const SPEED := 2.8
@@ -47,6 +53,7 @@ var hud: CanvasLayer
 
 ## The slide from the shop (SlideMove).
 var slide := SlideMove.new()
+var assist := JumpAssist.new()  # goes off with bhop_enabled, so replays stay exact
 
 var bhop_count := 0
 var time_on_ground := 0.0
@@ -104,26 +111,21 @@ func physics_step(delta: float) -> void:
 	held_direction = move_dir
 
 	# 1b. Bunny-hop tracking. Any break in the chain resets it.
-	var holding_movt_key := (
-		keys.key(KEY_W)
-		or keys.key(KEY_S)
-		or keys.key(KEY_A)
-		or keys.key(KEY_D)
-		or (DRIFT_ENABLED and keys.key(KEY_SHIFT))
-	)
+	var holding_movt_key := move_dir != Vector3.ZERO or (DRIFT_ENABLED and keys.key(KEY_SHIFT))
 	var h_speed := Vector2(body.velocity.x, body.velocity.z).length()
+	time_on_ground = time_on_ground + delta if grid.on_floor else 0.0
+	var jump_down := keys.action("ui_accept")
+	var chain_time := time_on_ground if holding_movt_key else INF
+	var pushed := knocked_back or momentum.active
+	var early := bhop_enabled and assist.tick(delta, jump_down, grid, body.global_position, chain_time, pushed)
 	if (
 		not holding_movt_key
-		or (grid.on_floor and not keys.key(KEY_SPACE))
+		or (grid.on_floor and not keys.key(KEY_SPACE) and not early)
 		or (bhop_count > 0 and h_speed < prev_h_speed - 0.001)
 		or _flight_broken
 	):
 		bhop_count = 0
 	_flight_broken = false
-	if grid.on_floor:
-		time_on_ground += delta
-	else:
-		time_on_ground = 0.0
 
 	# 1c. Drift (Shift held; stays active while Shift is held even with no keys).
 	var drifting_this_frame := (
@@ -139,10 +141,8 @@ func physics_step(delta: float) -> void:
 	var effective_move_dir: Vector3
 	if is_drifting:
 		if move_dir != Vector3.ZERO:
-			if drift_dir == Vector3.ZERO:
-				drift_dir = move_dir
-			else:
-				drift_dir = drift_dir.lerp(move_dir, DRIFT_TURN_RATE * delta).normalized()
+			var turned := drift_dir.lerp(move_dir, DRIFT_TURN_RATE * delta).normalized()
+			drift_dir = move_dir if drift_dir == Vector3.ZERO else turned
 		effective_move_dir = drift_dir
 	else:
 		drift_dir = move_dir
@@ -153,6 +153,7 @@ func physics_step(delta: float) -> void:
 		momentum.stop()  # or the slide's speed would be kept in the air
 		body.velocity.x = slide.direction.x * SlideMove.SPEED
 		body.velocity.z = slide.direction.z * SlideMove.SPEED
+		slid.emit(slide.direction)
 
 	var boost_per_hop := BHOP_DRIFT_BOOST_PER_HOP if is_drifting else BHOP_BOOST_PER_HOP
 	var current_speed := SPEED + bhop_count * boost_per_hop
@@ -185,15 +186,19 @@ func physics_step(delta: float) -> void:
 		body.velocity.x = lerp(body.velocity.x, target_vel_x, weight)
 		body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
 
-	if keys.action("ui_accept") and grid.on_floor:
-		# A bhop only counts when jumping right after landing.
-		if bhop_enabled and holding_movt_key and time_on_ground <= BHOP_GROUND_WINDOW:
-			bhop_count = mini(bhop_count + 1, BHOP_MAX_HOPS)
-		else:
-			bhop_count = 0
-		body.velocity.y = maxf(body.velocity.y, JUMP_VELOCITY)  # a blast's lift must not shrink to a jump
+	var registry := BuildWorld.of(body.get_tree()).registry
+	var late := bhop_enabled and assist.is_late_jump(grid, registry, body.global_position)
+	if late or ((jump_down or early) and grid.on_floor):
+		var ground_time := assist.edge_ground_time if late else time_on_ground
+		# A bhop only counts when jumping right after landing (before the edge, if late).
+		var quick := bhop_enabled and holding_movt_key and ground_time <= BHOP_GROUND_WINDOW
+		bhop_count = mini(bhop_count + 1, BHOP_MAX_HOPS) if quick else 0
+		# A blast's lift must not shrink to a jump.
+		body.velocity.y = assist.late_velocity(delta) if late else maxf(body.velocity.y, JUMP_VELOCITY)
+		assist.on_jump()
 		time_on_ground = 0.0
 		slide.stop()
+		jumped.emit()
 
 	if not grid.on_floor:
 		body.velocity.y -= GRAVITY * delta
@@ -202,11 +207,14 @@ func physics_step(delta: float) -> void:
 	var before := body.global_position
 	grid.pos = before
 	grid.vel = body.velocity
-	grid.step(BuildWorld.of(body.get_tree()).registry, delta)
+	var was_in_air := not grid.on_floor
+	grid.step(registry, delta)
 	body.global_position = grid.pos
+	var fall := body.velocity.y  # landing zeroes it
 	body.velocity = grid.vel
-	var moved := body.global_position - before
-	measured_speed = Vector2(moved.x, moved.z).length() / delta
+	measured_speed = Vector2(grid.pos.x - before.x, grid.pos.z - before.z).length() / delta
+	if was_in_air and grid.on_floor:
+		landed.emit(maxf(-fall, 0.0))
 
 	# A slam is touching a piece anywhere but its walkable top: a wall or an
 	# underside. Only the first of each knockback is kept.
@@ -265,6 +273,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 	body.velocity = Vector3.ZERO
 	grid.on_floor = false
 	slide.reset()
+	assist.reset()
 	knocked_back = false
 	knockback_timer = 0.0
 	momentum.stop()
