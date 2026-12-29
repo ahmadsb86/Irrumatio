@@ -17,6 +17,7 @@ const TESTS: Array[String] = [
 	"test_heavy_swing_sticks_on_a_piece_it_breaks",
 	"test_thrown_bat_keeps_its_path",
 	"test_feet_never_jump_when_a_run_stops",
+	"test_my_step_is_the_low_point_of_the_hand",
 ]
 
 const STAND_Y := -0.6
@@ -246,4 +247,22 @@ func test_feet_never_jump_when_a_run_stops() -> bool:
 				worst = maxf(worst, before[part].distance_to(body._carry.last.parts[part]))
 		t.check(worst < FOOT_FAST, "stopped after %d frames the feet move on evenly (%.2f)" % [frames, worst])
 		other.free()
+	return true
+
+
+# The step that is heard and the lowest point of the hand's swing are one.
+func test_my_step_is_the_low_point_of_the_hand() -> bool:
+	var sway := HandSway.new(t.player)
+	var flat := HandPose.new()
+	var heights: Array[float] = []
+	var steps: Array[int] = []
+	sway.stepped.connect(func() -> void: steps.append(heights.size()))
+	t.player.movement.measured_speed = PlayerMovement.SPEED
+	for i in 180:
+		sway.tick(FRAME)
+		heights.append(-cos(sway._steps * 2.0))
+	t.check(steps.size() >= 7 and steps.size() <= 9, "a step every 0.35 s, got %d in 3 s" % steps.size())
+	for at: int in steps:
+		t.check(heights[at] < -0.95, "the hand is low as the step is heard (%.2f)" % heights[at])
+	t.check(sway.on(flat, 0.0).at.is_finite(), "and the pose is sound")
 	return true

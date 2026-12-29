@@ -6,7 +6,7 @@ extends RefCounted
 ## leans into a slide, shakes when you are hit, and breathes. Only the arm moves, never
 ## the view. Read from the player, changes nothing in it. Owning peer only.
 
-## A foot comes down in a run.
+## A foot comes down in a run: the hand is at its lowest. This player's step sound.
 signal stepped
 
 ## Everything turns about a point near the shoulder.
@@ -19,7 +19,11 @@ const LOOK_ROLL := 0.5
 const TIP_TRAIL := 0.02
 const TIP_MOST := 0.13
 ## Metres run for one whole swing of the arm (two steps).
-const STRIDE := 1.75
+const STRIDE := 1.98
+## Metres until the first step from standing.
+const FIRST_STEP := 0.25
+## With less of a swing than this left, the steps can start afresh unseen.
+const AT_REST := 0.08
 const BOB := Vector3(0.026, 0.016, 0.012)
 const BOB_ROLL := 0.095
 const BOB_NOD := 0.055
@@ -77,6 +81,7 @@ var _gain := AnimSpring.new(15.0, 0.5)
 var _trail := Vector3.ZERO
 var _last_look := Vector2.ZERO
 var _steps := 0.0
+var _striding := false
 var _bob := 0.0
 var _clock := 0.0
 var _was_on_floor := true
@@ -109,6 +114,9 @@ func tick(delta: float) -> void:
 	var sliding := _player.movement.slide.active
 	var speed := _player.movement.measured_speed
 	var stepping := clampf(speed / PlayerMovement.SPEED, 0.0, 1.2) if on_floor and not sliding else 0.0
+	if stepping > 0.0 and not _striding:
+		_start_steps(not _was_on_floor)
+	_striding = stepping > 0.0 or (_striding and _bob > AT_REST)
 	_bob = lerpf(_bob, stepping, 1.0 - exp(-12.0 * delta))
 	if _fast and on_floor and not sliding and stepping < STOP_TO:
 		knock(STOP_SHIFT, STOP_TURN)
@@ -137,6 +145,11 @@ func tick(delta: float) -> void:
 	_shift.tick(Vector3(0.0, float_up, 0.0), delta)
 	_knock.tick(Vector3.ZERO, delta)
 	_knock_turn.tick(Vector3.ZERO, delta)
+
+
+# From standing, a foot comes down soon; a landing is a step itself.
+func _start_steps(landing: bool) -> void:
+	_steps = 0.0 if landing else PI * (1.0 - FIRST_STEP / (STRIDE * 0.5))
 
 
 # Thrown against the way the hit sends the body: the arm is left behind.

@@ -165,12 +165,15 @@ func test_equal_speeds_sound_equal() -> bool:
 	_listen()
 	other.animation.update_remote(STEP)
 	var steps: Array[int] = []
+	var sway := t.player.held_items.motion.sway
 	for body: Player in [t.player, other]:
 		_heard.clear()
+		t.player.movement.measured_speed = PlayerMovement.SPEED if body == t.player else 0.0
 		body.sync_velocity = Vector3(PlayerMovement.SPEED, 0, 0)
 		for i in 300:
 			_put_body(body, Vector3(i * STEP * PlayerMovement.SPEED, -1, 2 if body == other else 0))
 			other.animation.body._process(STEP)
+			sway.tick(STEP)  # my steps are the low points of the hand
 			_run(1)
 		body.sync_velocity = Vector3.ZERO
 		_run(5)
