@@ -97,8 +97,7 @@ void fragment() {
 	// A loose piece is dry, dull clay without any light of its own.
 	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.46;
 	vec3 clay = mix(dry, color, lit) * COLOR.rgb;
-	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
-	float warmth = exp(-max(length(at) - 0.045, 0.0) * 34.0) * linked * (0.22 + 0.1 * breath);
+	float warmth = exp(-max(length(at) - 0.045, 0.0) * 34.0) * linked * 0.27;
 	ALBEDO = clay;
 	ROUGHNESS = 1.0;
 	EMISSION = clay * mix(0.2, own_light, lit) + WARM * warmth * COLOR.rgb + vec3(1.0, 0.83, 0.61) * kick * 0.6;

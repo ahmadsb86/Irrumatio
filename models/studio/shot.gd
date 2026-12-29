@@ -33,6 +33,9 @@ func _run() -> void:
 	var size := _value("size", "1280x720").split("x")
 	root.mode = Window.MODE_WINDOWED
 	root.size = Vector2i(size[0].to_int(), size[1].to_int())
+	# The level the game would pick for this card (a started game keeps what it has).
+	Graphics.level = Graphics.level_for(RenderingServer.get_video_adapter_type())
+	Graphics.apply(root)
 	match given[0]:
 		"item":
 			await _item()
