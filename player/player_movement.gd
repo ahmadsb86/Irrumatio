@@ -22,6 +22,11 @@ const RESPAWN_Y := -10.0
 ## Temporarily off: the shift drift.
 const DRIFT_ENABLED := false
 
+## How fast (a second) the keys bring the body to the speed they ask for, on the ground
+## and in the air. The lower the one in the air, the harder it is to strafe there.
+const GROUND_CONTROL := 100.0
+const AIR_CONTROL := 14.0
+
 # Bunny-hop
 const BHOP_BOOST_PER_HOP := 0.08  # extra speed per consecutive hop (normal)
 const BHOP_DRIFT_BOOST_PER_HOP := 0.25  # extra speed per consecutive hop (drifting)
@@ -159,14 +164,14 @@ func physics_step(delta: float) -> void:
 	var current_speed := SPEED + bhop_count * boost_per_hop
 	var target_vel_x := effective_move_dir.x * current_speed
 	var target_vel_z := effective_move_dir.z * current_speed
-	var weight := 10.0 * delta if is_drifting else 25.0 * delta
+	var weight := 10.0 * delta if is_drifting else AIR_CONTROL * delta
 
 	if slide.active:
 		target_vel_x = slide.direction.x * SlideMove.SPEED
 		target_vel_z = slide.direction.z * SlideMove.SPEED
 		weight = 8.0 * delta
 	elif grid.on_floor:
-		weight = 10.0 * delta if is_drifting else 100.0 * delta
+		weight = 10.0 * delta if is_drifting else GROUND_CONTROL * delta
 
 	if knockback_timer > 0.0:
 		knockback_timer -= delta

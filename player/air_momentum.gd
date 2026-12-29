@@ -13,15 +13,15 @@ extends RefCounted
 
 ## Fastest (m/s) an impulse can carry the player, running start and hops
 ## included. Walking is 2.8, the longest bunny hop 3.6.
-const MAX_SPEED := 5.0
+const MAX_SPEED := 4.3
 ## A blast that moves you at all sends you off at least this fast, so running
 ## against its push doesn't swallow it.
-const MIN_SPEED := 4.4
+const MIN_SPEED := 3.8
 ## Slower than this (m/s) after the push, it only lifted you: straight up.
 const STRAIGHT_UP := 0.5
 ## How fast (radians per second) the keys turn the flight toward the held
-## direction: about as quick as steering a bunny hop, a U-turn in 0.3 s.
-const TURN_RATE := 10.0
+## direction: a U-turn takes 0.45 s, so a flight has to be aimed a little.
+const TURN_RATE := 7.0
 ## Seconds on the ground before the speed is lost: the same window a bunny hop has.
 const GROUND_GRACE := PlayerMovement.BHOP_GROUND_WINDOW
 

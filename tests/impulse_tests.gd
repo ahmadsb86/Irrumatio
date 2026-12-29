@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_impulse_speed_lasts_in_the_air",
 	"test_impulse_speed_lasts_through_hops_until_walking",
 	"test_own_impulse_underfoot_boosts_the_run",
+	"test_impulse_top_speed",
 	"test_impulse_speed_can_be_steered",
 	"test_sharp_steering_keeps_flight_and_streak_together",
 	"test_impulse_widens_the_view_smoothly",
@@ -239,9 +240,19 @@ func test_own_impulse_underfoot_boosts_the_run() -> bool:
 	return true
 
 
+# Best case 4.3 m/s (Haiqa, 2026-12-29), and still faster than the longest bunny hop,
+# or the flight would end the moment it starts.
+func test_impulse_top_speed() -> bool:
+	var fastest_hop := PlayerMovement.SPEED + PlayerMovement.BHOP_MAX_HOPS * PlayerMovement.BHOP_BOOST_PER_HOP
+	t.check(is_equal_approx(AirMomentum.MAX_SPEED, 4.3), "4.3 at the most")
+	t.check(AirMomentum.MIN_SPEED > fastest_hop, "the slowest flight beats the fastest hop")
+	t.check(PlayerMovement.AIR_CONTROL < PlayerMovement.GROUND_CONTROL, "the air steers less than the ground")
+	return true
+
+
 func test_impulse_speed_can_be_steered() -> bool:
 	var momentum := AirMomentum.new()
-	t.check_eq(momentum.start(Vector2(0, -20)).length(), AirMomentum.MAX_SPEED, "no blast sends you off faster than 5")
+	t.check_eq(momentum.start(Vector2(0, -20)).length(), AirMomentum.MAX_SPEED, "no blast is faster than that")
 	t.check(is_equal_approx(momentum.start(Vector2(0, -1.7)).length(), AirMomentum.MIN_SPEED), "nor a dead stop")
 	t.check_eq(momentum.start(Vector2(0, 0.1)), Vector2(0, 0.1), "one right underfoot only lifts")
 	var flight := Vector2(0, -9)
