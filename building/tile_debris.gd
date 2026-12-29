@@ -1,58 +1,52 @@
 class_name TileDebris
-extends MultiMeshInstance3D
+extends MeshInstance3D
 
-## What is left of a broken floor or ramp for a moment: a few clay chunks where the
-## piece was, flying apart, tumbling and shrinking away. One draw call, no physics;
-## frees itself. BuildFx.break_up makes it on every peer.
+## What is left of a broken floor or ramp for a moment: the tile itself, cracked into
+## pieces that fit together (ClayFracture), knocked away from whoever stands nearest,
+## tumbling, landing on a floor below and shrinking away. One draw call, flown by the
+## graphics card (tile_debris.gdshader), no collision; frees itself. BuildFx.break_up
+## makes it on every peer.
 
-const CHUNK: ArrayMesh = preload("res://models/tile_chunk.obj")
-const LIFETIME := 0.45
-## The chunks lie in a 3 x 3 grid without its middle.
-const GRID := 3
-const SPACING := 0.33
-const MIDDLE_DEPTH := 0.05
-const OUTWARD := Vector2(0.9, 2.0)
-const UPWARD := Vector2(0.2, 1.7)
-const GRAVITY := 9.0
-const SPIN := Vector2(4.0, 10.0)
-## Room for the chunks' whole flight, so the engine needn't measure it every frame.
-const REACH := AABB(Vector3(-2, -2.5, -2), Vector3(4, 4, 4))
+const WORLD_RENDER_LAYER := 1
+const SHADER := preload("res://building/tile_debris.gdshader")
+const LIFETIME := 0.6
+## How hard the pieces are knocked away (m/s).
+const BLOW := 2.4
+## Room for the pieces' whole flight.
+const REACH := AABB(Vector3(-3.5, -4, -3.5), Vector3(7, 6, 7))
 
-var _starts: Array[Transform3D] = []
-var _speeds: Array[Vector3] = []
-var _spins: Array[Vector3] = []
+static var _material: ShaderMaterial
+
 var _age := 0.0
 
 
-## `slant` is the shape of the piece compared to a floor, `material` what it wore.
+## `slant` is the shape of the piece compared to a floor, `material` what it wore
+## (its tint is kept). The owner places it, then aims it with knock().
 static func make(slant: Transform3D, material: Material) -> TileDebris:
+	if _material == null:
+		_material = ShaderMaterial.new()
+		_material.shader = SHADER
+		_material.set_shader_parameter("life", LIFETIME)
 	var debris := TileDebris.new()
 	debris.name = "Debris"
-	debris.material_override = material
-	debris._scatter(slant)
+	debris.layers = WORLD_RENDER_LAYER
+	debris.mesh = ClayFracture.mesh_of(randi() % ClayFracture.KINDS)
+	debris.material_override = _material
+	debris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	debris.custom_aabb = REACH
+	# A tile looks the same from all four sides, so each kind breaks four ways.
+	debris.transform = slant * Transform3D(Basis(Vector3.UP, randi() % 4 * PI * 0.5), Vector3.ZERO)
+	debris.set_instance_shader_parameter("age", 0.0)
+	var worn := material as BaseMaterial3D
+	debris.set_instance_shader_parameter("dye", worn.albedo_color if worn else Color.WHITE)
 	return debris
 
 
-func _scatter(slant: Transform3D) -> void:
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	custom_aabb = REACH
-	var tilt := Basis(slant.basis.get_rotation_quaternion())
-	var half := (GRID - 1) * 0.5
-	for i in GRID * GRID:
-		var spot := Vector3(i % GRID - half, 0.0, floorf(i / float(GRID)) - half)
-		if spot.is_zero_approx():
-			continue
-		var at := slant * (spot * SPACING + Vector3.DOWN * MIDDLE_DEPTH)
-		_starts.append(Transform3D(tilt * Basis(Vector3.UP, randf() * TAU), at))
-		var out := spot.normalized() * randf_range(OUTWARD.x, OUTWARD.y)
-		_speeds.append(out + Vector3.UP * randf_range(UPWARD.x, UPWARD.y))
-		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)) + Vector3.UP * 0.01
-		_spins.append(axis.normalized() * randf_range(SPIN.x, SPIN.y))
-	multimesh = MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = CHUNK
-	multimesh.instance_count = _starts.size()
-	_place()
+## Once it stands in the world: which way the blow went, and the floor under it.
+func knock(way: Vector3) -> void:
+	set_instance_shader_parameter("blow", way * BLOW)
+	var under := ClayBurst.floor_under(get_tree(), global_position + Vector3.DOWN * 0.5)
+	set_instance_shader_parameter("drop", under + 0.5)
 
 
 func _process(delta: float) -> void:
@@ -60,13 +54,4 @@ func _process(delta: float) -> void:
 	if _age >= LIFETIME:
 		queue_free()
 		return
-	_place()
-
-
-func _place() -> void:
-	var share := _age / LIFETIME
-	var size := 1.0 - share * share
-	for i in _starts.size():
-		var turn := Basis(_spins[i].normalized(), _spins[i].length() * _age)
-		var at := _starts[i].origin + _speeds[i] * _age + Vector3.DOWN * GRAVITY * 0.5 * _age * _age
-		multimesh.set_instance_transform(i, Transform3D((turn * _starts[i].basis).scaled(Vector3.ONE * size), at))
+	set_instance_shader_parameter("age", _age)
