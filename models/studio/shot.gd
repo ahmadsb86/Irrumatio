@@ -240,3 +240,5 @@ func _play() -> void:
 		me.camera.rotation.x = deg_to_rad(_value("pitch", "-8").to_float())
 	me.held_items.equip(hold)
 	await _wait(120)
+	PauseMenu.of(self).visible = false  # a key pressed meanwhile may have opened it
+	await _wait(5)

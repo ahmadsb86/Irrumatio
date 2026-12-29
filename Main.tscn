@@ -27,9 +27,10 @@ directional_shadow_mode = 1
 directional_shadow_max_distance = 38.0
 
 [node name="HandSun" type="DirectionalLight3D" parent="."]
+layers = 16
 rotation = Vector3(-0.698132, -0.610865, 0)
 light_color = Color(1, 0.9, 0.76, 1)
-light_energy = 2.5
+light_energy = 1.5
 light_cull_mask = 16
 sky_mode = 1
 
