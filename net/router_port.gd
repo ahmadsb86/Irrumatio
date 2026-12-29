@@ -12,6 +12,8 @@ const PROTOCOL := "UDP"
 const LEASE := 21600
 const RENEW_EVERY := 600.0
 const NAME := "Irrumatio"
+## Outside ports to try when another PC at home already has the usual one.
+const OUTSIDE_TRIES := 4
 ## Longest wait (ms) for the answer to our own request in close().
 const ANSWER_MS := 1500
 const HTTP_PORT := 80
@@ -24,6 +26,8 @@ s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>
 </s:Body></s:Envelope>"""
 
 var port := 0
+## The port friends use: `port`, or one of the next when that was taken.
+var outside := 0
 ## The router's public address once open, else "".
 var address := ""
 var _upnp := UPNP.new()
@@ -33,6 +37,7 @@ var _lease := LEASE
 
 func _init(p_port: int) -> void:
 	port = p_port
+	outside = p_port
 
 
 ## Finds the router and opens the port; `address` says whether it worked.
@@ -44,16 +49,19 @@ func open() -> void:
 	var ip := _upnp.query_external_address()
 	if HostAddress.kind(ip) != HostAddress.INTERNET:
 		return  # behind a provider's shared address the open port would lead nowhere
-	for lease: int in [LEASE, 0]:  # some routers only know 0, "until told otherwise"
-		_lease = lease
-		if keep_open():
+	for i in mini(OUTSIDE_TRIES, Connection.MAX_PORT - port + 1):
+		outside = port + i
+		var result := _ask_to_open()
+		if result == UPNP.UPNP_RESULT_SUCCESS:
 			address = ip
+			return
+		if result != UPNP.UPNP_RESULT_CONFLICT_WITH_OTHER_MAPPING:
 			return
 
 
 ## Asks for the port again, so it doesn't run out in a long game.
 func keep_open() -> bool:
-	return _upnp.add_port_mapping(port, port, NAME, PROTOCOL, _lease) == UPNP.UPNP_RESULT_SUCCESS
+	return _map() == UPNP.UPNP_RESULT_SUCCESS
 
 
 ## Closes the port again. False when the router refused.
@@ -61,7 +69,22 @@ func close() -> bool:
 	if address.is_empty():
 		return true
 	address = ""
-	return _ask_to_close() or _upnp.delete_port_mapping(port, PROTOCOL) == UPNP.UPNP_RESULT_SUCCESS
+	return _ask_to_close() or _upnp.delete_port_mapping(outside, PROTOCOL) == UPNP.UPNP_RESULT_SUCCESS
+
+
+# Some routers only know a lease of 0, "until told otherwise".
+func _ask_to_open() -> int:
+	var result := UPNP.UPNP_RESULT_SUCCESS as int
+	for lease: int in [LEASE, 0]:
+		_lease = lease
+		result = _map()
+		if result == UPNP.UPNP_RESULT_SUCCESS or result == UPNP.UPNP_RESULT_CONFLICT_WITH_OTHER_MAPPING:
+			break
+	return result
+
+
+func _map() -> int:
+	return _upnp.add_port_mapping(outside, port, NAME, PROTOCOL, _lease)
 
 
 # Some routers (Haiqa's) refuse the engine's own request, which leaves the remote
@@ -84,7 +107,7 @@ func _ask_to_close() -> bool:
 		'Content-Type: text/xml; charset="utf-8"',
 		'SOAPAction: "%s#DeletePortMapping"' % device.igd_service_type,
 	]
-	http.request(HTTPClient.METHOD_POST, url.substr(slash), headers, CLOSE_REQUEST % [device.igd_service_type, port])
+	http.request(HTTPClient.METHOD_POST, url.substr(slash), headers, CLOSE_REQUEST % [device.igd_service_type, outside])
 	if not _wait_while(http, [HTTPClient.STATUS_REQUESTING], deadline):
 		return false
 	return http.get_response_code() == HTTP_OK

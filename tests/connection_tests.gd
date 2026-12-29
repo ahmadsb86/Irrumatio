@@ -9,10 +9,26 @@ const TESTS: Array[String] = [
 	"test_join_address",
 	"test_address_kinds",
 	"test_host_address_rows",
+	"test_failed_router_is_asked_again",
 	"test_pause_menu_blocks_the_buttons",
 ]
 
 var t: TestRunner
+
+
+## A router that can't be reached the first time, and gives another outside port.
+class LateRouter:
+	extends RouterPort
+	var asked := 0
+
+	func open() -> void:
+		asked += 1
+		if asked > 1:
+			outside = port + 1
+			address = "8.8.8.8"
+
+	func close() -> bool:
+		return true
 
 
 func _init(runner: TestRunner) -> void:
@@ -56,6 +72,23 @@ func test_host_address_rows() -> bool:
 		t.check(not row[1].is_empty(), "and each of them is known")
 	addresses.internet = HostAddress.Internet.FAILED
 	t.check_eq(addresses.rows()[0], PackedStringArray(["Internet", ""]), "a refusal leaves the internet address empty")
+	addresses.free()
+	return true
+
+
+func test_failed_router_is_asked_again() -> bool:
+	var addresses := HostAddress.new(Connection.DEFAULT_PORT)
+	var router := LateRouter.new(Connection.DEFAULT_PORT)
+	addresses._router = router
+	addresses.open_to_internet()
+	addresses._finish()
+	t.check_eq(addresses.internet, HostAddress.Internet.FAILED, "the first try fails")
+	addresses._process(HostAddress.RETRY_FIRST * 0.5)
+	t.check(addresses._thread == null, "it waits a little")
+	addresses._process(HostAddress.RETRY_FIRST)
+	addresses._finish()
+	t.check_eq(router.asked, 2, "then asks again")
+	t.check_eq(addresses.rows()[0], PackedStringArray(["Internet", "8.8.8.8:10000"]), "and shows the port it got")
 	addresses.free()
 	return true
 
