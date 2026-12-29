@@ -12,7 +12,7 @@ module limb(a, b, r1, r2, n = 5) {
 	}
 }
 // A cushion of leaves, flat like the layers of an old garden tree.
-module pad(at, r, seed, points = 14, flat = 0.62) {
+module pad(at, r, seed, points = 12, flat = 0.62) {
 	translate(at) lump(r, seed, points, 0.13, [1, 1, flat]);
 }
 
@@ -26,8 +26,8 @@ part("bark") {
 	limb([5, 3, 215], [-112, -25, 330], 9, 4);
 }
 part("coral_dark") {
-	pad([70, -78, 318], 66, 4, 12);
-	pad([-55, 72, 312], 70, 5, 12);
+	pad([70, -78, 318], 66, 4, 11);
+	pad([-55, 72, 312], 70, 5, 11);
 	pad([165, 60, 312], 52, 9, 11);
 }
 part("coral") {
@@ -36,6 +36,6 @@ part("coral") {
 	pad([18, 30, 408], 84, 7);
 }
 part("coral_light") {
-	pad([-12, -8, 468], 80, 1, 14, 0.7);
+	pad([-12, -8, 468], 80, 1, 13, 0.7);
 	pad([-150, -52, 418], 46, 6, 10);
 }

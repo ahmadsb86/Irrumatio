@@ -16,23 +16,25 @@ GRASS = "res://scenery/grass.tres"
 
 # model in models/ -> how many at most, its material, and the height its crown starts at,
 # for the long shadow drawn on the ground (0 = a lump without a stem, None = no shadow).
+# `chunks` cuts a kind into parts of the circle round the arena, each its own node, so that
+# what is behind the camera is not drawn.
 KINDS = {
-    "tree_coral": {"limit": 64, "material": FOLIAGE, "crown": 2.6},
-    "land_tree_tall": {"limit": 40, "material": FOLIAGE, "crown": 1.8},
+    "tree_coral": {"limit": 64, "material": FOLIAGE, "crown": 2.6, "chunks": 4},
+    "land_tree_tall": {"limit": 40, "material": FOLIAGE, "crown": 1.8, "chunks": 4},
     "land_tree_wide": {"limit": 24, "material": FOLIAGE, "crown": 2.4},
-    "land_tree_far": {"limit": 290, "material": FOLIAGE, "crown": 2.4},
-    "land_tree_far_tall": {"limit": 140, "material": FOLIAGE, "crown": 1.8},
+    "land_tree_far": {"limit": 290, "material": FOLIAGE, "crown": 2.4, "chunks": 4},
+    "land_tree_far_tall": {"limit": 140, "material": FOLIAGE, "crown": 1.8, "chunks": 4},
     "land_tree_bare": {"limit": 12, "material": FOLIAGE, "crown": 2.0},
-    "land_bush": {"limit": 110, "material": FOLIAGE, "crown": None},
+    "land_bush": {"limit": 90, "material": FOLIAGE, "crown": None, "chunks": 4},
     "land_rock": {"limit": 60, "material": CLAY, "crown": 0},
     "land_log": {"limit": 9, "material": CLAY, "crown": None},
-    # Ground cover: `chunks` parts of the circle round the arena, each its own node, so
-    # that what is behind the camera is not drawn. Graphics chips may hide all of it.
-    "land_grass": {"limit": 2700, "material": GRASS, "crown": None, "chunks": 8},
-    "land_reeds": {"limit": 330, "material": GRASS, "crown": None, "chunks": 4},
+    # Ground cover, which weak graphics chips may hide.
+    "land_grass": {"limit": 2200, "material": GRASS, "crown": None, "chunks": 8},
+    "land_reeds": {"limit": 290, "material": GRASS, "crown": None, "chunks": 4},
     "land_flowers": {"limit": 300, "material": GRASS, "crown": None, "chunks": 4},
     "land_pebbles": {"limit": 400, "material": CLAY, "crown": None, "chunks": 4},
 }
+COVER = ("land_grass", "land_reeds", "land_flowers", "land_pebbles")
 COVER_REACH = 118.0  # metres from the middle; grass.gdshader has sunk it all by 135
 COVER_END = 150.0  # visibility_range_end, from the middle of a chunk
 
@@ -224,8 +226,8 @@ def scene_parts(kinds):
                 f'mesh = ExtResource("{kind}")\ninstance_count = {len(part)}\n'
                 f"buffer = PackedFloat32Array({numbers(part, give)})"
             )
-            group = ' groups=["scenery_detail"]' if chunks else ""
-            ends = f"visibility_range_end = {COVER_END}\n" if chunks else ""
+            group = ' groups=["scenery_detail"]' if kind in COVER else ""
+            ends = f"visibility_range_end = {COVER_END}\n" if kind in COVER else ""
             nodes.append(
                 f'[node name="{name}" type="MultiMeshInstance3D" parent="."{group}]\n'
                 f'material_override = ExtResource("look{materials.index(what["material"])}")\ncast_shadow = 0\n'
