@@ -66,6 +66,9 @@ func _initialize() -> void:
 	var attack_tests := AttackTests.new(self)
 	for t: String in AttackTests.TESTS:
 		suites[t] = attack_tests
+	var animation_tests := AnimationTests.new(self)
+	for t: String in AnimationTests.TESTS:
+		suites[t] = animation_tests
 	var impulse_tests := ImpulseTests.new(self)
 	for t: String in ImpulseTests.TESTS:
 		suites[t] = impulse_tests

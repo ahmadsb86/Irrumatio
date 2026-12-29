@@ -8,6 +8,9 @@ extends Node
 ## BodyRig draws it. Whatever changes suddenly is carried over from the last pose, so
 ## nothing ever jumps. Visual only: moves no collision, decides nothing, never sends RPCs.
 
+## A foot came down at this spot.
+signal stepped(at: Vector3)
+
 enum Move { NONE, LIGHT, HEAVY, DRAW, THROW, PLACE }
 
 const PART := BodyPose.Part
@@ -159,6 +162,11 @@ func _process(delta: float) -> void:
 	_draw_smear(delta)
 
 
+## Where the hand that holds things is.
+func hand_at() -> Vector3:
+	return _items.slot.global_position
+
+
 ## A hit landed. The one that knocks a player out clears its own stun at once, so it
 ## has to be told here, not read.
 func struck() -> void:
@@ -262,6 +270,8 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 		pose.mix(other, _air)
 	else:
 		_gait.tick(delta, place, _velocity, facing)
+		if _gait.landed >= 0:
+			stepped.emit(_gait.spot(_gait.landed))
 		_gait.draw(pose, place, _velocity, facing)
 	if _slide > 0.01:
 		BodyStance.slide(other, _velocity, armed, _items.item)

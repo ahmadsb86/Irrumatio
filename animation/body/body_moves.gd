@@ -111,7 +111,7 @@ static func _backhand() -> BodyClip:
 		right(-0.46, -0.42, 0.2, Vector3(-0.5, 0.75, 0.1), Vector3(0.0, -0.3, 1)),
 		left(0.42, -0.42, 0.16, Vector3(0.05, -0.7, 0.7))
 	)
-	return clip.smear(0.0, 0.12)
+	return clip.smear(0.03, 0.12)
 
 
 ## The heavy: the whole body unwinds from high right to low left, and the bat ends wide

@@ -144,6 +144,11 @@ func draw(pose: BodyPose, frame: Transform3D, velocity: Vector3, facing: float) 
 		pose.parts[PART.SOLE_L + side] = sole
 
 
+## Where in the world this foot last came down.
+func spot(side: int) -> Vector3:
+	return _spots[side]
+
+
 ## Both feet are off the ground from now on.
 func leave(frame: Transform3D) -> void:
 	for side in 2:

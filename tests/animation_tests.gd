@@ -1,0 +1,199 @@
+class_name AnimationTests
+extends RefCounted
+
+## The animations' promises: others see what a hand holds and does, a foot on the
+## ground stays put, nothing jumps between two moves, the frame rate changes nothing,
+## and a thrown bat's looks leave its flight alone. Run by tests/test_runner.gd.
+
+const TESTS: Array[String] = [
+	"test_others_learn_every_move",
+	"test_others_learn_what_is_held",
+	"test_an_opponent_shows_the_news",
+	"test_nonsense_from_the_network_is_harmless",
+	"test_a_standing_foot_never_slides",
+	"test_nothing_jumps_between_moves",
+	"test_springs_ignore_the_frame_rate",
+	"test_heavy_swing_sticks_on_a_piece_it_breaks",
+	"test_thrown_bat_keeps_its_path",
+]
+
+const STAND_Y := -0.6
+const FRAME := 1.0 / 60.0
+## The furthest a hand may go in one frame between moves (body units, 1 = 0.3 m), and
+## the most a planted foot may move.
+const HAND_MOST := 0.3
+const FOOT_MOST := 0.001
+
+var t: TestRunner
+
+
+func _init(runner: TestRunner) -> void:
+	t = runner
+
+
+# Another player, as its opponents see it.
+func _opponent() -> Player:
+	var p := t.PLAYER_SCENE.instantiate() as Player
+	p.name = "2"
+	t.root.add_child(p)
+	p.set_physics_process(false)
+	p.global_position = Vector3(0, STAND_Y, -1.0)
+	p.sync_position = p.global_position
+	p.playback_path = "idle"
+	p.sync_item = 1
+	p.animation.update_remote(FRAME)
+	p.animation.body.set_process(false)
+	return p
+
+
+func test_others_learn_every_move() -> bool:
+	var seen: Array[BodyMotion.Move] = []
+	t.player.animation.acted.connect(func(move: BodyMotion.Move) -> void: seen.append(move))
+	var before := t.player.sync_act
+	var motion := t.player.held_items.motion
+	motion.play_stab()
+	var first := t.player.sync_act
+	motion.play_stab()
+	t.check(first != before and t.player.sync_act != first, "the same swing twice is news twice")
+	motion.play_heavy()
+	motion.play_throw()
+	var moves := BodyMotion.Move
+	t.check_eq(seen, [moves.LIGHT, moves.LIGHT, moves.HEAVY, moves.THROW] as Array[BodyMotion.Move], "each by its name")
+	motion.tick(1.0)
+	seen.clear()
+	t.player.held_items.windup.amount = 0.5
+	motion.tick(FRAME)
+	t.player.held_items.windup.amount = 0.0
+	motion.tick(FRAME)
+	t.check_eq(seen, [moves.DRAW, moves.NONE] as Array[BodyMotion.Move], "a throw held back, and given up")
+	return true
+
+
+func test_others_learn_what_is_held() -> bool:
+	var held := t.player.held_items
+	held.set_has_bat(true)
+	held.equip(HeldItems.BUILD)
+	t.player.animation.update_owned()
+	t.check_eq(PlayerAnimation.item_for(t.player.sync_item), HeldItems.BUILD, "the build tool")
+	held.equip(HeldItems.BAT)
+	t.player.animation.update_owned()
+	t.check_eq(PlayerAnimation.item_for(t.player.sync_item), HeldItems.BAT, "the bat")
+	held.set_has_bat(false)
+	t.player.animation.update_owned()
+	t.check_eq(PlayerAnimation.item_for(t.player.sync_item), "", "bare fists once it is gone")
+	return true
+
+
+func test_an_opponent_shows_the_news() -> bool:
+	var other := _opponent()
+	var body := other.animation.body
+	body._process(FRAME)
+	t.check_eq(body._items.item, HeldItems.BAT, "it holds what it was said to hold")
+	other.sync_act = PlayerAnimation.ACT_BASE + BodyMotion.Move.HEAVY
+	other.animation.update_remote(FRAME)
+	t.check_eq(body._move, BodyMotion.Move.HEAVY, "it swings when told")
+	for i in 60:
+		body._process(FRAME)
+	other.animation.update_remote(FRAME)
+	t.check_eq(body._move, BodyMotion.Move.NONE, "once")
+	other.sync_look = 0.7
+	other.animation.update_remote(FRAME)
+	t.check(is_equal_approx(body.weight.look, 0.7), "and looks where it looks")
+	return true
+
+
+func test_nonsense_from_the_network_is_harmless() -> bool:
+	var other := _opponent()
+	for item: int in [-5, 99]:
+		other.sync_item = item
+		other.sync_act = -item * 7 + 7
+		other.sync_look = NAN
+		other.animation.update_remote(FRAME)
+		other.animation.body._process(FRAME)
+	t.check_eq(PlayerAnimation.item_for(99), "", "an unknown item is an empty hand")
+	t.check(is_finite(other.animation.body.weight.look), "a broken look is left out")
+	return true
+
+
+func test_a_standing_foot_never_slides() -> bool:
+	var gait := BodyGait.new()
+	var frame := Transform3D.IDENTITY
+	gait.plant(frame)
+	var worst := 0.0
+	var steps := 0
+	var spots: Array[Vector3] = [gait.spot(0), gait.spot(1)]
+	for i in 240:
+		var speed := 9.0 if i < 120 else 4.0
+		frame.origin.z += speed * FRAME
+		var down: Array[bool] = [gait._planted[0], gait._planted[1]]
+		gait.tick(FRAME, frame, Vector3(0, 0, speed), 0.0)
+		if gait.landed >= 0:
+			steps += 1
+		for side in 2:
+			if down[side] and gait._planted[side]:
+				worst = maxf(worst, spots[side].distance_to(gait.spot(side)))
+			spots[side] = gait.spot(side)
+	t.check(steps > 10, "it takes steps")
+	t.check(worst < FOOT_MOST, "a foot stays where it came down until it leaves")
+	return true
+
+
+func test_nothing_jumps_between_moves() -> bool:
+	var other := _opponent()
+	var body := other.animation.body
+	for i in 30:
+		body._process(FRAME)
+	var moves := BodyMotion.Move
+	# Cut off early on purpose: the worst case for running one move into the next.
+	for move: BodyMotion.Move in [moves.DRAW, moves.NONE, moves.PLACE, moves.DRAW, moves.NONE]:
+		var worst := 0.0
+		body.play(move)
+		for i in 12:
+			var before := body._last.parts[BodyPose.Part.HAND_R]
+			body._process(FRAME)
+			worst = maxf(worst, before.distance_to(body._last.parts[BodyPose.Part.HAND_R]))
+		t.check(worst < HAND_MOST, "the hand goes smoothly into move %d (%.2f)" % [move, worst])
+	return true
+
+
+func test_springs_ignore_the_frame_rate() -> bool:
+	for damping: float in [0.5, 1.0]:
+		var slow := AnimSpring.new(18.0, damping)
+		var fast := AnimSpring.new(18.0, damping)
+		for i in 6:
+			slow.tick(Vector3.ONE, 1.0 / 30.0)
+		for i in 48:
+			fast.tick(Vector3.ONE, 1.0 / 240.0)
+		t.check(slow.value.is_equal_approx(fast.value), "30 and 240 frames a second end alike")
+	return true
+
+
+# The swing has to look at the piece before the hit takes it away.
+func test_heavy_swing_sticks_on_a_piece_it_breaks() -> bool:
+	t.player.rotation.y = 0.0
+	t.player.camera.rotation.x = -0.9
+	for i in 2:
+		await t.physics_frame
+	var cell: Variant = MeleeHitArea.find_piece_cell(t.player)
+	t.check(cell != null, "there is a piece in reach")
+	t.player.player_input._swing(true)
+	t.check(not BuildWorld.of(t).has_piece(cell as Vector3), "the swing breaks it")
+	t.check(t.player.held_items.motion._hits, "and the hand still sticks there for a blink")
+	t.player.player_input._can_attack = true
+	return true
+
+
+func test_thrown_bat_keeps_its_path() -> bool:
+	var bat := ThrownBat.new()
+	t.root.add_child(bat)
+	var from := Vector3(0, 5, 0)
+	bat.launch(t.player, from, Vector3(0, 0, -10), false)
+	bat.set_physics_process(false)
+	t.check(bat.global_position.is_equal_approx(from), "it flies from the crosshair as before")
+	t.check(bat._joiner.position.length() > 0.05, "but is seen leaving the hand")
+	bat._physics_process(ThrownBat.JOIN_TIME)
+	t.check(bat._joiner.position.is_zero_approx(), "and is soon where it really is")
+	var drop := BatThrow.GRAVITY * ThrownBat.JOIN_TIME * ThrownBat.JOIN_TIME
+	t.check(is_equal_approx(bat.global_position.y, from.y - drop), "falling as it always did")
+	bat.free()
+	return true
