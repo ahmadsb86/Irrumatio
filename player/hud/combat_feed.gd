@@ -93,4 +93,5 @@ func _place_lines() -> void:
 		if line.modulate.a <= 0.0:
 			line.position = target
 		else:
-			line.create_tween().tween_property(line, "position", target, SLIDE_TIME)
+			var glide := line.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			glide.tween_property(line, "position", target, SLIDE_TIME)
