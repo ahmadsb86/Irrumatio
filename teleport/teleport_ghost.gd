@@ -6,7 +6,7 @@ extends Node3D
 
 const ALPHA := 0.55
 
-var _tile: TeleportTileFx
+var _marker: TeleportMarker
 var _beams: Array[TeleportBeam] = []
 
 
@@ -17,20 +17,22 @@ func _init() -> void:
 
 func show_piece(kind: String, cell: Vector3, links: Array[TeleportLink]) -> void:
 	hide_piece()
-	_tile = TeleportTileFx.make(kind, HudStyle.ACCENT)
-	_tile.position = cell
-	_tile.set_look(not links.is_empty(), ALPHA)
-	add_child(_tile)
+	_marker = TeleportMarker.make(kind, HudStyle.ACCENT)
+	_marker.position = cell
+	_marker.set_look(not links.is_empty(), ALPHA)
+	add_child(_marker)
 	for link in links:
-		var beam := TeleportBeam.make(link.a.cell, link.b.cell, HudStyle.ACCENT, ALPHA)
+		var from := TeleportMarker.tip_of(link.a.cell)
+		var to := TeleportMarker.tip_of(link.b.cell)
+		var beam := TeleportBeam.make(from, to, HudStyle.ACCENT, ALPHA)
 		add_child(beam)
 		_beams.append(beam)
 
 
 func hide_piece() -> void:
-	if _tile:
-		_tile.queue_free()
-		_tile = null
+	if _marker:
+		_marker.queue_free()
+		_marker = null
 	for beam in _beams:
 		beam.queue_free()
 	_beams.clear()

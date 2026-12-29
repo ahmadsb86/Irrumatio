@@ -1,16 +1,20 @@
 class_name TeleportModel
 extends RefCounted
 
-## The small plate a teleport piece is in the hand and on the HUD's icons: dark,
-## with the piece's shape glowing on both faces. Built in code, one scene per
-## kind, shared. Owning peer only.
+## The small teleport marker in the hand and on the HUD's icons: a short pale
+## grip with the piece's shape (TeleportEmblem) and its core on top, facing +Z.
+## Built in code, one scene per kind, shared. Owning peer only.
 
-const PLATE := Vector3(0.17, 0.17, 0.018)
-## Plate's middle above the hand's grip.
-const GRIP := 0.12
-const BAR := 0.02
-const RAISED := 0.026
+## Middle of the shape above the hand's grip, and its size against the real one.
+const TIP := 0.125
+const SCALE := 0.62
+const GRIP_RADIUS := 0.0085
+const GRIP_SEGMENTS := 10
+const CORE_RADIUS := 0.026
+const CORE_SEGMENTS := 16
+const ICON_HALF_WIDTH := 0.13
 const HELD_RENDER_LAYER := 16
+const CORE_COLOR := Color(0.94, 1.0, 0.98)
 
 static var _scenes: Dictionary[String, PackedScene] = {}
 
@@ -27,42 +31,50 @@ static func scene(kind: String) -> PackedScene:
 static func _build(kind: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "TeleportItem"
-	var shell := StandardMaterial3D.new()
-	shell.albedo_color = Color(0.13, 0.15, 0.18)
-	shell.metallic = 0.6
-	shell.roughness = 0.4
+	var pale := StandardMaterial3D.new()
+	pale.albedo_color = FlagModel.POLE_COLOR
+	pale.roughness = 0.6
+	var grip := CylinderMesh.new()
+	grip.top_radius = GRIP_RADIUS
+	grip.bottom_radius = GRIP_RADIUS
+	grip.height = TIP - TeleportEmblem.stem_of(kind) * SCALE
+	grip.radial_segments = GRIP_SEGMENTS
+	grip.rings = 0
+	_add_part(root, grip, pale, grip.height * 0.5)
+	var emblem := _add_part(root, TeleportEmblem.mesh_of(kind), TeleportEmblem.held_material(), TIP)
+	emblem.scale = Vector3.ONE * SCALE
 	var glow := StandardMaterial3D.new()
-	glow.albedo_color = HudStyle.ACCENT
-	glow.emission_enabled = true
-	glow.emission = HudStyle.ACCENT
-	glow.emission_energy_multiplier = 1.6
-	_add_box(root, PLATE, Vector2.ZERO, 0.0, shell)
-	var reach := PLATE.x * 0.8
-	match kind:
-		TeleportPiece.CROSS:
-			_add_box(root, Vector3(reach, BAR, RAISED), Vector2.ZERO, PI * 0.25, glow)
-			_add_box(root, Vector3(reach, BAR, RAISED), Vector2.ZERO, -PI * 0.25, glow)
-		TeleportPiece.ORTHO:
-			_add_box(root, Vector3(reach, BAR, RAISED), Vector2.ZERO, 0.0, glow)
-			_add_box(root, Vector3(reach, BAR, RAISED), Vector2.ZERO, PI * 0.5, glow)
-		_:
-			var side := reach * 0.42
-			for i in 4:
-				var turn := PI * 0.5 * i
-				_add_box(root, Vector3(side * 2.0 + BAR, BAR, RAISED), Vector2(0.0, side).rotated(turn), turn, glow)
-			_add_box(root, Vector3(BAR * 1.8, BAR * 1.8, RAISED), Vector2.ZERO, 0.0, glow)
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = CORE_COLOR
+	var core := SphereMesh.new()
+	core.radius = CORE_RADIUS
+	core.height = CORE_RADIUS * 2.0
+	core.radial_segments = CORE_SEGMENTS
+	core.rings = CORE_SEGMENTS >> 1
+	_add_part(root, core, glow, TIP)
+	_add_part(root, _icon_frame(), glow, TIP)
 	return root
 
 
-static func _add_box(root: Node3D, size: Vector3, at: Vector2, turn: float, material: Material) -> void:
-	var box := BoxMesh.new()
-	box.size = size
+# Draws nothing (a triangle without area). IconRenderer fits a model by the
+# diagonal of its bounds, which would cut off the top of something this square.
+static func _icon_frame() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var side := Vector3.RIGHT * ICON_HALF_WIDTH
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([-side, side, side])
+	var frame := ArrayMesh.new()
+	frame.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return frame
+
+
+static func _add_part(root: Node3D, mesh: Mesh, material: Material, height: float) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
-	part.mesh = box
+	part.mesh = mesh
 	part.material_override = material
 	part.layers = HELD_RENDER_LAYER
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.position = Vector3(at.x, GRIP + at.y, 0.0)
-	part.rotation.z = turn
+	part.position.y = height
 	root.add_child(part)
 	part.owner = root
+	return part
