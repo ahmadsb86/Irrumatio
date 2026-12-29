@@ -22,7 +22,7 @@ const TOP := Color("#8478d2")
 const RIM := Color("#a59be6")
 const UNDER := Color("#5f52a8")
 ## Fresh clay, where it broke.
-const INSIDE := Color("#6b5cbc")
+const INSIDE := Color("#7a6cca")
 
 static var _made: Dictionary[int, ArrayMesh] = {}
 

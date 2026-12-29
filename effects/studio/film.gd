@@ -59,7 +59,7 @@ func _host() -> void:
 		for z: int in [-1, 1, 2]:
 			world.add_piece(Vector3(x, -1, z), PlacementRules.FLOOR, 1)
 	root.add_child(camera)
-	(me.get("player_hud") as Node).set("visible", false)
+	(me.get_node("HUD") as CanvasLayer).visible = false
 
 
 func wait(frames: int) -> void:
