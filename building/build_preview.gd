@@ -12,7 +12,14 @@ const FILL_ALPHA := 0.12
 const EDGE_RADIUS := 0.013
 const BEAD_RADIUS := 0.021
 const EDGE_SIDES := 6
-const PULSE_SPEED := 6.0
+## A new spot or kind lights up and closes in from a hair smaller, this fast (seconds).
+## It stands exactly where the piece will go from the first frame.
+const SETTLE_TIME := 0.12
+const SETTLE_FROM := 0.93
+const SETTLE_FILL := 0.4
+## The pieces' middles: what they close in about.
+const FLOOR_MIDDLE := Vector3(0.0, -0.05, 0.0)
+const RAMP_MIDDLE := Vector3(0.0, -0.55, 0.0)
 # Profiles in the XY plane, extruded z -0.5..0.5, matching floor.tscn / Ramp.tscn.
 const FLOOR_PROFILE: Array[Vector2] = [Vector2(-0.5, 0.0), Vector2(-0.5, -0.1), Vector2(0.5, -0.1), Vector2(0.5, 0.0)]
 const RAMP_PROFILE: Array[Vector2] = [Vector2(0.5, -1.1), Vector2(-0.5, -0.1), Vector2(-0.5, 0.0), Vector2(0.5, -1.0)]
@@ -22,7 +29,7 @@ var _floor_shape: Node3D
 var _ramp_shape: Node3D
 var _line_mat: StandardMaterial3D
 var _fill_mat: StandardMaterial3D
-var _time := 0.0
+var _settling: Tween
 
 
 func _init() -> void:
@@ -39,30 +46,42 @@ func _init() -> void:
 	hide_piece()
 
 
-func _process(delta: float) -> void:
-	if not visible:
-		return
-	_time += delta
-	# Gentle pulse so the outline reads as "not built yet".
-	_line_mat.albedo_color.a = EDGE_ALPHA * (0.75 + 0.25 * sin(_time * PULSE_SPEED))
-
-
 ## kind: "floor" or "ramp". yaw: the rotation.y the real piece would get.
 func show_piece(kind: String, pos: Vector3, yaw: float, payable := true) -> void:
 	var color := COLOR if payable else TOO_DEAR_COLOR
-	_line_mat.albedo_color = Color(color, _line_mat.albedo_color.a)
-	_fill_mat.albedo_color = Color(color, FILL_ALPHA)
+	_line_mat.albedo_color = Color(color, EDGE_ALPHA)
+	_fill_mat.albedo_color = Color(color, _fill_mat.albedo_color.a)
+	var moved := kind != shown_kind or not pos.is_equal_approx(global_position)
+	var turned := not is_zero_approx(angle_difference(yaw, rotation.y))
 	shown_kind = kind
 	visible = true
 	_floor_shape.visible = kind == PlacementRules.FLOOR
 	_ramp_shape.visible = kind == PlacementRules.RAMP
 	global_position = pos
 	rotation = Vector3(0, yaw, 0)
+	if moved or turned:
+		_settle()
 
 
 func hide_piece() -> void:
 	shown_kind = ""
 	visible = false
+
+
+func _settle() -> void:
+	if _settling:
+		_settling.kill()
+	_set_settled(0.0)
+	_settling = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_settling.tween_method(_set_settled, 0.0, 1.0, SETTLE_TIME)
+
+
+func _set_settled(share: float) -> void:
+	var size := lerpf(SETTLE_FROM, 1.0, share)
+	for shape: Node3D in [_floor_shape, _ramp_shape]:
+		shape.scale = Vector3.ONE * size
+		shape.position = (FLOOR_MIDDLE if shape == _floor_shape else RAMP_MIDDLE) * (1.0 - size)
+	_fill_mat.albedo_color.a = lerpf(SETTLE_FILL, FILL_ALPHA, share)
 
 
 func _make_material(alpha: float) -> StandardMaterial3D:

@@ -2,27 +2,29 @@ class_name ImpulseBlast
 extends Node3D
 
 ## The impulse grenade going off: a ball of blue clay plates that snaps out to
-## the blast's reach (ImpulseThrow.RADIUS) while the plates shrink away, a few
-## chips of the grenade tumbling out, and a bright flash at its centre. The
-## plates have no backs, so whoever stands in the blast can still see.
-## Every peer shows its own (player.gd impulse_blast); purely visual, never
-## sends RPCs.
+## the blast's reach (ImpulseThrow.RADIUS) and flips away plate by plate, splinters
+## racing ahead of it, chips of the grenade dropping to the floor, a low skirt of
+## dust and a flash at its centre. The plates have no backs, so whoever stands in the
+## blast can still see. Every peer shows its own (player.gd impulse_blast); purely
+## visual, never sends RPCs.
 
 const WORLD_RENDER_LAYER := 1
 const COLOR := Color(0.3, 0.7, 1.0)
 ## The plates' two blues, and the grenade's own (models/src/impulse_grenade.scad).
 const PLATE_COLORS: Array[Color] = [Color("#7fd8ff"), Color("#6fb7e8")]
 const CHIP_COLOR := Color("#3d6fae")
-const TIME := 0.35
-const START_SCALE := 0.15
+## The plates' time, and how long the last bit of clay takes.
+const TIME := 0.36
+const LIFETIME := 0.75
+const START_SCALE := 0.2
 const FLASH_ENERGY := 3.0
 const SHADER := preload("res://player/impulse_blast.gdshader")
 ## How thick the plates are, as a share of the ball's radius.
 const PLATE_THICKNESS := 0.05
-const CHIPS := 12
-const CHIP_SIZE := 0.07
-## The least and most a chip gets out, as a share of the plates' way.
-const CHIP_REACH := Vector2(0.65, 1.15)
+const CHIPS := 14
+const SPLINTERS := 14
+const PUFFS := 18
+const DUST_COLOR := Color("#a9cbe2")
 
 static var _mesh: ArrayMesh
 
@@ -51,7 +53,38 @@ func go_off(pos: Vector3) -> void:
 	_flash.light_energy = FLASH_ENERGY
 	_flash.omni_range = ImpulseThrow.RADIUS * 3.0
 	add_child(_flash)
+	_throw_clay()
 	_tick(0.0)
+
+
+# Clay thrown out by the blast, the graphics card flies it.
+func _throw_clay() -> void:
+	var chips := ClayBurst.of(ClayBurst.Kind.CRUMB)
+	var under := ClayBurst.floor_under(get_tree(), global_position + Vector3.UP * 0.05)
+	for i in ClayBurst.share_of(CHIPS):
+		var speed := ClayBurst.scattered(0.15) * randf_range(2.2, 4.2) + Vector3.UP * 0.8
+		var color := CHIP_COLOR if i % 3 else PLATE_COLORS[0]
+		chips.add(
+			Vector3.UP * 0.06, speed, Vector3.ONE * randf_range(0.05, 0.12), randf_range(0.45, LIFETIME), color, under
+		)
+	chips.go(self, global_position)
+	var splinters := ClayBurst.of(ClayBurst.Kind.SLIVER)
+	for i in ClayBurst.share_of(SPLINTERS):
+		var way := ClayBurst.scattered(-0.1)
+		var length := randf_range(0.2, 0.42)
+		var size := Vector3(length * 0.3, length, length * 0.3)
+		splinters.add(way * 0.25, way * randf_range(9.0, 12.0), size, randf_range(0.16, 0.24), PLATE_COLORS[0])
+	splinters.go(self, global_position)
+	if under >= ClayBurst.NO_FLOOR:
+		return
+	var skirt := ClayBurst.of(ClayBurst.Kind.PUFF)
+	var count := ClayBurst.share_of(PUFFS)
+	for i in count:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, (i + randf_range(-0.3, 0.3)) * TAU / count)
+		var speed := way * randf_range(3.0, 5.4) + Vector3.UP * randf_range(0.1, 0.5)
+		var size := Vector3.ONE * randf_range(0.12, 0.4)
+		skirt.add(way * 0.15 + Vector3.UP * (0.05 - under), speed, size, randf_range(0.42, 0.62), DUST_COLOR)
+	skirt.go(self, global_position)
 
 
 func _process(delta: float) -> void:
@@ -60,17 +93,19 @@ func _process(delta: float) -> void:
 
 func _tick(delta: float) -> void:
 	_age += delta
-	if _age >= TIME:
+	if _age >= LIFETIME:
 		queue_free()
 		return
-	var t := _age / TIME
-	var out := lerpf(START_SCALE, 1.0, 1.0 - pow(1.0 - t, 3.0))
+	var t := minf(_age / TIME, 1.0)
+	_shell.visible = t < 1.0
+	_flash.visible = t < 1.0
+	var out := lerpf(START_SCALE, 1.0, 1.0 - pow(1.0 - t, 4.0))
 	_material.set_shader_parameter("progress", t)
 	_material.set_shader_parameter("reach", ImpulseThrow.RADIUS * out)
-	_flash.light_energy = FLASH_ENERGY * (1.0 - t)
+	_flash.light_energy = FLASH_ENERGY * (1.0 - t) * (1.0 - t)
 
 
-# Every plate and chip in one mesh of radius 1, made once; the shader moves them.
+# Every plate in one mesh of radius 1, made once; the shader moves them.
 static func _pieces() -> ArrayMesh:
 	if _mesh:
 		return _mesh
@@ -81,11 +116,6 @@ static func _pieces() -> ArrayMesh:
 	random.seed = 5
 	for face in _ball_faces():
 		_add_plate(tool, face, PLATE_COLORS[random.randi() % PLATE_COLORS.size()])
-	for i in CHIPS:
-		# Spread evenly over the ball.
-		var y := 1.0 - 2.0 * (i + 0.5) / CHIPS
-		var way := Vector3(0.0, y, sqrt(1.0 - y * y)).rotated(Vector3.UP, i * 2.4)
-		_add_chip(tool, way, random.randf_range(CHIP_REACH.x, CHIP_REACH.y), random.randf_range(0.6, 1.0))
 	_mesh = tool.commit()
 	return _mesh
 
@@ -116,7 +146,7 @@ static func _ball_faces() -> Array[PackedVector3Array]:
 # A plate's outside and its three edges, but no back.
 static func _add_plate(tool: SurfaceTool, face: PackedVector3Array, color: Color) -> void:
 	var middle := (face[0] + face[1] + face[2]) / 3.0
-	var piece := Color(middle.x, middle.y, middle.z, 0.0)
+	var piece := Color(middle.x, middle.y, middle.z, absf(sin(middle.x * 37.0 + middle.y * 91.0 + middle.z * 53.0)))
 	_add_triangle(tool, face[0], face[1], face[2], middle, color, piece)
 	for i in 3:
 		var a := face[i]
@@ -126,24 +156,6 @@ static func _add_plate(tool: SurfaceTool, face: PackedVector3Array, color: Color
 		var outward := (a + b) * 0.5 - middle
 		_add_triangle(tool, a, b, deep_b, outward, color.darkened(0.25), piece)
 		_add_triangle(tool, a, deep_b, deep_a, outward, color.darkened(0.25), piece)
-
-
-# A lopsided four-sided lump that flies `way`.
-static func _add_chip(tool: SurfaceTool, way: Vector3, reach: float, size: float) -> void:
-	var r := CHIP_SIZE * size
-	var corners: Array[Vector3] = [
-		Vector3(1.0, -0.6, -0.5) * r,
-		Vector3(-0.9, -0.6, -0.7) * r,
-		Vector3(0.1, -0.5, 1.1) * r,
-		Vector3(0.0, 0.9, 0.0) * r
-	]
-	var piece := Color(way.x, way.y, way.z, reach)
-	for skip in 4:
-		var side: Array[Vector3] = []
-		for i in 4:
-			if i != skip:
-				side.append(way + corners[i])
-		_add_triangle(tool, side[0], side[1], side[2], -corners[skip], CHIP_COLOR, piece)
 
 
 # One flat triangle, turned to face `outward`.

@@ -8,9 +8,8 @@ extends Node3D
 ##   - a small flag on the back.
 ## attach() puts them on, detach() (or leaving the tree) takes them all off
 ## again: the body's own materials are never touched, only material_overlay,
-## which gets its old value back. While the body is hidden (your own body, or a
-## player waiting to respawn) nothing shows. Every peer runs its own; purely
-## visual, never sends RPCs.
+## which gets its old value back. While the body is hidden (your own, or one waiting
+## to respawn) nothing shows. Every peer runs its own; purely visual, no RPCs.
 
 const WORLD_RENDER_LAYER := 1
 ## Metres from the feet to the icon's foot, just over the head.
@@ -21,6 +20,8 @@ const MIN_SHARE := 0.045
 const MAX_SHARE := 0.12
 ## The icon grows with distance, far past its mesh's own box.
 const ICON_CULL_MARGIN := 6.0
+## Seconds it takes to grow in over a new carrier.
+const GROW_TIME := 0.22
 const SILHOUETTE_ALPHA := 0.75
 ## The silhouette goes over other see-through things, the icon over everything.
 const MARK_PRIORITY := 100
@@ -92,6 +93,7 @@ uniform vec2 pole_foot;
 uniform float world_size = 0.17;
 uniform float min_share = 0.045;
 uniform float max_share = 0.12;
+uniform float grown = 1.0;
 const vec3 INK = vec3(0.0002, 0.0006, 0.0006);
 const vec3 POLE = vec3(0.89, 0.94, 0.89);
 const float OUTLINE = 0.055;
@@ -101,8 +103,7 @@ void vertex() {
 	float away = max(-at.z, 0.01);
 	float view_height = 2.0 * away / abs(PROJECTION_MATRIX[1][1]);
 	float size = min(min_share + world_size / view_height, max_share) * view_height;
-	float bob = 0.04 * sin(TIME * 3.0);
-	VERTEX = at + vec3((VERTEX.xy + vec2(0.0, 0.5 + bob)) * size, 0.0);
+	VERTEX = at + vec3((VERTEX.xy + vec2(0.0, 0.5)) * size * grown, 0.0);
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	fade = smoothstep(0.35, 0.6, away);  // gone when it would sit in your face
 }
@@ -147,6 +148,7 @@ var _feet: Node3D
 var _icon: MeshInstance3D
 var _icon_material: ShaderMaterial
 var _back: BoneAttachment3D
+var _grow: Tween
 ## The body's meshes -> the material_overlay each had before. Not a typed
 ## dictionary: those raise errors on keys freed with a player who left.
 var _overlays: Dictionary = {}
@@ -179,6 +181,12 @@ func _init() -> void:
 	add_child(_icon)
 
 
+# The first marker of the match's view brings the flags' bursts (FlagFx).
+func _ready() -> void:
+	if get_parent() is MatchView:
+		FlagFx.join(self)
+
+
 ## Marks this player (whose team shows as `body_color`) as carrying the flag of
 ## the team shown as `flag_color`. `player_body` is the
 ## visible body (player.gd's $Dummy), already in the tree.
@@ -199,6 +207,16 @@ func attach(player_body: Node3D, flag_color: Color, body_color: Color) -> void:
 		_feet = skeletons[0] as Node3D  # its origin is between the feet
 		_put_on_back(skeletons[0] as Skeleton3D, flag_color)
 	_follow()
+	_grow_in()
+
+
+func _grow_in() -> void:
+	if _grow:
+		_grow.kill()
+	_grow = create_tween()
+	var set_grown := func(share: float) -> void: _icon_material.set_shader_parameter("grown", share)
+	set_grown.call(0.0)
+	_grow.tween_method(set_grown, 0.0, 1.0, GROW_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## Takes everything off again. Safe to call when nothing is attached.

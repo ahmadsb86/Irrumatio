@@ -10,14 +10,16 @@ uniform float brightness = 0.5;
 uniform vec3 shade_glow : source_color = vec3(0.63, 0.61, 0.77);
 uniform vec3 inside_low : source_color = vec3(0.86, 0.79, 0.8);
 uniform vec3 inside_high : source_color = vec3(0.96, 0.89, 0.8);
-// Metres the puffs swell. Only outwards, so the box stays filled.
-uniform float swell = 0.012;
-uniform float swell_speed = 0.9;
+// How much the puffs swell, as a share of their distance from the middle. Only
+// outwards, so the box stays filled.
+uniform float swell = 0.03;
+uniform float swell_speed = 0.55;
 
 void vertex() {
-	// Each cloud swells at its own time.
+	// Bulges roll slowly over the cloud, each cloud at its own time.
 	float when = TIME * swell_speed + dot(MODEL_MATRIX[3].xyz, vec3(1.7, 2.3, 1.1));
-	float wave = sin(when + VERTEX.x * 4.0) * sin(when * 0.7 + VERTEX.y * 4.0 + VERTEX.z * 3.0);
+	float wave = sin(VERTEX.x * 4.5 + when) * sin(VERTEX.z * 4.1 - when * 0.8) * 0.6;
+	wave += sin(VERTEX.y * 5.0 - when * 1.3 + VERTEX.x * 2.0) * 0.4;
 	VERTEX *= 1.0 + swell * (0.5 + 0.5 * wave);
 	// Painted twice as light as they should look, like the teleport shapes.
 	COLOR.rgb = pow(COLOR.rgb, vec3(4.4));

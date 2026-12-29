@@ -1,7 +1,6 @@
-// ImpulseBlast's look: clay plates that fly out together as a ball and shrink to
-// nothing on the way, with a few chips tumbling after them. Each piece knows its
-// own middle (CUSTOM0.xyz) and how it flies (CUSTOM0.w: 0 = a plate, above 0 = a chip,
-// and how far that chip gets).
+// ImpulseBlast's look: clay plates that fly out together as a ball, then flip over one
+// after the other and shrink to nothing. Each knows its own middle (CUSTOM0.xyz) and a
+// number of its own, 0..1 (CUSTOM0.w).
 shader_type spatial;
 render_mode specular_disabled, diffuse_lambert_wrap, shadows_disabled;
 
@@ -9,10 +8,12 @@ render_mode specular_disabled, diffuse_lambert_wrap, shadows_disabled;
 uniform float progress = 0.0;
 // How far out the plates are now (metres).
 uniform float reach = 1.0;
-uniform float glow = 0.7;
+uniform float glow = 0.5;
 
-const float SPIN = 9.0;
-const float FALL = 0.35;
+const float FLIP = 3.6;
+// The first plate starts to go at this share of the time, the last this much later.
+const float FIRST = 0.0;
+const float SPREAD = 0.35;
 
 mat3 turn(vec3 axis, float angle) {
 	float s = sin(angle);
@@ -25,19 +26,14 @@ mat3 turn(vec3 axis, float angle) {
 }
 
 void vertex() {
-	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));  // deep, strong colours
+	COLOR.rgb = pow(COLOR.rgb, vec3(1.7));  // deep, strong colours
 	vec3 middle = CUSTOM0.xyz;
 	vec3 from_middle = VERTEX - middle;
-	if (CUSTOM0.w > 0.0) {
-		vec3 axis = normalize(middle.yzx + vec3(0.2, 0.0, 0.1));
-		mat3 spin = turn(axis, progress * SPIN);
-		float size = 1.0 - progress * progress * progress;
-		VERTEX = middle * reach * CUSTOM0.w + spin * from_middle * size;
-		VERTEX.y -= FALL * progress * progress;
-		NORMAL = spin * NORMAL;
-	} else {
-		VERTEX = (middle + from_middle * 0.92 * (1.0 - progress)) * reach;
-	}
+	float going = clamp((progress - FIRST - SPREAD * CUSTOM0.w) / (1.0 - FIRST - SPREAD), 0.0, 1.0);
+	vec3 axis = normalize(cross(middle, vec3(0.31, 0.9, -0.2)));
+	mat3 flip = turn(axis, going * going * FLIP);
+	VERTEX = (middle + flip * from_middle * mix(0.94, 0.7, progress) * (1.0 - going * going)) * reach;
+	NORMAL = flip * NORMAL;
 }
 
 void fragment() {

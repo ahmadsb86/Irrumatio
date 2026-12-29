@@ -2,9 +2,9 @@ class_name TeleportTileFx
 extends MeshInstance3D
 
 ## The mark of a teleport piece on its floor: its shape (cross, ortho or zone)
-## pressed into the clay and dyed in the team's colour. A connected piece breathes
-## softly, a loose one is dull.
-## flash() lights it up as someone comes through. Purely visual, every peer.
+## pressed into the clay and dyed in the team's colour. A connected piece has a
+## little light of its own, a loose one is dull.
+## flash() lights it up as someone comes through, and clay flies up (TeleportBurst). Purely visual, every peer.
 
 const WORLD_RENDER_LAYER := 1
 ## How far it lies above the floor.
@@ -57,12 +57,11 @@ void fragment() {
 	vec2 out_of = vec2(mark(at + vec2(STEP, 0.0)), mark(at + vec2(0.0, STEP))) - d;
 	vec2 lean = -out_of / max(length(out_of), 0.0001) * slope;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * vec3(lean.x, 1.0, lean.y));
-	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
 	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.39;
 	vec3 clay = mix(dry, color, max(linked, kick)) * mix(0.7, 0.33, slope);
 	ALBEDO = clay;
 	ROUGHNESS = 1.0;
-	EMISSION = clay * linked * (0.12 + 0.1 * breath) + mix(color, vec3(1.0, 0.83, 0.61), 0.5) * kick * 0.7;
+	EMISSION = clay * linked * 0.17 + mix(color, vec3(1.0, 0.83, 0.61), 0.5) * kick * 0.7;
 	float glow = max(1.0 - max(abs(at.x), abs(at.y)) * 2.0, 0.0);
 	ALPHA = max(inside, glow * kick * 0.8) * strength;
 }
@@ -72,6 +71,7 @@ static var _shader: Shader
 static var _plane: PlaneMesh
 
 var _look: ShaderMaterial
+var _color := Color.WHITE
 var _flash: Tween
 
 
@@ -83,6 +83,7 @@ static func make(kind: String, color: Color) -> TeleportTileFx:
 		_plane.size = Vector2.ONE
 		_plane.center_offset = Vector3.UP * LIFT
 	var fx := TeleportTileFx.new()
+	fx._color = color
 	fx.mesh = _plane
 	fx.layers = WORLD_RENDER_LAYER
 	fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -102,11 +103,13 @@ func set_look(linked: bool, strength := 1.0) -> void:
 ## A piece just placed grows onto its tile.
 func pop_in() -> void:
 	scale = Vector3(0.3, 1.0, 0.3)
-	var tween := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var tween := create_tween().set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "scale", Vector3.ONE, POP_TIME)
+	TeleportBurst.placed(self, _color)
 
 
 func flash() -> void:
+	TeleportBurst.went_through(self, _color)
 	if _flash:
 		_flash.kill()
 	_flash = create_tween()

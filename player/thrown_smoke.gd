@@ -24,6 +24,9 @@ const MAX_FLIGHT_TIME := 6.0
 ## A grenade that never hears back from the server (lost packet) tidies itself up.
 const ORPHAN_TIME := 3.0
 const TUMBLE_SPEED := 9.0  # radians per second
+## The clay it leaves along its way (ClayTrail).
+const SMOKE_TRAIL := Color("#fff1dc")
+const OTHER_TRAIL := Color("#6fb7e8")
 
 var flying := false
 var _reports := false
@@ -49,6 +52,7 @@ func launch(origin: Vector3, velocity: Vector3, reports: bool, model_scene: Pack
 		(mesh as MeshInstance3D).layers = WORLD_RENDER_LAYER
 		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	flying = true
+	ClayTrail.follow(self, SMOKE_TRAIL if model_scene == SMOKE_SCENE else OTHER_TRAIL)
 
 
 func _physics_process(delta: float) -> void:
