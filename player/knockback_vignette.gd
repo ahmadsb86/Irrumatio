@@ -15,8 +15,9 @@ const IMPULSE_COLOR := Color(0.15, 0.55, 1.0)
 const MAX_ALPHA := 0.45
 ## Share of the centre-to-corner distance that stays fully clear.
 const CLEAR_SHARE := 0.55
-const FADE_IN_SPEED := 12.0
-const FADE_OUT_SPEED := 4.0
+## How fast it comes and goes (per second, exponential): there in 0.07 s, gone in 0.4 s.
+const FADE_IN_RATE := 35.0
+const FADE_OUT_RATE := 10.0
 const TEXTURE_SIZE := 256
 
 
@@ -44,10 +45,11 @@ func _init() -> void:
 
 
 ## Call once per rendered frame: fades in while knocked back, out after, in
-## `color` (one of the *_COLOR constants, for what pushed the player last).
+## `color` (one of the *_COLOR constants, for what pushed the player last). The
+## colour stays as it was while it fades out.
 func update(delta: float, knocked_back: bool, color: Color) -> void:
 	var target := 1.0 if knocked_back else 0.0
-	var speed := FADE_IN_SPEED if knocked_back else FADE_OUT_SPEED
-	var alpha := move_toward(modulate.a, target, speed * delta)
-	modulate = Color(color, alpha)
+	var rate := FADE_IN_RATE if knocked_back else FADE_OUT_RATE
+	var alpha := FeelEase.approach(modulate.a, target, rate, delta)
+	modulate = Color(color if knocked_back else modulate, alpha)
 	visible = alpha > 0.0

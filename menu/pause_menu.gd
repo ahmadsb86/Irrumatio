@@ -2,7 +2,7 @@ class_name PauseMenu
 extends CanvasLayer
 
 ## Escape during a game: the host's addresses (a click copies one), mouse sensitivity,
-## fullscreen, leave. The game goes on behind it. One per machine, made by
+## volumes, fullscreen, leave. The game goes on behind it. One per machine, made by
 ## Main, which does the leaving; PlayerInput opens and closes it.
 
 signal leave_pressed
@@ -65,6 +65,7 @@ func close(keep_mouse := false) -> void:
 		return
 	visible = false
 	Settings.save()
+	SoundSettings.save()
 	if not keep_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -87,24 +88,32 @@ func _build() -> void:
 	if addresses:
 		for row in addresses.rows():
 			_add_address(column, row[0], row[1], unit)
-	var row := HBoxContainer.new()
-	var name_label := MenuKit.label("Sensitivity", unit)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_label)
-	var number := MenuKit.label("%.2f" % Settings.sensitivity, unit, HudStyle.TEXT)
-	row.add_child(number)
-	column.add_child(row)
 	var slider := MenuKit.slider(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, Settings.sensitivity, unit)
-	slider.value_changed.connect(_on_sensitivity.bind(number))
-	column.add_child(slider)
+	var now := "%.2f" % Settings.sensitivity
+	column.add_child(MenuKit.slider_row("Sensitivity", slider, now, unit, _on_sensitivity))
+	_add_volume(column, "Volume", SoundSettings.ALL, unit)
+	_add_volume(column, "Music", SoundSettings.MUSIC, unit)
+	_add_volume(column, "Effects", SoundSettings.EFFECTS, unit)
 	_add_button(column, "Fullscreen", unit, func() -> void: Settings.toggle_fullscreen(get_window()))
 	_add_button(column, "Resume", unit, _resume)
 	_add_button(column, "Leave", unit, leave_pressed.emit)
 
 
-func _on_sensitivity(value: float, number: Label) -> void:
+func _add_volume(column: VBoxContainer, text: String, kind: String, unit: float) -> void:
+	var slider := MenuKit.slider(0.0, 1.0, SoundSettings.volume(kind), unit)
+	var changed := func(value: float) -> String:
+		SoundSettings.set_volume(kind, value)
+		return _percent(value)
+	column.add_child(MenuKit.slider_row(text, slider, _percent(slider.value), unit, changed))
+
+
+func _percent(value: float) -> String:
+	return str(roundi(value * 100.0))
+
+
+func _on_sensitivity(value: float) -> String:
 	Settings.sensitivity = value
-	number.text = "%.2f" % value
+	return "%.2f" % value
 
 
 func _resume() -> void:

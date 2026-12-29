@@ -36,6 +36,7 @@ var _most_players := 0
 func _ready() -> void:
 	Settings.load_all()
 	Settings.apply_graphics(get_window())
+	GameSound.start(get_tree())
 	var args := OS.get_cmdline_user_args() if not GameSession.launched else PackedStringArray()
 	var join_address := "localhost" if "--join" in args else ""
 	var replay := false
