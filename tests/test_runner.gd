@@ -93,6 +93,9 @@ func _initialize() -> void:
 	var tool_switch_tests := ToolSwitchTests.new(self)
 	for t: String in ToolSwitchTests.TESTS:
 		suites[t] = tool_switch_tests
+	var hint_tests := ToolHintTests.new(self)
+	for t: String in ToolHintTests.TESTS:
+		suites[t] = hint_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

@@ -26,6 +26,8 @@ const BOTTOM_MARGIN := 22.0
 const LIFT := 5.0
 const ANIM_TIME := 0.14
 const IDLE_ALPHA := 0.6
+## The label sits over the button hints (ToolHintPanel), which are right over the slots.
+const TOAST_ABOVE := ToolHintPanel.MAX_HEIGHT + ToolHintPanel.ABOVE_SLOT + LIFT + 24.0
 const TOAST_HOLD := 1.1
 const TOAST_FADE := 0.35
 const FISTS_TINT := Color(1.0, 1.0, 1.0, 0.25)
@@ -93,6 +95,17 @@ func update(items: HeldItems) -> void:
 		_show_toast(_names[selected].text)
 
 
+## Where the held slot comes to rest, for what is drawn over it.
+func held_rect() -> Rect2:
+	return Rect2(_slots[maxi(_selected, 0)].position.x, _slot_y(true), SLOT_SIZE.x, SLOT_SIZE.y)
+
+
+## The whole row of slots.
+func bar_rect() -> Rect2:
+	var total := SLOT_SIZE.x * _slots.size() + GAP * (_slots.size() - 1)
+	return Rect2((size.x - total) * 0.5, _slot_y(false), total, SLOT_SIZE.y)
+
+
 func _add_slot(item: String) -> void:
 	var slot := Panel.new()
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -152,13 +165,12 @@ static func _icon_rect(item: String) -> Rect2:
 
 
 func _layout() -> void:
-	var total := SLOT_SIZE.x * _slots.size() + GAP * (_slots.size() - 1)
-	var x := (size.x - total) * 0.5
+	var x := bar_rect().position.x
 	for i in _slots.size():
 		_slots[i].position = Vector2(x, _slot_y(i == _selected))
 		x += SLOT_SIZE.x + GAP
 	_toast.size = Vector2(300, 18)
-	_toast.position = Vector2((size.x - _toast.size.x) * 0.5, _slot_y(false) - 30.0)
+	_toast.position = Vector2((size.x - _toast.size.x) * 0.5, _slot_y(false) - TOAST_ABOVE)
 
 
 func _slot_y(selected: bool) -> float:
