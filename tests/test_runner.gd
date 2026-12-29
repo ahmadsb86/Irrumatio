@@ -99,6 +99,9 @@ func _initialize() -> void:
 	var hud_tests := HudTests.new(self)
 	for t: String in HudTests.TESTS:
 		suites[t] = hud_tests
+	var hint_tests := ToolHintTests.new(self)
+	for t: String in ToolHintTests.TESTS:
+		suites[t] = hint_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

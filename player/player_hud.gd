@@ -2,8 +2,8 @@ class_name PlayerHud
 extends RefCounted
 
 ## The local player's HUD: minimap, stats (FPS, ping, players), bat hit-box
-## corners, knockback vignette, health panel, throw charge bar, item hotbar,
-## speedometer, slide, credits, score, flags, hit markers / damage numbers / hit
+## corners, knockback vignette, health panel, throw charge bar, item hotbar
+## with the held tool's buttons over it, speedometer, slide, credits, score, flags, hit markers / damage numbers / hit
 ## direction, the combat feed, the stun ring (in place of the crosshair),
 ## the black wipe on death, the winner and the buy screen. Owning peer only; it only reads state and never
 ## sends RPCs (the buy screen's clicks go through Player.buy / refund).
@@ -19,6 +19,7 @@ var knockback_vignette: KnockbackVignette
 var health_bar: HealthBar
 var charge_bar: ChargeBar
 var hotbar: Hotbar
+var tool_hints: ToolHintPanel
 var speedometer: Speedometer
 var slide_chip: SlideChip
 var hit_feedback: HitFeedback
@@ -53,6 +54,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(charge_bar)
 	hotbar = Hotbar.new()
 	hud.add_child(hotbar)
+	tool_hints = ToolHintPanel.new()
+	hud.add_child(tool_hints)
 	speedometer = Speedometer.new()
 	hud.add_child(speedometer)
 	slide_chip = SlideChip.new()
@@ -95,6 +98,7 @@ func update(delta: float) -> void:
 	var items := player.held_items
 	hotbar.update(items)
 	hotbar.update_price(player.build_price(), player.credits >= player.build_price())
+	tool_hints.update(items, Rect2() if shop.is_open() else hotbar.held_rect(), hotbar.bar_rect())
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	slide_chip.update(player.movement.slide)
 	combat_watcher.update(player, player.player_input.last_attack_ms)

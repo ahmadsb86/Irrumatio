@@ -86,6 +86,19 @@ func update_price(price: int, payable: bool) -> void:
 	_price.update(price, payable)
 
 
+## Where the held slot comes to rest, for what is drawn over it. Empty for bare
+## fists, which have no slot.
+func held_rect() -> Rect2:
+	var slot := _slots[maxi(_selected, 0)]
+	return Rect2(slot.position.x, _slot_y(true), SLOT_SIZE.x, SLOT_SIZE.y) if slot.visible else Rect2()
+
+
+## The room the bar has when every slot shows; other panels start beside it.
+func bar_rect() -> Rect2:
+	var total := SLOT_SIZE.x * SLOT_COUNT + GAP * (SLOT_COUNT - 1)
+	return Rect2((size.x - total) * 0.5, _slot_y(false), total, SLOT_SIZE.y)
+
+
 func _add_slot(item: String) -> void:
 	var slot := Panel.new()
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
