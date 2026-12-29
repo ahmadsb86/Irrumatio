@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://chykdi0qejj7u" path="res://main.gd" id="1_glv2v"]
 
 [ext_resource type="Environment" path="res://models/golden_hour.tres" id="2_golden"]
+[ext_resource type="PackedScene" path="res://scenery/landscape.tscn" id="3_land"]
 
 [node name="Main" type="Node3D" unique_id=2029145128]
 script = ExtResource("1_glv2v")
@@ -31,6 +32,8 @@ light_color = Color(1, 0.86, 0.7, 1)
 light_energy = 1.7
 light_cull_mask = 16
 sky_mode = 1
+
+[node name="Landscape" parent="." instance=ExtResource("3_land")]
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="." unique_id=167306733]
 _spawnable_scenes = PackedStringArray("uid://bf5t8hhyuxhh1")
