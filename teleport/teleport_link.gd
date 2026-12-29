@@ -6,18 +6,12 @@ extends RefCounted
 
 var a: TeleportPiece
 var b: TeleportPiece
-## When it was made: the newer end's placement, slides aside (see TeleportPiece).
-var freshness := 0
-## The newer end's placement, slides included. Settles equal freshness.
-var placed := 0
 
 
 static func between(p_a: TeleportPiece, p_b: TeleportPiece) -> TeleportLink:
 	var link := TeleportLink.new()
 	link.a = p_a
 	link.b = p_b
-	link.freshness = maxi(_age(p_a, p_b), _age(p_b, p_a))
-	link.placed = maxi(p_a.stamp, p_b.stamp)
 	return link
 
 
@@ -35,7 +29,3 @@ func other_end(piece: TeleportPiece) -> TeleportPiece:
 ## The same link before and after a change has the same key.
 func key() -> String:
 	return "%d-%d" % [mini(a.id, b.id), maxi(a.id, b.id)]
-
-
-static func _age(piece: TeleportPiece, partner: TeleportPiece) -> int:
-	return piece.slide_stamp if piece.slide_partner == partner.id else piece.stamp

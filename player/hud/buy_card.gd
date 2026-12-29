@@ -22,6 +22,7 @@ const TOP_LINE := 2.0
 const CHECK_SIZE := 13.0
 ## Half a capital's height as a share of the font size, to centre text on a line.
 const HALF_CAPITAL := 0.36
+const SVG_SIDE := 24.0
 
 ## Like HudStyle's icon shader, but keeping more of the model's shading.
 const ICON_SHADER := """
@@ -153,6 +154,13 @@ func place(rect: Rect2, unit: float) -> void:
 ## The icon square's side in pixels, to render its texture at.
 func icon_side() -> float:
 	return roundf(size.y * icon_share)
+
+
+## An icon drawn flat at the size it is shown at (`svg` is 24 units a side).
+func set_svg_icon(svg: String) -> void:
+	var image := Image.new()
+	image.load_svg_from_string(svg, icon_side() / SVG_SIDE)
+	_icon.texture = ImageTexture.create_from_image(image)
 
 
 func set_icon(texture: Texture2D) -> void:

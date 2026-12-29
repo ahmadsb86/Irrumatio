@@ -1,13 +1,12 @@
 class_name TeleportTests
 extends RefCounted
 
-## Teleport pieces: the links (against the answers of the original 2D engine),
-## the server's checks, and stepping through. Run by tests/test_runner.gd. The
+## Teleport pieces: which ones link, the server's checks, and stepping through. Run by tests/test_runner.gd. The
 ## test player "1" is also the server and starts on floor (0, -1, 0) facing -Z.
 
 const TESTS: Array[String] = [
-	"test_links_match_the_original_game",
-	"test_height_makes_no_difference",
+	"test_which_pieces_link",
+	"test_nothing_interferes",
 	"test_server_checks_a_placement",
 	"test_moving_a_piece",
 	"test_only_the_owner_picks_up",
@@ -17,11 +16,9 @@ const TESTS: Array[String] = [
 	"test_no_bouncing_back",
 	"test_hops_and_flight_carry_on",
 	"test_enemy_pieces_do_nothing",
-	"test_newer_enemy_link_cuts",
 	"test_buying_teleports",
 	"test_buttons_place_and_pick_up",
 ]
-const CASES := "res://tests/teleport_cases.json"
 const Y := -1.0
 const STANDING := Vector3(0, GridBody.FEET_BELOW_ORIGIN, 0)
 const ENEMY := 2
@@ -57,7 +54,7 @@ func _world() -> TeleportWorld:
 
 func _put(kind: String, cell: Vector3, builder := 1) -> TeleportPiece:
 	var piece := TeleportPiece.make(_world().take_id(), kind, builder)
-	TeleportRules.put_down(piece, cell, _world().next_stamp(), _world().all())
+	piece.cell = cell
 	_world().place(piece)
 	return piece
 
@@ -77,50 +74,51 @@ func _is_on(cell: Vector3) -> bool:
 	return TeleportRules.flat(t.player.global_position.round()) == TeleportRules.flat(cell)
 
 
-func _keys(links: Array[TeleportLink]) -> Array:
-	var out := links.map(func(link: TeleportLink) -> String: return link.key())
-	out.sort()
-	return out
-
-
 # --- tests -------------------------------------------------------------------
 
 
-func test_links_match_the_original_game() -> bool:
-	var games: Array = JSON.parse_string(FileAccess.get_file_as_string(CASES))
-	var wrong := 0
-	var moves := 0
-	for game: Array in games:
-		var placed: Dictionary[int, TeleportPiece] = {}
-		for move: Dictionary in game:
-			moves += 1
-			var id := int(move["id"] as float)
-			if not placed.has(id):
-				placed[id] = TeleportPiece.make(id, move["kind"] as String, 1 + int(move["team"] as float))
-			var others: Array[TeleportPiece] = []
-			for other_id in placed:
-				if other_id != id:
-					others.append(placed[other_id])
-			others.sort_custom(func(x: TeleportPiece, y: TeleportPiece) -> bool: return x.id < y.id)
-			var cell := Vector3(move["col"] as float, 0, move["row"] as float)
-			TeleportRules.put_down(placed[id], cell, moves, others)
-			others.append(placed[id])
-			var links := TeleportRules.resolve(others)
-			var live: Array[TeleportLink] = links["live"]
-			var cut: Array[TeleportLink] = links["cut"]
-			wrong += int(_keys(live) != move["live"] or _keys(cut) != move["cut"])
-	t.check(moves > 1000, "enough moves to compare (%d)" % moves)
-	t.check_eq(wrong, 0, "every move gives the same live and cut links as the 2D game")
+func test_which_pieces_link() -> bool:
+	_field()
+	for case: Array in [
+		[TeleportPiece.ORTHO, Vector3(5, Y, 0), true],
+		[TeleportPiece.ORTHO, Vector3(4, Y, 4), false],
+		[TeleportPiece.CROSS, Vector3(4, Y, -4), true],
+		[TeleportPiece.CROSS, Vector3(5, Y, 0), false],
+		[TeleportPiece.ZONE, Vector3(1, Y, 1), true],
+		[TeleportPiece.ZONE, Vector3(2, Y, 0), false],
+	]:
+		t.player.set_teleports([])
+		_put(case[0] as String, Vector3(0, Y, 0))
+		_put(TeleportPiece.ZONE, case[1] as Vector3)  # a zone reaches no further than its neighbours
+		t.check_eq(_world().live.size(), int(case[2] as bool), "%s to %s" % [case[0], case[1]])
+	t.player.set_teleports([])
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
+	_put(TeleportPiece.ORTHO, Vector3(0, Y + 3, 5))
+	t.check_eq(_world().live.size(), 1, "pieces on different levels link")
 	return true
 
 
-func test_height_makes_no_difference() -> bool:
+func test_nothing_interferes() -> bool:
 	_field()
-	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
-	_put(TeleportPiece.CROSS, Vector3(0, Y + 3, 5))
-	t.check_eq(_world().live.size(), 1, "pieces on different levels link")
-	_put(TeleportPiece.ZONE, Vector3(0, Y + 1, 3), ENEMY)
-	t.check_eq(_world().live.size(), 0, "and one on a third level blocks them")
+	_put(TeleportPiece.ORTHO, Vector3(-3, Y, 0))
+	_put(TeleportPiece.ORTHO, Vector3(3, Y, 0))
+	_put(TeleportPiece.ZONE, Vector3(1, Y, 0), ENEMY)
+	t.check_eq(_world().live.size(), 1, "an enemy piece on the line changes nothing")
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, -3), ENEMY)
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, 3), ENEMY)
+	t.check_eq(_world().live.size(), 2, "nor does an enemy link across it")
+	t.check_eq(TeleportView.of(t).beams.size(), 2, "both show")
+	await _stand(Vector3(-3, Y, 2))
+	await _stand(Vector3(-3, Y, 0))
+	t.check(_is_on(Vector3(3, Y, 0)), "and it still takes you across")
+	_put(TeleportPiece.ZONE, Vector3(-1, Y, 0))
+	t.check_eq(_world().live.size(), 4, "an own piece in between links to both ends")
+	t.player.rotation.y = -PI / 2  # toward +X
+	await _stand(Vector3(-3, Y, 2))
+	await _stand(Vector3(-3, Y, 0))
+	t.check(_is_on(Vector3(-1, Y, 0)), "of two straight ahead the nearer one is next")
+	_world().lift(Vector3(0, Y, 3))
+	t.check_eq(TeleportView.of(t).tiles.size(), 5, "a lifted piece is gone from view")
 	return true
 
 
@@ -162,16 +160,12 @@ func test_moving_a_piece() -> bool:
 	await _stand(Vector3(0, Y, 0))
 	t.player._server_stock_teleports({TeleportPiece.ORTHO: 1})
 	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(1, Y, 0))
-	var stamp := _world().pieces[Vector3(1, Y, 0)].stamp
 	t.player.request_lift_teleport.rpc_id(1, Vector3(1, Y, 0))
 	t.check(_world().pieces.is_empty() and t.player.teleport_stock.size() == 1, "picked up, back in stock")
-	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(1, Y, 0))
-	t.check_eq(_world().pieces[Vector3(1, Y, 0)].stamp, stamp, "put back where it was, it is as old as before")
-	t.player.request_lift_teleport.rpc_id(1, Vector3(1, Y, 0))
 	t.player._server_equip()
 	t.check_eq(t.player.teleport_stock.size(), 1, "a death keeps the stock")
 	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(0, Y, 1))
-	t.check(_world().pieces[Vector3(0, Y, 1)].stamp > stamp, "moved, it is new")
+	t.check(_world().has_piece(Vector3(0, Y, 1)), "and it goes down somewhere else")
 	return true
 
 
@@ -307,24 +301,6 @@ func test_enemy_pieces_do_nothing() -> bool:
 	await _stand(Vector3(2, Y, 2))
 	await _stand(Vector3(0, Y, 0))
 	t.check(_is_on(Vector3(0, Y, 0)), "but take you nowhere")
-	return true
-
-
-func test_newer_enemy_link_cuts() -> bool:
-	_field()
-	_put(TeleportPiece.ORTHO, Vector3(-3, Y, 0))
-	_put(TeleportPiece.ORTHO, Vector3(3, Y, 0))
-	_put(TeleportPiece.ORTHO, Vector3(0, Y, -3), ENEMY)
-	_put(TeleportPiece.ORTHO, Vector3(0, Y, 3), ENEMY)
-	t.check(_world().live.size() == 1 and _world().live[0].team() == 1, "the newer link wins the crossing")
-	t.check_eq(_world().cut.size(), 1, "the older one is cut")
-	await _stand(Vector3(-3, Y, 2))
-	await _stand(Vector3(-3, Y, 0))
-	t.check(_is_on(Vector3(-3, Y, 0)), "a cut link takes you nowhere")
-	t.check_eq(TeleportView.of(t).beams.size(), 2, "both show, one of them cut")
-	_world().lift(Vector3(0, Y, 3))
-	t.check_eq(_world().live.size(), 1, "it comes back when its cutter goes")
-	t.check_eq(TeleportView.of(t).tiles.size(), 3, "and the lifted piece is gone from view")
 	return true
 
 

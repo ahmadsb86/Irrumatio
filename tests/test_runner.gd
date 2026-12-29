@@ -28,6 +28,8 @@ const TESTS: Array[String] = [
 	"test_building_right_after_landing",
 	"test_preview_follows_build_tool",
 	"test_holding_build_builds_each_new_cell_once",
+	"test_held_build_keeps_up_with_hops",
+	"test_slide",
 ]
 
 var passed := 0
@@ -82,6 +84,9 @@ func _initialize() -> void:
 	var teleport_tests := TeleportTests.new(self)
 	for t: String in TeleportTests.TESTS:
 		suites[t] = teleport_tests
+	var connection_tests := ConnectionTests.new(self)
+	for t: String in ConnectionTests.TESTS:
+		suites[t] = connection_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]
@@ -316,7 +321,7 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 	await _physics_frames(40)
 	check(player.is_buildable_at_location(Vector3(0, -1, -2)), "the click builds at the preview")
 	check_eq(_count_buildables() - before, 1, "holding still builds exactly one piece")
-	check(player.build_controller.current.get("inferred", false), "that first piece was inferred")
+	check_eq(player.build_controller.preview.shown_kind, "", "and nothing is outlined that won't be built")
 	player.global_position.z -= 1.0  # step onto the next floor: the preview moves on
 	await _physics_frames(5)
 	check_eq(_count_buildables() - before, 1, "no more inferred pieces during the hold")
@@ -328,6 +333,66 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 	check_eq(_count_buildables() - before, 2, "then nothing more until the player moves again")
 	Input.action_release("floor")
 	await _physics_frames(2)
+	return true
+
+
+# Hopping over the void with the floor button held, wherever the player looks.
+func test_held_build_keeps_up_with_hops() -> bool:
+	var m := player.movement
+	m.keys.scripted = true
+	for run: Array in [[0.0, 0.0], [-0.3, 0.4], [-0.5, PI / 4], [-1.0, 0.0]]:
+		BuildWorld.of(self).apply_snapshot({Vector3(0, -1, 0): "floor"})
+		player.velocity = Vector3.ZERO
+		player.global_position = Vector3(0, -1.0 + GridBody.FEET_BELOW_ORIGIN, 0)
+		await _look(run[0] as float, run[1] as float)
+		m.keys.held_keys = {KEY_W: true, KEY_SPACE: true}
+		m.keys.held_actions = {&"ui_accept": true, &"floor": true}
+		player._build_now(BuildController.FLOOR)
+		var ahead := -player.global_basis.z * AirMomentum.MAX_SPEED
+		player.velocity = Vector3(ahead.x, 0, ahead.z)
+		player.global_position.y += 0.05
+		m.grid.on_floor = false
+		m.prev_h_speed = AirMomentum.MAX_SPEED
+		m.momentum.active = true
+		var ticks := 0
+		while ticks < 330 and player.global_position.y > -1.0:
+			await physics_frame
+			ticks += 1
+		check_eq(ticks, 330, "two seconds of flight without a gap (pitch %.1f, yaw %.1f)" % run)
+		var path := ceili(ticks / 165.0 * AirMomentum.MAX_SPEED * 1.5) + 3
+		check(_count_buildables() <= path, "and only on its path (%d floors)" % _count_buildables())
+	m.keys.held_keys = {}
+	m.keys.held_actions = {}
+	return true
+
+
+func test_slide() -> bool:
+	var line: Dictionary = {}
+	for i in 14:
+		line[Vector3(0, -1, -i)] = "floor"
+	BuildWorld.of(self).apply_snapshot(line)
+	var m := player.movement
+	m.keys.scripted = true
+	player.rotation.y = 0.0
+	m.keys.held_keys = {KEY_W: true, SlideMove.KEY: true}
+	await _physics_frames(40)
+	check(not m.slide.active, "nothing happens until it is bought")
+	player._set_slide(true)
+	await _physics_frames(2)
+	check(not m.slide.active, "nor before the key is pressed anew")
+	m.keys.held_keys.erase(SlideMove.KEY)
+	await _physics_frames(2)
+	m.keys.held_keys[SlideMove.KEY] = true
+	await _physics_frames(2)
+	check(m.slide.active and m.measured_speed > PlayerMovement.SPEED * 2.0, "the key starts it")
+	var from := player.global_position.z
+	while m.slide.active:
+		await physics_frame
+	var gone := from - player.global_position.z
+	check(absf(gone - SlideMove.DISTANCE) < 0.3, "it goes its distance (%.2f m)" % gone)
+	await _physics_frames(ceili(SlideMove.COOLDOWN * 165.0) + 20)
+	check(not m.slide.active, "holding the key doesn't slide again")
+	m.keys.held_keys = {}
 	return true
 
 

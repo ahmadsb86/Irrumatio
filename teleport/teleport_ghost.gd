@@ -22,7 +22,7 @@ func show_piece(kind: String, cell: Vector3, links: Array[TeleportLink]) -> void
 	_tile.set_look(not links.is_empty(), ALPHA)
 	add_child(_tile)
 	for link in links:
-		var beam := TeleportBeam.make(link.a.cell, link.b.cell, HudStyle.ACCENT, false, ALPHA)
+		var beam := TeleportBeam.make(link.a.cell, link.b.cell, HudStyle.ACCENT, ALPHA)
 		add_child(beam)
 		_beams.append(beam)
 

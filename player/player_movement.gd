@@ -11,12 +11,9 @@ signal respawned
 
 const GRAVITY := 15.0
 const SPEED := 2.8
-const SLIDE_SPEED := 10.0
 const JUMP_VELOCITY := 4.0
-const SLIDE_MAX_TIME := 0.5
 const RESPAWN_Y := -10.0
-## Temporarily off: the crouch slide (Ctrl) and the shift drift.
-const SLIDE_ENABLED := false
+## Temporarily off: the shift drift.
 const DRIFT_ENABLED := false
 
 # Bunny-hop
@@ -48,9 +45,8 @@ var bhop_enabled := true
 var camera: Camera3D
 var hud: CanvasLayer
 
-var is_sliding := false
-var slide_timer := 0.0
-var slide_vector := Vector3.ZERO
+## The slide from the shop (SlideMove).
+var slide := SlideMove.new()
 
 var bhop_count := 0
 var time_on_ground := 0.0
@@ -153,12 +149,10 @@ func physics_step(delta: float) -> void:
 		effective_move_dir = move_dir
 
 	# 2. Sliding
-	if SLIDE_ENABLED and keys.key(KEY_CTRL) and grid.on_floor and not is_sliding and move_dir != Vector3.ZERO:
-		is_sliding = true
-		slide_timer = SLIDE_MAX_TIME
-		slide_vector = move_dir
-		body.velocity.x = slide_vector.x * SLIDE_SPEED
-		body.velocity.z = slide_vector.z * SLIDE_SPEED
+	if slide.tick(delta, keys.key(SlideMove.KEY), grid.on_floor, move_dir):
+		momentum.stop()  # or the slide's speed would be kept in the air
+		body.velocity.x = slide.direction.x * SlideMove.SPEED
+		body.velocity.z = slide.direction.z * SlideMove.SPEED
 
 	var boost_per_hop := BHOP_DRIFT_BOOST_PER_HOP if is_drifting else BHOP_BOOST_PER_HOP
 	var current_speed := SPEED + bhop_count * boost_per_hop
@@ -166,13 +160,10 @@ func physics_step(delta: float) -> void:
 	var target_vel_z := effective_move_dir.z * current_speed
 	var weight := 10.0 * delta if is_drifting else 25.0 * delta
 
-	if is_sliding:
-		slide_timer -= delta
-		target_vel_x = slide_vector.x * SLIDE_SPEED
-		target_vel_z = slide_vector.z * SLIDE_SPEED
+	if slide.active:
+		target_vel_x = slide.direction.x * SlideMove.SPEED
+		target_vel_z = slide.direction.z * SlideMove.SPEED
 		weight = 8.0 * delta
-		if slide_timer <= 0 or not grid.on_floor:
-			is_sliding = false
 	elif grid.on_floor:
 		weight = 10.0 * delta if is_drifting else 100.0 * delta
 
@@ -202,7 +193,7 @@ func physics_step(delta: float) -> void:
 			bhop_count = 0
 		body.velocity.y = maxf(body.velocity.y, JUMP_VELOCITY)  # a blast's lift must not shrink to a jump
 		time_on_ground = 0.0
-		is_sliding = false
+		slide.stop()
 
 	if not grid.on_floor:
 		body.velocity.y -= GRAVITY * delta
@@ -238,7 +229,7 @@ func start_knockback() -> void:
 	knockback_timer = KNOCKBACK_TIME
 	knocked_back = true
 	_slam_seen = false
-	is_sliding = false
+	slide.stop()
 	_bat_push = true
 	_flight_broken = momentum.active
 	momentum.stop()  # a bat hit; an impulse starts it again right after (keep_momentum)
@@ -273,7 +264,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 	body.rotation.y = yaw
 	body.velocity = Vector3.ZERO
 	grid.on_floor = false
-	is_sliding = false
+	slide.reset()
 	knocked_back = false
 	knockback_timer = 0.0
 	momentum.stop()

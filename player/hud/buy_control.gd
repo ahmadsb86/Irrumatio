@@ -67,12 +67,14 @@ func update(won: bool) -> void:
 	_was_buying = buying
 	_was_won = won
 	_take_mouse()
-	screen.update(player.credits, player.owns_bat, player.pending, respawn_left, player.teleports_owned())
+	screen.update(player.credits, player.owns_bat, player.pending, respawn_left, player.kept_items())
 
 
 # A spawn closes the screen in every window at once: one in the background must
 # not pull the mouse out of the window being used (two copies on one PC).
 func _take_mouse() -> void:
+	if PauseMenu.is_open_in(player.get_tree()):
+		return
 	if _recapture and player.get_window().has_focus():
 		_recapture = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

@@ -26,6 +26,9 @@ const GROUND_TIME_TO_BUILD := 0.15
 ## chains into a whole field of pieces.
 const DRAG_MOVE := 0.4
 const DRAG_TURN_DEG := 10.0
+## Seconds a requested piece counts as built before the server's answer is given
+## up on: a joined player lays the next piece on it without waiting a round trip.
+const PENDING_TIME := 0.5
 
 var player: Player
 var build_ray: RayCast3D
@@ -35,9 +38,10 @@ var grounded_time := 0.0  # seconds the player has been standing on the ground
 ## What the preview found this physics frame ({} when nothing). Drag-building
 ## reuses it, so holding the button adds no placement search of its own.
 var current: Dictionary = {}
-## Cell last sent to the server while the build button is held. A held button
-## only sends again once the target moves to another cell.
+## Cell last sent to the server while the build button is held, or null.
 var _sent_cell: Variant = null
+## Requested pieces the server hasn't shown yet: cell -> [type, ms to give up at].
+var _pending: Dictionary[Vector3, Array] = {}
 ## Build ray (camera) transform when the last piece was requested.
 var _sent_eye := Transform3D()
 
@@ -51,11 +55,15 @@ func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
 
 
 ## The placement to request for this piece, or {} if nothing should be built.
-func placement_to_build(kind: String) -> Dictionary:
+## `dragging`: the button was held already, so it is the one worked out this tick.
+func placement_to_build(kind: String, dragging := false) -> Dictionary:
 	last_build = kind
-	var p := placement_for(kind)
+	var p := current if dragging else placement_for(kind)
 	_sent_cell = p.get("pos")
 	_sent_eye = build_ray.global_transform
+	if not p.is_empty():
+		var type := FLOOR if kind == FLOOR else BuildWorld.ramp_type(p.dir)
+		_pending[p.pos] = [type, Time.get_ticks_msec() + int(PENDING_TIME * 1000.0)]
 	return p
 
 
@@ -69,7 +77,7 @@ func placement_for(kind: String) -> Dictionary:
 	# Stop the ray at the first piece it touches, so nothing is built behind walls.
 	if build_ray.is_colliding():
 		max_t = minf(max_t, origin.distance_to(build_ray.get_collision_point()))
-	var p := PlacementRules.find_placement(kind, origin, full.normalized(), max_t, facing(), player.building_registry)
+	var p := PlacementRules.find_placement(kind, origin, full.normalized(), max_t, facing(), pieces())
 	# Checked apart from the connection rules on purpose: the rules allow a ramp
 	# continuing down behind you, and holding the button on a fresh ramp would
 	# then drop one there and sandwich you between the two.
@@ -78,6 +86,20 @@ func placement_for(kind: String) -> Dictionary:
 	if kind == RAMP and not p.is_empty() and TeleportWorld.of(player.get_tree()).would_bury(p.pos):
 		return {}
 	return p
+
+
+## The registry as it will be once the server has answered what was asked of it.
+func pieces() -> Dictionary:
+	var built := player.building_registry
+	for cell: Vector3 in _pending.keys():
+		if built.has(cell) or Time.get_ticks_msec() > _pending[cell][1]:
+			_pending.erase(cell)
+	if _pending.is_empty():
+		return built
+	var out := built.duplicate()
+	for cell in _pending:
+		out[cell] = _pending[cell][0]
+	return out
 
 
 ## The grid axis the player's body faces (yaw only, so pitch never flips it).
@@ -91,14 +113,22 @@ func tick(delta: float) -> void:
 
 
 ## Call every physics frame: outline the last piece while the build tool is held.
+## Once a held button has built, only what it would build next is outlined.
 func update_preview(build_tool_held: bool) -> void:
 	current = {}
 	if not build_tool_held:
 		preview.hide_piece()
 		return
 	var p := placement_for(last_build)
+	var held := _held_kind(build_tool_held) == last_build
+	var dragging := held and _sent_cell != null
+	if held and (p.is_empty() or (dragging and p.inferred)):
+		p = _path_placement()
+	elif dragging and not player.movement.on_floor():
+		var under := _path_placement()  # in a hop the next landing comes before the crosshair
+		p = p if under.is_empty() else under
 	current = p
-	if p.is_empty():
+	if p.is_empty() or (dragging and not _ready_for_next()):
 		preview.hide_piece()
 		return
 	var yaw := PlacementRules.ramp_yaw(p.dir) if last_build == RAMP else 0.0
@@ -106,25 +136,35 @@ func update_preview(build_tool_held: bool) -> void:
 
 
 ## Call every physics frame, after update_preview: the piece to build now
-## because a build button is still held, the player moved or turned since the
-## last piece, and the preview is on a new cell; or "" for nothing. A click
-## therefore builds one piece. Costs a few comparisons; the search already ran.
+## because a build button is still held and the player moved or turned since the
+## last piece; or "" for nothing. A click therefore builds one piece. After the
+## hold's first piece, `current` is on the crosshair or on the player's own path
+## (_path_placement), so walking along never lays pieces beside it.
 func drag_build_kind(build_tool_held: bool) -> String:
 	var kind := _held_kind(build_tool_held)
 	if kind.is_empty() or kind != last_build:
 		_sent_cell = null
 		return ""
-	if current.is_empty() or current.pos == _sent_cell:
+	if current.is_empty():
 		return ""
 	# Nothing built yet this hold (e.g. pressed mid-air): build as soon as possible.
-	if _sent_cell != null and not _moved_since_last_piece():
-		return ""
-	# Only the hold's first piece may be inferred (ahead of the crosshair). After
-	# that, a held button builds only where the crosshair actually is, so walking
-	# along never lays pieces you aren't looking at.
-	if _sent_cell != null and current.get("inferred", false):
-		return ""
-	return kind
+	return kind if _sent_cell == null or _ready_for_next() else ""
+
+
+## The floor to lay next under the way the player is running, or {}.
+func _path_placement() -> Dictionary:
+	if last_build != FLOOR:
+		return {}
+	var look := -player.global_transform.basis.z
+	var feet := player.global_position + Vector3.DOWN * GridBody.FEET_BELOW_ORIGIN
+	var eye := build_ray.global_position
+	var cell: Variant = PlacementRules.floor_on_path(eye, feet, player.velocity, look, pieces())
+	return {} if cell == null else {"pos": cell, "inferred": false}
+
+
+# Asked for again when the server never built it (a stun, a lost race).
+func _ready_for_next() -> bool:
+	return current.get("pos") == _sent_cell or _moved_since_last_piece()
 
 
 func _moved_since_last_piece() -> bool:

@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 		teleport_aim.update(held_items.equipped == HeldItems.TELEPORT and movement.respawn_left <= 0.0)
 		var drag_kind := build_controller.drag_build_kind(build_tool_held)
 		if not drag_kind.is_empty() and not player_input.blocked():
-			_build_now(drag_kind)  # button held and the target moved to a new cell
+			_build_now(drag_kind, true)  # button held and the target moved to a new cell
 		if movement.slam_cell != null:
 			report_slam.rpc_id(1, movement.slam_cell)  # the server scores it
 			movement.slam_cell = null
@@ -151,11 +151,11 @@ func _input(event: InputEvent) -> void:
 
 
 # Local build press: pick the placement, then ask the server to build it.
-func _build_now(kind: String) -> void:
+func _build_now(kind: String, dragging := false) -> void:
 	held_items.equip(HeldItems.BUILD)
 	if is_stunned():
 		return  # any hit stuns: no building for a moment
-	var p := build_controller.placement_to_build(kind)
+	var p := build_controller.placement_to_build(kind, dragging)
 	if p.is_empty():
 		return
 	if kind == BuildController.FLOOR:
@@ -342,6 +342,10 @@ func _server_yaw() -> float:
 
 func _server_position() -> Vector3:
 	return sync_position
+
+
+func _set_slide(on: bool) -> void:
+	movement.slide.owned = on
 
 
 func _held_items_or_null() -> HeldItems:

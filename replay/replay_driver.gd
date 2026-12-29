@@ -46,7 +46,6 @@ static func start_from_args(main: Node, args: PackedStringArray) -> void:
 
 
 func _set_up(main: Node, out_path: String) -> void:
-	(main.get_node("Menu") as Control).visible = false
 	for peer_id: int in [1, 2]:
 		main.call("add_player_character", peer_id)
 		var player := main.get_node(str(peer_id)) as Player

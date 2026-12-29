@@ -252,23 +252,30 @@ func test_third_capture_ends_the_match() -> bool:
 func test_server_sells_and_equips() -> bool:
 	PlayerShopNet.free_items = false
 	var me := t.player
-	me.credits = 40
+	me.credits = ShopRules.BAT_PRICE + ShopRules.SLIDE_PRICE + ShopRules.IMPULSE_PRICE + 2 * ShopRules.SMOKE_PRICE
 	me._server_equip()
 	t.check(not me.has_bat and me.smoke_left == 0 and me.impulse_left == 0, "nothing bought: fists")
 	for item: String in [HeldItems.BAT, HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.SMOKE, HeldItems.SMOKE]:
 		me.buy(item)
-	t.check_eq(me.credits, 0, "40 buys a bat, an impulse and two smokes; the third is refused")
+	for i in 2:
+		me.buy(ShopRules.SLIDE)
+	t.check_eq(me.credits, 0, "a bat, an impulse, two smokes and a slide; the third smoke and second slide are refused")
 	t.check(not me.has_bat, "nothing arrives before the next spawn")
 	me.refund(HeldItems.SMOKE)
 	me.refund(HeldItems.IMPULSE)
-	t.check_eq(me.credits, 15, "what hasn't been spawned with can go back")
+	var back := ShopRules.SMOKE_PRICE + ShopRules.IMPULSE_PRICE
+	t.check_eq(me.credits, back, "what hasn't been spawned with can go back")
 	me._server_equip()
 	t.check(me.has_bat and me.held_items.has_bat, "the bat is in hand")
+	t.check(me.movement.slide.owned, "and the slide works")
 	t.check_eq([me.smoke_left, me.impulse_left], [1, 0], "and one smoke")
 	me.refund(HeldItems.BAT)
 	me.buy(HeldItems.BAT)
-	t.check_eq(me.credits, 15, "an owned bat can't be sold or bought again")
+	me.refund(ShopRules.SLIDE)
+	me.buy(ShopRules.SLIDE)
+	t.check_eq(me.credits, back, "an owned bat can't be sold or bought again")
 	me._server_equip()
 	t.check(me.has_bat, "the bat comes back every life")
+	t.check(me.movement.slide.owned, "and so does the slide")
 	t.check_eq(me.smoke_left, 0, "unused grenades don't")
 	return true

@@ -10,7 +10,7 @@ const ZONE := "zone"
 const KINDS: Array[String] = [CROSS, ORTHO, ZONE]
 ## The cell of a piece that has never been placed.
 const NOWHERE := Vector3.INF
-const DATA_SIZE := 7
+const DATA_SIZE := 4
 
 var id := 0
 var kind := CROSS
@@ -18,12 +18,6 @@ var kind := CROSS
 var builder := 0
 ## The floor it stands on. In stock: the one it was last on, or NOWHERE.
 var cell := NOWHERE
-## When it was last placed: counts placements, so higher is newer. 0 = never.
-var stamp := 0
-## Moved along the line of this other piece (its id, 0 = none): towards that one
-## the move doesn't count as new, and it stays as old as `slide_stamp`.
-var slide_partner := 0
-var slide_stamp := 0
 
 
 static func make(p_id: int, p_kind: String, p_builder: int) -> TeleportPiece:
@@ -43,7 +37,7 @@ func copy() -> TeleportPiece:
 
 
 func to_data() -> Array:
-	return [id, kind, builder, cell, stamp, slide_partner, slide_stamp]
+	return [id, kind, builder, cell]
 
 
 static func from_data(data: Array) -> TeleportPiece:
@@ -54,7 +48,4 @@ static func from_data(data: Array) -> TeleportPiece:
 	piece.kind = data[1]
 	piece.builder = data[2]
 	piece.cell = data[3]
-	piece.stamp = data[4]
-	piece.slide_partner = data[5]
-	piece.slide_stamp = data[6]
 	return piece

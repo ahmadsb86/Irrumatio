@@ -23,6 +23,7 @@ const TESTS: Array[String] = [
 const BAT := HeldItems.BAT
 const IMPULSE := HeldItems.IMPULSE
 const SMOKE := HeldItems.SMOKE
+const SLIDE := ShopRules.SLIDE
 ## Above every other layer, so clicks reach the screen first.
 const TOP_LAYER := 100
 
@@ -41,6 +42,8 @@ func test_shop_prices() -> bool:
 	t.check_eq(ShopRules.price(BAT), ShopRules.BAT_PRICE, "bat price")
 	t.check_eq(ShopRules.price(IMPULSE), ShopRules.IMPULSE_PRICE, "impulse price")
 	t.check_eq(ShopRules.price(SMOKE), ShopRules.SMOKE_PRICE, "smoke price")
+	t.check_eq(ShopRules.price(SLIDE), ShopRules.SLIDE_PRICE, "slide price")
+	t.check(ShopRules.SLIDE_PRICE < ShopRules.IMPULSE_PRICE, "a little less than an impulse")
 	t.check_eq(ShopRules.price(HeldItems.BUILD), ShopRules.NOT_SOLD, "the build tool isn't sold")
 	t.check(not ShopRules.can_buy(1000, false, {}, HeldItems.BUILD), "so it can't be bought")
 	t.check(not ShopRules.can_buy(1000, false, {}, "nonsense"), "nor can an unknown item")
@@ -53,6 +56,8 @@ func test_shop_buying_limits() -> bool:
 	t.check(not ShopRules.can_buy(1000, true, {}, BAT), "an owned bat can't be bought again")
 	t.check(not ShopRules.can_buy(1000, false, {BAT: 1}, BAT), "nor can a queued one")
 	t.check(ShopRules.can_buy(1000, true, {BAT: 1}, SMOKE), "the bat doesn't limit grenades")
+	t.check(not ShopRules.can_buy(1000, false, {SLIDE: 1}, SLIDE), "one slide")
+	t.check(not ShopRules.can_buy(1000, false, {}, SLIDE, {SLIDE: 1}), "for the whole match")
 	for item: String in [IMPULSE, SMOKE]:
 		var pending: Dictionary[String, int] = {item: ShopRules.MAX_PER_GRENADE - 1}
 		t.check(ShopRules.can_buy(1000, false, pending, item), "%s up to the limit" % item)
@@ -73,10 +78,10 @@ func test_shop_refunds() -> bool:
 
 func test_buy_screen_clicks() -> bool:
 	var screen := await _open_screen()
-	screen.update(40, false, {}, 0.0)
-	for item: String in [BAT, IMPULSE, SMOKE]:
+	screen.update(100, false, {}, 0.0)
+	for item: String in [BAT, IMPULSE, SMOKE, SLIDE]:
 		_click(_card(screen, item), MOUSE_BUTTON_LEFT)
-	t.check_eq(_bought, [BAT, IMPULSE, SMOKE] as Array[String], "a left click on each card buys it")
+	t.check_eq(_bought, [BAT, IMPULSE, SMOKE, SLIDE] as Array[String], "a left click on each card buys it")
 	_click(_card(screen, SMOKE), MOUSE_BUTTON_RIGHT)
 	t.check_eq(_refunded, [] as Array[String], "a right click gives nothing back when none is queued")
 	screen.update(5, true, {SMOKE: 1}, 0.0)
@@ -95,12 +100,13 @@ func test_buy_screen_states() -> bool:
 	var pending: Dictionary[String, int] = {}
 	screen.update(10, false, pending, 0.0)
 	t.check_eq(_card(screen, BAT).state, BuyCard.State.TOO_EXPENSIVE, "10 credits don't buy the bat")
-	t.check_eq(_card(screen, IMPULSE).state, BuyCard.State.AVAILABLE, "they buy an impulse")
+	t.check_eq(_card(screen, SMOKE).state, BuyCard.State.AVAILABLE, "they buy a smoke")
 	pending[SMOKE] = ShopRules.MAX_PER_GRENADE  # the same dictionary, changed by its owner
 	screen.update(10, false, pending, 0.0)
 	t.check_eq(_card(screen, SMOKE).state, BuyCard.State.MAXED, "a full queue takes no more")
 	t.check_eq(_card(screen, SMOKE).count, ShopRules.MAX_PER_GRENADE, "and shows how many")
-	screen.update(0, true, {}, 2.5)
+	screen.update(0, true, {}, 2.5, {SLIDE: 1})
+	t.check_eq(_card(screen, SLIDE).state, BuyCard.State.OWNED, "so does an owned slide")
 	t.check_eq(_card(screen, BAT).state, BuyCard.State.OWNED, "an owned bat shows as owned, not too dear")
 	t.check_eq(_card(screen, SMOKE).count, 0, "spawning empties the queue")
 	screen.get_parent().queue_free()

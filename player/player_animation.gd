@@ -28,8 +28,8 @@ func update_owned() -> void:
 
 	if not player.movement.on_floor():
 		playback.travel("jump_start" if velocity.y > 0 else "jump_idle")
-	elif player.movement.is_sliding:
-		playback.travel("slice")
+	elif player.movement.slide.active:
+		playback.travel("jump_idle")
 	elif velocity.length() > 0.1:
 		# Directional movement from the velocity in the player's own frame.
 		if abs(local_dir.x) > abs(local_dir.z):

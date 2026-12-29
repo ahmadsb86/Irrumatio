@@ -75,17 +75,11 @@ func update(held: bool) -> void:
 # The working links a piece of `kind` would have at `cell`.
 func _links_from(kind: String, cell: Vector3) -> Array[TeleportLink]:
 	var pieces := TeleportWorld.of(player.get_tree()).all()
-	var held := TeleportRules.pick(player.teleport_stock, kind, cell)
 	var out: Array[TeleportLink] = []
-	if held == null:
-		return out
-	var piece := held.copy()
-	var newest := 0
-	for other in pieces:
-		newest = maxi(newest, other.stamp)
-	TeleportRules.put_down(piece, cell, newest + 1, pieces)
+	var piece := TeleportPiece.make(0, kind, _peer())
+	piece.cell = cell
 	pieces.append(piece)
-	for link: TeleportLink in TeleportRules.resolve(pieces)["live"]:
+	for link in TeleportRules.links(pieces):
 		if link.other_end(piece):
 			out.append(link)
 	return out

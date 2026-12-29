@@ -3,7 +3,7 @@ extends RefCounted
 
 ## The local player's HUD: stats panel (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar,
-## speedometer, credits, score, flags, hit markers / damage numbers / hit
+## speedometer, slide, credits, score, flags, hit markers / damage numbers / hit
 ## direction, the combat feed, the stun ring (in place of the crosshair),
 ## the black wipe on death, the winner and the buy screen. Owning peer only; it only reads state and never
 ## sends RPCs (the buy screen's clicks go through Player.buy / refund).
@@ -19,6 +19,7 @@ var health_bar: HealthBar
 var charge_bar: ChargeBar
 var hotbar: Hotbar
 var speedometer: Speedometer
+var slide_chip: SlideChip
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
 var credits_chip: CreditsChip
@@ -50,6 +51,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(hotbar)
 	speedometer = Speedometer.new()
 	hud.add_child(speedometer)
+	slide_chip = SlideChip.new()
+	hud.add_child(slide_chip)
 	credits_chip = CreditsChip.new()
 	hud.add_child(credits_chip)
 	hit_feedback = HitFeedback.new(player)
@@ -86,6 +89,7 @@ func update(delta: float) -> void:
 	var items := player.held_items
 	hotbar.update(items)
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
+	slide_chip.update(player.movement.slide)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
 	credits_chip.update(player.credits)

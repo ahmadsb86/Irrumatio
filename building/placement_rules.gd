@@ -50,6 +50,11 @@ const SEARCH_MARGIN := 2.0
 const SURFACE_RADIUS := 0.95
 ## Building stops this many levels above the spawn floors, and never goes below them.
 const BUILD_LEVELS := 4
+## floor_on_path: slower than this (m/s) there is no path, and the player must run
+## at most this far from where they look (cosine of the angle).
+const PATH_MIN_SPEED := 1.0
+const PATH_MIN_LOOK := 0.5
+const PATH_STEP := 0.05
 
 
 ## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
@@ -102,6 +107,38 @@ static func find_placement(
 	if kind == RAMP:
 		best["dir"] = facing
 	return best
+
+
+## The first gap in the floor under the way a player is running, or null: straight on
+## from `feet` along `velocity`, at the level they run or hop on, within BUILD_REACH
+## of the `eye`. It keeps a held button laying floors in front of someone moving
+## too fast to aim at each. Only the connection rules' own spots count.
+static func floor_on_path(
+	eye: Vector3, feet: Vector3, velocity: Vector3, look: Vector3, registry: Dictionary
+) -> Variant:
+	var way := Vector3(velocity.x, 0.0, velocity.z)
+	if way.length() < PATH_MIN_SPEED or way.normalized().dot(look) < PATH_MIN_LOOK:
+		return null
+	way = way.normalized()
+	var level := floorf(feet.y + PATH_STEP)
+	var last := Vector3(roundf(feet.x), level, roundf(feet.z))
+	for i in ceili(BUILD_REACH / PATH_STEP):
+		var at := feet + way * PATH_STEP * i
+		var cell := Vector3(roundf(at.x), level, roundf(at.z))
+		if String(registry.get(cell + Vector3.UP, "")).begins_with(RAMP) or registry.get(cell, FLOOR) != FLOOR:
+			return null  # up or down a ramp: the way on isn't at this level
+		if registry.has(cell):
+			last = cell
+			continue
+		if cell.x != last.x and cell.z != last.z:
+			cell.x = last.x  # straight through a corner: a tile beside it comes first
+			if registry.has(cell):
+				cell = Vector3(roundf(at.x), level, roundf(at.z))
+		var quad := AimGeometry.surface(FLOOR, cell, way)
+		if eye.distance_to(AimGeometry.closest_point_on_quad(quad, eye)) > BUILD_REACH:
+			return null
+		return cell if is_allowed(FLOOR, cell, Vector3.ZERO, registry) else null
+	return null
 
 
 ## The part of `registry` within `radius` of `at`, in the same order.

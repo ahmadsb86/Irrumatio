@@ -1,13 +1,15 @@
 extends Node3D
 
-var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
-
-@onready var menu: Control = $Menu
+## The menu, hosting, joining and leaving.
+var session := GameSession.new(self)
+## The most players there were at once, for the smoke run (the client quits first).
+var _most_players := 0
 
 
 # Dev launch flags (after "--" on the command line), used by tools/run_host_client.ps1:
-#   --host / --join      press HOST / JOIN automatically
-#   --port=NNNN          port to use instead of the menu's default
+#   --host / --join      host, or join this PC, without the menu
+#   --join=ADDRESS       join another one
+#   --port=NNNN          port to use instead of the default
 #   --smoke-seconds=N    after N seconds print how many players this peer sees, then quit
 #   --smoke-build        host and client each build and break a piece through the
 #                        normal requests; the smoke run then compares both worlds
@@ -30,20 +32,29 @@ var multiplayer_peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 #                        points or --ai-game-seconds=S (python -m rl.viz --showcase)
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
-	var args := OS.get_cmdline_user_args()
-	for arg: String in args:
-		if arg.begins_with("--port="):
-			$Menu/Port.text = arg.trim_prefix("--port=")
-	if "--host" in args:
-		multiplayer.peer_connected.connect(func(id: int) -> void: print("[net] peer connected: ", id))
-		_on_host_pressed.call_deferred()
-	elif "--join" in args:
-		multiplayer.connected_to_server.connect(func() -> void: print("[net] connected to server"))
-		multiplayer.connection_failed.connect(func() -> void: print("[net] connection failed"))
-		_on_join_pressed.call_deferred()
+	Settings.load_all()
+	add_child(session)
+	var args := OS.get_cmdline_user_args() if not GameSession.launched else PackedStringArray()
+	var join_address := "localhost" if "--join" in args else ""
 	var replay := false
 	for arg: String in args:
+		if arg.begins_with("--port="):
+			session.port = arg.trim_prefix("--port=").to_int()
+		elif arg.begins_with("--join="):
+			join_address = arg.trim_prefix("--join=")
 		replay = replay or arg.begins_with("--replay=")
+	if "--host" in args:
+		multiplayer.peer_connected.connect(func(id: int) -> void: print("[net] peer connected: ", id))
+		session.host.call_deferred()
+	elif join_address:
+		multiplayer.connected_to_server.connect(func() -> void: print("[net] connected to server"))
+		multiplayer.connection_failed.connect(func() -> void: print("[net] connection failed"))
+		session.join.call_deferred(join_address)
+	elif not replay:
+		if not GameSession.launched and Settings.fullscreen:
+			Settings.apply_window(get_window())
+		session.show_menu()
+	GameSession.launched = true
 	if "--smoke-build" in args or "--smoke-hit" in args or replay:
 		PlayerShopNet.free_items = true  # these runs throw without buying
 		SeedLayout.with_line = true  # smoke steps and replay clips use the old line (set before the world exists)
@@ -63,7 +74,8 @@ func _ready() -> void:
 func _finish_smoke_run(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 	var role := "host" if multiplayer.is_server() else "client"
-	print("[net] %s sees %d players" % [role, get_tree().get_nodes_in_group("players").size()])
+	var now := get_tree().get_nodes_in_group("players").size()
+	print("[net] %s sees %d players" % [role, maxi(_most_players, now)])
 	var cells: Array[String] = []
 	for cell: Vector3 in BuildWorld.of(get_tree()).registry:
 		cells.append("%s=%s" % [cell, BuildWorld.of(get_tree()).registry[cell]])
@@ -210,29 +222,16 @@ func _smoke_watch_impulse(me: Player) -> void:
 			return
 
 
-func _on_join_pressed() -> void:
-	var port: int = str($Menu/Port.text).to_int()
-	multiplayer_peer.create_client("localhost", port)
-	multiplayer.multiplayer_peer = multiplayer_peer
-	menu.visible = false
-
-
-func _on_host_pressed() -> void:
-	var port: int = str($Menu/Port.text).to_int()
-	multiplayer_peer.create_server(port)
-	multiplayer.multiplayer_peer = multiplayer_peer
-	multiplayer_peer.peer_connected.connect(func(id: int) -> void: add_player_character(id))
-	menu.visible = false
-	add_player_character()
-
-
-func add_player_character(id: int = 1) -> void:
+## Host only (and replays): the spawner shows the player to every other peer.
+func add_player_character(id: int) -> void:
 	var character: Node = preload("res://player.tscn").instantiate()
 	character.name = str(id)
-	#var spawn_node = $SpawnPoints/Spawn1
-	#if spawn_node.is_inside_tree():
-	#character.global_position = spawn_node.global_position
-	#else:
-	## Fallback if tree isn't ready
-	#character.global_position = Vector3(0, 5, 0)
 	add_child(character, true)
+	_most_players = maxi(_most_players, get_tree().get_nodes_in_group("players").size())
+
+
+## Host only: that peer is gone, and its player with it, on every peer.
+func remove_player_character(id: int) -> void:
+	var character := get_node_or_null(str(id))
+	if character:
+		character.queue_free()

@@ -6,8 +6,8 @@ extends PlayerImpulseNet
 ## live on the same player node, and every peer runs it; see CLAUDE.md rule 1.
 ##
 ## The owner asks (request_place_teleport / request_lift_teleport); the server
-## checks the sender, the stun, the reach and TeleportWorld.can_place, numbers the
-## placement, and tells every peer (place_teleport / lift_teleport). Pieces in
+## checks the sender, the stun, the reach and TeleportWorld.can_place, and tells
+## every peer (place_teleport / lift_teleport). Pieces in
 ## stock are told only to their owner (set_teleport_stock). They are kept
 ## through deaths, for the whole match. Going through a link needs no RPC: the
 ## owning peer moves its own player (TeleportStep).
@@ -40,11 +40,11 @@ func request_place_teleport(kind: String, cell: Vector3) -> void:
 		return
 	cell = BuildWorld.cell_of(cell)
 	var world := TeleportWorld.of(get_tree())
-	var piece := TeleportRules.pick(teleport_stock, kind, cell)
+	var piece := TeleportRules.pick(teleport_stock, kind)
 	if piece == null or not world.can_place(cell, str(name).to_int(), BuildWorld.of(get_tree())):
 		return
 	teleport_stock.erase(piece)
-	TeleportRules.put_down(piece, cell, world.next_stamp(), world.all())
+	piece.cell = cell
 	place_teleport.rpc(piece.to_data())
 	_share_teleport_stock()
 

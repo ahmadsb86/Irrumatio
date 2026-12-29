@@ -45,7 +45,11 @@ func handle(event: InputEvent) -> void:
 
 	if key and _handle_shop_key(key):
 		return
-	if key and key.is_pressed() and key.keycode == KEY_ESCAPE:
+	if key and key.is_pressed() and not key.echo and key.keycode == KEY_ESCAPE:
+		var pause := PauseMenu.of(player.get_tree())
+		if pause:
+			pause.toggle()
+			return
 		var was_visible := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if was_visible else Input.MOUSE_MODE_VISIBLE
 
@@ -53,8 +57,8 @@ func handle(event: InputEvent) -> void:
 		return  # buying or waiting to respawn: no looking, swinging or building
 
 	if mouse_motion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		player.rotate_y(-deg_to_rad(mouse_motion.relative.x) * MOUSE_SENSITIVITY)
-		var change: float = -deg_to_rad(mouse_motion.relative.y) * MOUSE_SENSITIVITY
+		player.rotate_y(-deg_to_rad(mouse_motion.relative.x) * MOUSE_SENSITIVITY * Settings.sensitivity)
+		var change: float = -deg_to_rad(mouse_motion.relative.y) * MOUSE_SENSITIVITY * Settings.sensitivity
 		var limit := deg_to_rad(PITCH_LIMIT_DEG)
 		player.camera.rotation.x = clampf(player.camera.rotation.x + change, -limit, limit)
 
@@ -110,9 +114,11 @@ func handle(event: InputEvent) -> void:
 			player._lift_teleport()
 
 
-## True while the buy screen has the mouse: nothing may swing, throw or build
-## (walking still works).
+## True while the buy screen or the pause menu has the mouse: nothing may swing,
+## throw or build (walking still works).
 func blocked() -> bool:
+	if PauseMenu.is_open_in(player.get_tree()):
+		return true
 	return player.player_hud != null and player.player_hud.shop.is_open()
 
 
@@ -121,6 +127,8 @@ func blocked() -> bool:
 func _handle_shop_key(key: InputEventKey) -> bool:
 	if player.player_hud == null or not key.pressed or key.echo:
 		return false
+	if PauseMenu.is_open_in(player.get_tree()):
+		return false  # it is on top: its keys first
 	var shop := player.player_hud.shop
 	if key.keycode == SHOP_KEY:
 		shop.toggle()

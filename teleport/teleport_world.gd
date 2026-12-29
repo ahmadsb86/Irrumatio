@@ -18,10 +18,8 @@ const HOP_SLACK := 0.4
 ## Floor cell -> the piece on it.
 var pieces: Dictionary[Vector3, TeleportPiece] = {}
 var live: Array[TeleportLink] = []
-var cut: Array[TeleportLink] = []
-## Server: numbers pieces and placements, never reused.
+## Server: numbers pieces, never reused.
 var _last_id := 0
-var _last_stamp := 0
 
 
 ## This machine's TeleportWorld, created on first use.
@@ -40,12 +38,6 @@ static func of(tree: SceneTree) -> TeleportWorld:
 func take_id() -> int:
 	_last_id += 1
 	return _last_id
-
-
-## Server: the number of the next placement.
-func next_stamp() -> int:
-	_last_stamp += 1
-	return _last_stamp
 
 
 func has_piece(cell: Vector3) -> bool:
@@ -132,7 +124,5 @@ static func _is_at(body: Vector3, piece: TeleportPiece) -> bool:
 
 
 func _relink() -> void:
-	var links := TeleportRules.resolve(all())
-	live.assign(links["live"])
-	cut.assign(links["cut"])
+	live = TeleportRules.links(all())
 	changed.emit()

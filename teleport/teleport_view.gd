@@ -11,7 +11,7 @@ const NODE_NAME := "TeleportView"
 ## Piece id -> its mark, and the cell it was drawn on.
 var tiles: Dictionary[int, TeleportTileFx] = {}
 var _cells: Dictionary[int, Vector3] = {}
-## Link key, ends and state -> its beam.
+## Link key and ends -> its beam.
 var beams: Dictionary[String, TeleportBeam] = {}
 
 var _world: TeleportWorld
@@ -65,26 +65,23 @@ func refresh() -> void:
 
 func _refresh_beams(my_team: int) -> void:
 	var wanted: Dictionary[String, bool] = {}
-	for is_cut: bool in [false, true]:
-		for link in _world.cut if is_cut else _world.live:
-			var key := _beam_key(link, is_cut)
-			wanted[key] = true
-			if beams.has(key):
-				continue
-			var color := MatchView.team_color(link.team(), my_team)
-			var beam := TeleportBeam.make(link.a.cell, link.b.cell, color, is_cut)
-			add_child(beam)
-			beams[key] = beam
-			if not is_cut:
-				beam.flash()
+	for link in _world.live:
+		var key := _beam_key(link)
+		wanted[key] = true
+		if beams.has(key):
+			continue
+		var beam := TeleportBeam.make(link.a.cell, link.b.cell, MatchView.team_color(link.team(), my_team))
+		add_child(beam)
+		beams[key] = beam
+		beam.flash()
 	for key: String in beams.keys():
 		if not wanted.has(key):
 			beams[key].queue_free()
 			beams.erase(key)
 
 
-func _beam_key(link: TeleportLink, is_cut: bool) -> String:
-	return "%s %s %s %s" % [link.key(), link.a.cell, link.b.cell, is_cut]
+func _beam_key(link: TeleportLink) -> String:
+	return "%s %s %s" % [link.key(), link.a.cell, link.b.cell]
 
 
 func _drop_tile(id: int) -> void:
@@ -100,6 +97,6 @@ func _on_hopped(link: TeleportLink) -> void:
 	for piece: TeleportPiece in [link.a, link.b]:
 		if tiles.has(piece.id):
 			tiles[piece.id].flash()
-	var key := _beam_key(link, false)
+	var key := _beam_key(link)
 	if beams.has(key):
 		beams[key].flash()
