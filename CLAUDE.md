@@ -351,6 +351,8 @@ tests/impulse_tests.gd         Impulse push reach, server checks, blast without 
 tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
 tests/tool_hint_tests.gd       ToolHints: every tool has hints, and they match what the buttons do
+tests/cost_test.gd             What a frame costs and what each part adds; after tools/export.ps1 run
+                               tools/cost_test.ps1 [-Parts] [-GpuIndex 1] [-Exe other build]
 tests/hitch_test.gd            HitchTest: the lag test's steps (--hitch-test), run by tools/hitch_test.ps1
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
