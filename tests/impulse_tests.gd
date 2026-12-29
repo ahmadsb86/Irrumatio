@@ -252,7 +252,8 @@ func test_impulse_top_speed() -> bool:
 
 func test_impulse_speed_can_be_steered() -> bool:
 	var momentum := AirMomentum.new()
-	t.check_eq(momentum.start(Vector2(0, -20)).length(), AirMomentum.MAX_SPEED, "no blast is faster than that")
+	var fastest := momentum.start(Vector2(0, -20)).length()
+	t.check(is_equal_approx(fastest, AirMomentum.MAX_SPEED), "no blast is faster than that")
 	t.check(is_equal_approx(momentum.start(Vector2(0, -1.7)).length(), AirMomentum.MIN_SPEED), "nor a dead stop")
 	t.check_eq(momentum.start(Vector2(0, 0.1)), Vector2(0, 0.1), "one right underfoot only lifts")
 	var flight := Vector2(0, -9)

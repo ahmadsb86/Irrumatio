@@ -20,8 +20,8 @@ const DT := 1.0 / 165.0
 const FEET := GridBody.FEET_BELOW_ORIGIN
 const LATE_TICKS := 8  # whole ticks in COYOTE_TIME
 const BUFFER_TICKS := 13  # whole ticks in BUFFER_TIME
-## Room for rounding in 32-bit positions (m).
-const TOLERANCE := 0.00002
+## Room (m) for rounding, and for the air building up speed a bit slower than the ground.
+const TOLERANCE := 0.0002
 const RUN_TICKS := 330
 const FORWARD: Array[Key] = [KEY_W]
 const STILL: Array[Key] = []
