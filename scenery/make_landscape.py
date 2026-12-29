@@ -177,7 +177,7 @@ def scatter():
     room = np.full(len(points), 1.6)
     n = 0
     for p in fixed:
-        if n == 0 or np.hypot(*(points[:n] - p).T).min() > 1.0:
+        if np.hypot(*p) <= EDGE + 0.1 and (n == 0 or np.hypot(*(points[:n] - p).T).min() > 1.0):
             points[n], n = p, n + 1
     first = n
     for _ in range(90000):
@@ -347,6 +347,30 @@ def placed(size, turn, at):
     return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) * size, np.array(at, float)
 
 
+def weathered(shape, tint, foot):
+    """A big rock's colours with moss and dust on its ledges, and the ground's green at its foot."""
+    up = build.normals_of(shape)[:, 1].repeat(3)
+    x, y, z = shape.reshape(-1, 3).T
+    high = y - foot
+    moss = mix(np.tile(MOSS, (len(x), 1)), build.rgb("#a9826f"), smooth(8, 26, high))
+    c = mix(tint.reshape(-1, 3), moss * 0.85, 0.6 * smooth(0.6, 0.9, up) * smooth(-0.7, 0.2, noise(x, z, 7, 4)))
+    return mix(c, mix(np.tile(GRASS_DARK, (len(x), 1)), OLIVE, np.full(len(x), 0.4)), 0.6 * smooth(4.5, 0, high)).reshape(-1, 3, 3)
+
+
+def fallen(name, x, z, size, land):
+    """Boulders that have rolled a little way from a big rock: basis and place of each."""
+    out = []
+    for a in np.arange(9) * math.tau / 9 + OWN.uniform(0, 1):
+        reach, big = size * OWN.uniform(26, 30), OWN.uniform(1.6, 4.2)
+        bx, bz = x + reach * math.cos(a), z + reach * math.sin(a)
+        # Nothing before the cave, and none in the river.
+        if from_river(bx, bz) < 4 or (name == "land_crag" and math.sin(a) > 0.3):
+            continue
+        shape = big * np.array([1, OWN.uniform(0.8, 1.3), 1])
+        out.append(placed(shape, OWN.uniform(0, math.tau), (bx, height_on(land, bx, bz) - 0.4, bz)))
+    return out
+
+
 def turn_of(a, b, c):
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
@@ -404,7 +428,12 @@ def drape(outline, land, colours, lift, tone=SHADOW):
     low, high = land[..., [0, 2]].min(1), land[..., [0, 2]].max(1)
     near = np.flatnonzero((high > outline.min(0)).all(1) & (low < outline.max(0)).all(1))
     out, tint = [], []
-    for t in near:
+    # Under the arena even shadows stay faint: nothing there may look like a tile.
+    middle = land[near].mean(1)
+    faint = smooth(38, 14, from_arena(middle[:, 0], middle[:, 2]))
+    for t, pale in zip(near, faint):
+        if pale > 0.95:
+            continue
         shape = land[t]
         for i in range(len(outline)):
             a, b = outline[i], outline[(i + 1) % len(outline)]
@@ -423,7 +452,7 @@ def drape(outline, land, colours, lift, tone=SHADOW):
             tri = shape[[0, j, j + 1]]
             if np.linalg.norm(np.cross(tri[1] - tri[0], tri[2] - tri[0])) > 0.12:
                 out.append(tri + [0, lift, 0])
-                tint.append(colours[t].mean(0) * tone)
+                tint.append(colours[t].mean(0) * (tone + (1 - tone) * pale))
     return out, tint
 
 
@@ -508,12 +537,17 @@ def main():
         basis, at = placed(size, math.radians(turn), (x, foot, z))
         shape, tint = load(name)
         parts.append(shape @ basis.T + at)
-        tints.append(tint)
+        tints.append(weathered(parts[-1], tint, foot))
         outlines = rock_shadows(parts[-1].reshape(-1, 3), foot)
         for outline in outlines:
             cast(outline, 0.12)
             cast(grown(outline, 1.8), 0.06, HALF_SHADOW)
         over_water += outlines
+        boulder, grey = load("land_rock")
+        for its_basis, its_place in fallen(name, x, z, size, land):
+            parts.append(boulder @ its_basis.T + its_place)
+            tints.append(weathered(parts[-1], grey * (0.8, 0.62, 0.66) * 1.25, its_place[1]))
+            shade(parts[-1].reshape(-1, 3), its_place[1], 0, 0.12)
         if (MODELS / f"{name}_glow.obj").exists():
             shape, tint = load(f"{name}_glow")
             glow.append(shape @ basis.T + at)
