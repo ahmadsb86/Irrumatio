@@ -208,6 +208,7 @@ func _play() -> void:
 	_fill(BuildWorld.of(self))
 	var me := main.get_node("1") as Player
 	var hold := _value("hold", "bat")
+	me._server_stock_teleports({"cross": 2, "ortho": 2, "zone": 2})
 	for frame in 400:
 		await process_frame
 		me.rotation.y = deg_to_rad(_value("yaw", "-90").to_float())
