@@ -252,14 +252,16 @@ func test_third_capture_ends_the_match() -> bool:
 func test_server_sells_and_equips() -> bool:
 	PlayerShopNet.free_items = false
 	var me := t.player
-	me.credits = ShopRules.BAT_PRICE + ShopRules.SLIDE_PRICE + ShopRules.IMPULSE_PRICE + 2 * ShopRules.SMOKE_PRICE
+	var slides := ShopRules.MAX_SLIDES
+	me.credits = ShopRules.BAT_PRICE + ShopRules.IMPULSE_PRICE + 2 * ShopRules.SMOKE_PRICE
+	me.credits += slides * ShopRules.SLIDE_PRICE
 	me._server_equip()
 	t.check(not me.has_bat and me.smoke_left == 0 and me.impulse_left == 0, "nothing bought: fists")
 	for item: String in [HeldItems.BAT, HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.SMOKE, HeldItems.SMOKE]:
 		me.buy(item)
-	for i in 2:
+	for i in slides + 1:
 		me.buy(ShopRules.SLIDE)
-	t.check_eq(me.credits, 0, "a bat, an impulse, two smokes and a slide; the third smoke and second slide are refused")
+	t.check_eq(me.credits, 0, "a bat, an impulse, two smokes and the slides; one more smoke or slide is refused")
 	t.check(not me.has_bat, "nothing arrives before the next spawn")
 	me.refund(HeldItems.SMOKE)
 	me.refund(HeldItems.IMPULSE)
@@ -267,15 +269,12 @@ func test_server_sells_and_equips() -> bool:
 	t.check_eq(me.credits, back, "what hasn't been spawned with can go back")
 	me._server_equip()
 	t.check(me.has_bat and me.held_items.has_bat, "the bat is in hand")
-	t.check(me.movement.slide.owned, "and the slide works")
+	t.check_eq(me.movement.slide.left, slides, "and the slides are ready")
 	t.check_eq([me.smoke_left, me.impulse_left], [1, 0], "and one smoke")
 	me.refund(HeldItems.BAT)
 	me.buy(HeldItems.BAT)
-	me.refund(ShopRules.SLIDE)
-	me.buy(ShopRules.SLIDE)
 	t.check_eq(me.credits, back, "an owned bat can't be sold or bought again")
 	me._server_equip()
 	t.check(me.has_bat, "the bat comes back every life")
-	t.check(me.movement.slide.owned, "and so does the slide")
-	t.check_eq(me.smoke_left, 0, "unused grenades don't")
+	t.check_eq([me.smoke_left, me.movement.slide.left], [0, 0], "unused grenades and slides don't")
 	return true

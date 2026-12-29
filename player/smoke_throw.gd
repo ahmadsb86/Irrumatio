@@ -18,7 +18,7 @@ const PER_LIFE := 2
 const MIN_SPEED := 6.0
 const MAX_SPEED := 18.0
 ## How long a cloud stays (seconds), its pop in and its shrink away included.
-const CLOUD_TIME := 8.0
+const CLOUD_TIME := 12.0
 ## The cloud is a cube this many metres on a side, centred on the landing
 ## cell's centre (half a metre over its floor). It is always grid-aligned (no
 ## direction), whichever way the grenade flew.

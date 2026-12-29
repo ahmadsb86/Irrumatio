@@ -43,7 +43,7 @@ func test_shop_prices() -> bool:
 	t.check_eq(ShopRules.price(IMPULSE), ShopRules.IMPULSE_PRICE, "impulse price")
 	t.check_eq(ShopRules.price(SMOKE), ShopRules.SMOKE_PRICE, "smoke price")
 	t.check_eq(ShopRules.price(SLIDE), ShopRules.SLIDE_PRICE, "slide price")
-	t.check(ShopRules.SLIDE_PRICE < ShopRules.IMPULSE_PRICE, "a little less than an impulse")
+	t.check(ShopRules.SLIDE_PRICE < ShopRules.IMPULSE_PRICE, "a slide costs a little less than an impulse")
 	for item: String in [HeldItems.FLOOR, HeldItems.RAMP]:
 		t.check_eq(ShopRules.price(item), ShopRules.NOT_SOLD, "the %s isn't sold" % item)
 		t.check(not ShopRules.can_buy(1000, false, {}, item), "so it can't be bought")
@@ -57,8 +57,8 @@ func test_shop_buying_limits() -> bool:
 	t.check(not ShopRules.can_buy(1000, true, {}, BAT), "an owned bat can't be bought again")
 	t.check(not ShopRules.can_buy(1000, false, {BAT: 1}, BAT), "nor can a queued one")
 	t.check(ShopRules.can_buy(1000, true, {BAT: 1}, SMOKE), "the bat doesn't limit grenades")
-	t.check(not ShopRules.can_buy(1000, false, {SLIDE: 1}, SLIDE), "one slide")
-	t.check(not ShopRules.can_buy(1000, false, {}, SLIDE, {SLIDE: 1}), "for the whole match")
+	t.check(ShopRules.can_buy(1000, false, {SLIDE: ShopRules.MAX_SLIDES - 1}, SLIDE), "slides up to their limit")
+	t.check(not ShopRules.can_buy(1000, false, {SLIDE: ShopRules.MAX_SLIDES}, SLIDE), "and no further")
 	for item: String in [IMPULSE, SMOKE]:
 		var pending: Dictionary[String, int] = {item: ShopRules.MAX_PER_GRENADE - 1}
 		t.check(ShopRules.can_buy(1000, false, pending, item), "%s up to the limit" % item)
@@ -106,8 +106,8 @@ func test_buy_screen_states() -> bool:
 	screen.update(10, false, pending, 0.0)
 	t.check_eq(_card(screen, SMOKE).state, BuyCard.State.MAXED, "a full queue takes no more")
 	t.check_eq(_card(screen, SMOKE).count, ShopRules.MAX_PER_GRENADE, "and shows how many")
-	screen.update(0, true, {}, 2.5, {SLIDE: 1})
-	t.check_eq(_card(screen, SLIDE).state, BuyCard.State.OWNED, "so does an owned slide")
+	screen.update(0, true, {}, 2.5)
+	t.check(_card(screen, BAT).endless and not _card(screen, SLIDE).endless, "only the bat is for good")
 	t.check_eq(_card(screen, BAT).state, BuyCard.State.OWNED, "an owned bat shows as owned, not too dear")
 	t.check_eq(_card(screen, SMOKE).count, 0, "spawning empties the queue")
 	screen.get_parent().queue_free()

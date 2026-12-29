@@ -346,8 +346,8 @@ func _server_position() -> Vector3:
 	return sync_position
 
 
-func _set_slide(on: bool) -> void:
-	movement.slide.owned = on
+func _set_slides_left(count: int) -> void:
+	movement.slide.left = count
 
 
 func _held_items_or_null() -> HeldItems:

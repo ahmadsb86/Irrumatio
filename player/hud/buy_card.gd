@@ -19,10 +19,11 @@ const COUNT_SIZE := 24.0
 const SOON_SIZE := 11.5
 const COIN_RADIUS := 6.5
 const TOP_LINE := 2.0
-const CHECK_SIZE := 13.0
+const ENDLESS_SIZE := Vector2(30, 13)
 ## Half a capital's height as a share of the font size, to centre text on a line.
 const HALF_CAPITAL := 0.36
 const SVG_SIDE := 24.0
+const INFINITY_POINTS := 48
 
 ## Like HudStyle's icon shader, but keeping more of the model's shading.
 const ICON_SHADER := """
@@ -68,6 +69,8 @@ var item := ""
 var title := ""
 var state := State.SOON
 var count := 0
+## Bought once and kept: an infinity sign stands where others show how many.
+var endless := false
 ## Icon square's side as a share of the card's height, and how it is turned.
 var icon_share := 1.0
 var icon_turn := 0.0
@@ -236,16 +239,11 @@ func _draw_footer(footer: float, lit: bool) -> void:
 	CreditsChip.draw_coin(self, Vector2(left - radius * 2.0, middle), radius, 0.0, coin_alpha)
 
 
-## Top right: how many are queued, or a tick for an owned item.
+## Top right: how many are queued, or an infinity sign for one that is kept.
 func _draw_corner() -> void:
 	var pad := roundf(PAD * _unit)
-	if state == State.OWNED:
-		var side := CHECK_SIZE * _unit
-		var at := Vector2(size.x - pad - side, pad)
-		var tick := PackedVector2Array(
-			[at + Vector2(0.0, side * 0.45), at + Vector2(side * 0.36, side * 0.8), at + Vector2(side, side * 0.1)]
-		)
-		draw_polyline(tick, HudStyle.ACCENT, 2.0 * _unit, true)
+	if endless and (state == State.OWNED or count > 0):
+		_draw_infinity(Vector2(size.x - pad, pad) + ENDLESS_SIZE * Vector2(-0.5, 0.5) * _unit)
 	elif count > 0:
 		var font := HudStyle.display_font()
 		var font_size := roundi(COUNT_SIZE * _unit)
@@ -253,6 +251,15 @@ func _draw_corner() -> void:
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var middle := pad + font_size * HALF_CAPITAL
 		_draw_line(font, text, Vector2(roundf(size.x - pad - width), middle), font_size, HudStyle.ACCENT)
+
+
+# Drawn, since the font has no such sign.
+func _draw_infinity(centre: Vector2) -> void:
+	var loop := PackedVector2Array()
+	for i in INFINITY_POINTS + 1:
+		var turn := TAU * i / INFINITY_POINTS
+		loop.append(centre + Vector2(cos(turn), sin(turn * 2.0)) * ENDLESS_SIZE * 0.5 * _unit)
+	draw_polyline(loop, HudStyle.ACCENT, 2.5 * _unit, true)
 
 
 ## `at` is the text's left edge and the middle of its capitals.

@@ -253,7 +253,7 @@ tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, wide
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: a slot per item (HeldItems.ORDER, 8) with key, count and icon + toast [owner only]
-player/hud/slide_chip.gd       SlideChip: slide key and cooldown, once bought          [owner only]
+player/hud/slide_chip.gd       SlideChip: slides left, their key and the cooldown      [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
@@ -461,7 +461,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   (`SmokeCloud`) fills a 1.5 m cube (`SmokeThrow.CLOUD_SIZE`, `cloud_box`)
   centred on the landing cell's centre, never rotated, so its sides stay
   parallel to the cell walls. It is drawn `VISUAL_SIZE` (1.6 m), for
-  `CLOUD_TIME` (8 s). It is opaque white from inside and out with flat, curved
+  `CLOUD_TIME` (12 s). It is opaque white from inside and out with flat, curved
   grey shapes in a few shades (cartoon, not realistic), and has no collision,
   so it blocks sight only, not movement, building or hits.
 - Impulse grenade (key Q, bought, at most 2 a life): thrown like the smoke (left click hold/release, same strength;
@@ -508,10 +508,10 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   out what was bought and `respawn_rpc` goes to the owner. The server ignores
   hits on a player waiting to respawn.
 - Shop (`ShopRules`, `PlayerShopNet`): everyone starts a match with
-  `START_CREDITS` (100), fists, floors and ramps. Bat 20, impulse 25, smoke 3, at
-  most 2 of each grenade. Slide 20, kept for the match like the bat. Teleports: cross 25, ortho 25, zone 15, at most 2 of
+  `START_CREDITS` (100), fists, floors and ramps. Bat 20, impulse 10, smoke 3, at
+  most 2 of each grenade. Slides 8 each, at most 3 a life, used up one by one. Teleports: cross 25, ortho 25, zone 15, at most 2 of
   each, kept through deaths until the match ends. Purchases are `pending` until the next spawn and can be
-  refunded till then. A bought bat returns every life; unused grenades are lost.
+  refunded till then. A bought bat returns every life; unused grenades and slides are lost.
   Only the owner is told its wallet. `PlayerShopNet.free_items` (tests and the
   dev smoke/replay runs) gives the old full loadout every life.
 - Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to its
@@ -542,7 +542,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   peer moves its own player, and the others snap it instead of gliding.
 
 ### Movement
-- Slide (`SlideMove`, bought): Ctrl on the ground, 2.5 m at 10 m/s, 2 s cooldown.
+- Slide (`SlideMove`, bought): Ctrl on the ground, 2.5 m at 10 m/s, 2 s cooldown; each uses up one.
 - The view widens with speed on a spring (`SpeedFov`), never in a jump. In an
   impulse flight steering turns the speed and never lowers it. Losing that speed
   (a wall, a bat hit, staying on the ground) also ends the hop streak.

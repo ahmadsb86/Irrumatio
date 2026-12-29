@@ -9,8 +9,9 @@ extends RefCounted
 ## All provisional: tune here, nowhere else.
 const START_CREDITS := 100
 const BAT_PRICE := 20
-const SLIDE_PRICE := 20
-const IMPULSE_PRICE := 25
+## One slide: a little less than an impulse.
+const SLIDE_PRICE := 8
+const IMPULSE_PRICE := 10
 const SMOKE_PRICE := 3
 const CROSS_PRICE := 25
 const ORTHO_PRICE := 25
@@ -18,9 +19,10 @@ const ZONE_PRICE := 15
 const MAX_PER_GRENADE := 2
 ## Of each kind, counting the ones placed and in stock: teleports are kept for the match.
 const MAX_PER_TELEPORT := 2
-## The bat and the slide are kept once bought, so there is never a second one to buy.
+## The bat is kept once bought, so there is never a second one to buy.
 const MAX_BATS := 1
-const MAX_SLIDES := 1
+## Slides are used up, and lost at the next spawn, like grenades.
+const MAX_SLIDES := 3
 ## The slide is a move, not something to hold: it has no HeldItems id.
 const SLIDE := "slide"
 
@@ -55,12 +57,12 @@ static func pending_count(pending: Dictionary, item: String) -> int:
 
 
 ## True when no more of `item` can be bought, however many credits are left.
-## `kept` is teleport kind or SLIDE -> how many the player has already.
+## `kept` is teleport kind -> how many the player has already.
 static func is_maxed(owns_bat: bool, pending: Dictionary, item: String, kept: Dictionary = {}) -> bool:
 	if item == HeldItems.BAT:
 		return owns_bat or pending_count(pending, item) >= MAX_BATS
 	if item == SLIDE:
-		return pending_count(pending, item) + pending_count(kept, item) >= MAX_SLIDES
+		return pending_count(pending, item) >= MAX_SLIDES
 	if item in TeleportPiece.KINDS:
 		return pending_count(pending, item) + pending_count(kept, item) >= MAX_PER_TELEPORT
 	return pending_count(pending, item) >= MAX_PER_GRENADE

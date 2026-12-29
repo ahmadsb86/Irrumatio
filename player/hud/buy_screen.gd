@@ -57,7 +57,7 @@ var _unit := 1.0
 var _credits := 0
 var _owns_bat := false
 var _pending: Dictionary = {}
-## Teleport kind or the slide -> how many the player has already.
+## Teleport kind -> how many the player has already.
 var _kept: Dictionary = {}
 var _home := Vector2.ZERO
 
@@ -139,7 +139,7 @@ func is_open() -> bool:
 
 ## Call every frame, open or not. `pending` is item id -> how many are bought
 ## but not spawned with yet; `respawn_left` (seconds) is 0 when not waiting.
-## `kept` is teleport kind (placed or not) or the slide -> how many the player has.
+## `kept` is teleport kind (placed or not) -> how many the player has.
 func update(credits: int, owns_bat: bool, pending: Dictionary, respawn_left: float, kept: Dictionary = {}) -> void:
 	_header.set_respawn_left(maxf(respawn_left, 0.0))
 	if credits == _credits and owns_bat == _owns_bat and pending == _pending and kept == _kept:
@@ -161,6 +161,7 @@ func _set_cards_live(on: bool) -> void:
 func _add_cards() -> void:
 	var bat_price := ShopRules.price(HeldItems.BAT)
 	var bat := BuyCard.for_item(HeldItems.BAT, "BAT", bat_price, BAT_ICON_SHARE, BAT_ICON_TURN)
+	bat.endless = true
 	var impulse_price := ShopRules.price(HeldItems.IMPULSE)
 	var impulse := BuyCard.for_item(HeldItems.IMPULSE, "IMPULSE", impulse_price, GRENADE_ICON_SHARE)
 	var smoke_price := ShopRules.price(HeldItems.SMOKE)
@@ -189,8 +190,7 @@ func _add_cards() -> void:
 func _refresh_cards() -> void:
 	for card in _items:
 		var state := BuyCard.State.TOO_EXPENSIVE
-		var slide_owned := card.item == ShopRules.SLIDE and ShopRules.pending_count(_kept, card.item) > 0
-		if slide_owned or (card.item == HeldItems.BAT and _owns_bat):
+		if card.item == HeldItems.BAT and _owns_bat:
 			state = BuyCard.State.OWNED
 		elif ShopRules.can_buy(_credits, _owns_bat, _pending, card.item, _kept):
 			state = BuyCard.State.AVAILABLE

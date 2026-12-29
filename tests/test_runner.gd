@@ -383,7 +383,7 @@ func test_slide() -> bool:
 	m.keys.held_keys = {KEY_W: true, SlideMove.KEY: true}
 	await _physics_frames(40)
 	check(not m.slide.active, "nothing happens until it is bought")
-	player._set_slide(true)
+	player._set_slides_left(2)
 	await _physics_frames(2)
 	check(not m.slide.active, "nor before the key is pressed anew")
 	m.keys.held_keys.erase(SlideMove.KEY)
@@ -391,6 +391,7 @@ func test_slide() -> bool:
 	m.keys.held_keys[SlideMove.KEY] = true
 	await _physics_frames(2)
 	check(m.slide.active and m.measured_speed > PlayerMovement.SPEED * 2.0, "the key starts it")
+	check_eq(m.slide.left, 1, "and uses one up")
 	var from := player.global_position.z
 	while m.slide.active:
 		await physics_frame
@@ -398,6 +399,13 @@ func test_slide() -> bool:
 	check(absf(gone - SlideMove.DISTANCE) < 0.3, "it goes its distance (%.2f m)" % gone)
 	await _physics_frames(ceili(SlideMove.COOLDOWN * 165.0) + 20)
 	check(not m.slide.active, "holding the key doesn't slide again")
+	for expected: bool in [true, false]:
+		m.keys.held_keys.erase(SlideMove.KEY)
+		await _physics_frames(2)
+		m.keys.held_keys[SlideMove.KEY] = true
+		await _physics_frames(2)
+		check_eq(m.slide.active, expected, "a new press slides only while one is left")
+		await _physics_frames(ceili((SlideMove.TIME + SlideMove.COOLDOWN) * 165.0) + 20)
 	m.keys.held_keys = {}
 	return true
 
