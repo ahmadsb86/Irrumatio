@@ -10,7 +10,8 @@ extends Control
 ## Owning peer only.
 
 const SLOT_SIZE := Vector2(58, 58)
-const ICON_SIZE := 128
+## The icons are rendered this many times as big as they are shown, then shrunk: smooth edges.
+const ICON_DETAIL := 2.0
 const ICON_RECT := Rect2(5, 9, 48, 46)
 const BUILD_ICON_RECT := Rect2(6, 11, 46, 44)
 ## The build tool is seen as it is in the hand (degrees), so the two match.
@@ -37,7 +38,9 @@ const IMPULSE_MODEL := preload("res://Items/ImpulseItem.tscn")
 
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
-## Item -> its "xN" label, for what runs out.
+## What each icon is rendered in.
+var _views: Array[SubViewport] = []
+## Item -> its "×N" label, for what runs out.
 var _counts: Dictionary[String, Label] = {}
 ## On the build slot: what one piece costs now.
 var _price: PriceTag
@@ -56,8 +59,10 @@ func _ready() -> void:
 		_add_slot(item)
 	resized.connect(_layout)
 	resized.connect(_place_heights)
+	get_viewport().size_changed.connect(_size_icons)  # after HudScale's own, which came first
 	_layout()
 	_place_heights()
+	_size_icons()
 
 
 ## Call once per frame with what the player holds and has left.
@@ -76,7 +81,7 @@ func update(items: HeldItems) -> void:
 		_icons[i].modulate = EMPTY_TINT if counts[i] == 0 else Color.WHITE
 		if counts[i] >= 0:
 			var count := _counts[HeldItems.ORDER[i]]
-			count.text = "x%d" % counts[i]
+			count.text = "×%d" % counts[i]
 			count.modulate = _icons[i].modulate
 	var selected := HeldItems.ORDER.find(items.equipped)
 	if selected != _selected:
@@ -121,6 +126,7 @@ func _add_slot(item: String) -> void:
 	icon.position = rect.position
 	icon.size = rect.size
 	icon.texture = _icon_of(item)
+	_views.append(get_child(-1) as SubViewport)
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
 	number.text = OS.get_keycode_string(HeldItems.KEYS[item])
@@ -139,19 +145,28 @@ func _add_slot(item: String) -> void:
 		_counts[item] = count
 
 
+func _size_icons() -> void:
+	var zoom := get_global_transform().get_scale().x * ICON_DETAIL
+	for i in _views.size():
+		var side := maxi(roundi(minf(_icons[i].size.x, _icons[i].size.y) * zoom), 1)
+		if _views[i].size.x != side:
+			_views[i].size = Vector2i(side, side)
+			_views[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _icon_of(item: String) -> Texture2D:
 	if HeldItems.is_teleport(item):
-		return IconRenderer.render(self, TeleportModel.scene(item), ICON_SIZE, 0.0, -10.0)
+		return IconRenderer.render(self, TeleportModel.scene(item), roundi(SLOT_SIZE.x), 0.0, -10.0)
 	match item:
 		HeldItems.BUILD:
 			return IconRenderer.render(
-				self, BUILD_TOOL_MODEL, ICON_SIZE, BUILD_YAW, BUILD_PITCH, 1.0, BUILD_ROLL, BUILD_ZOOM_OUT
+				self, BUILD_TOOL_MODEL, roundi(SLOT_SIZE.x), BUILD_YAW, BUILD_PITCH, 1.0, BUILD_ROLL, BUILD_ZOOM_OUT
 			)
 		HeldItems.SMOKE:
-			return IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0)
+			return IconRenderer.render(self, SMOKE_MODEL, roundi(SLOT_SIZE.x), 90.0, -10.0)
 		HeldItems.IMPULSE:
-			return IconRenderer.render(self, IMPULSE_MODEL, ICON_SIZE, 90.0, -10.0)
-	return IconRenderer.render(self, BAT_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
+			return IconRenderer.render(self, IMPULSE_MODEL, roundi(SLOT_SIZE.x), 90.0, -10.0)
+	return IconRenderer.render(self, BAT_MODEL, roundi(SLOT_SIZE.x), 90.0, -10.0, 1.0, 45.0)
 
 
 static func _icon_rect(item: String) -> Rect2:

@@ -66,7 +66,7 @@ func update(health: float, delta: float) -> void:
 		_shown = health
 		_number.text = str(ceili(health))
 		var knockback := PlayerHealth.knockback_multiplier(health)
-		_knockback.text = "Knockback x%.1f" % knockback
+		_knockback.text = "Knockback ×%.1f" % knockback
 		var knockback_color := HudStyle.WARN if knockback > STRONG_KNOCKBACK else HudStyle.TEXT_DIM
 		_knockback.add_theme_color_override("font_color", knockback_color)
 	if _ghost_wait > 0.0:

@@ -10,7 +10,6 @@ const TOP_MARGIN := 14.0
 ## Seconds a new point stays in the scoring team's colour.
 const SCORED_TIME := 2.5
 const COUNTDOWN_SIZE := 96
-const COUNTDOWN_OUTLINE := 6
 ## A digit's height as a share of the font size, so the digit itself (not the
 ## label's box, which has room for descenders) is what gets centred.
 const DIGIT_HEIGHT := 0.7
@@ -42,8 +41,6 @@ func _ready() -> void:
 	add_child(_panel)
 	_countdown_number = HudStyle.label(COUNTDOWN_SIZE, HudStyle.ACCENT)
 	_countdown_number.add_theme_font_override("font", HudStyle.display_font())
-	_countdown_number.add_theme_color_override("font_outline_color", HudStyle.SHADOW)
-	_countdown_number.add_theme_constant_override("outline_size", COUNTDOWN_OUTLINE)
 	_countdown_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_countdown_number)
 

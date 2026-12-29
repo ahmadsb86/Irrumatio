@@ -2,7 +2,7 @@ class_name MenuKit
 extends RefCounted
 
 ## The parts the main and pause menus are made of, in the HUD's style
-## (HudStyle): labels only. `unit` is how many pixels one design unit is.
+## (HudStyle): labels only, in capitals. `unit` is how many pixels one design unit is.
 
 const DESIGN_HEIGHT := 720.0
 const TEXT_SIZE := 18.0
@@ -10,7 +10,7 @@ const SMALL_SIZE := 14.0
 const ROW := 44.0
 const PAD := 14.0
 ## A slider row's name and number, so the sliders line up.
-const NAME_WIDTH := 78.0
+const NAME_WIDTH := 92.0
 const NUMBER_WIDTH := 34.0
 const FIELD_BG := Color(0.0, 0.0, 0.0, 0.32)
 const HOVER_BG := Color(1.0, 1.0, 1.0, 0.08)
@@ -32,10 +32,10 @@ static func _box(bg: Color, border: Color, unit: float) -> StyleBoxFlat:
 
 static func button(text: String, unit: float) -> Button:
 	var out := Button.new()
-	out.text = text
+	out.text = text.to_upper()
 	out.focus_mode = Control.FOCUS_NONE
 	out.custom_minimum_size.y = roundf(ROW * unit)
-	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD))
+	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD, HudStyle.CAPS_SPACING))
 	out.add_theme_font_size_override("font_size", roundi(TEXT_SIZE * unit))
 	for state: String in ["font_color", "font_disabled_color"]:
 		out.add_theme_color_override(state, HudStyle.TEXT if state == "font_color" else HudStyle.TEXT_DIM)
@@ -60,7 +60,7 @@ static func _on_hover(button: Button) -> void:
 static func field(text: String, placeholder: String, unit: float) -> LineEdit:
 	var out := LineEdit.new()
 	out.text = text
-	out.placeholder_text = placeholder
+	out.placeholder_text = placeholder.to_upper()
 	out.custom_minimum_size.y = roundf(ROW * unit)
 	out.context_menu_enabled = false
 	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD))

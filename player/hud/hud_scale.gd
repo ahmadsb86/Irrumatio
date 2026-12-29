@@ -3,8 +3,8 @@ extends Control
 
 ## Holds the HUD's pieces and enlarges them with the window, so they take up the same
 ## share of a 1440p or 4K screen as of a small one. Pieces inside lay
-## themselves out in this control's own size. The shop and the menus scale themselves
-## and stay outside it. Owning peer only.
+## themselves out in this control's own size. The shop and the menus sit in one each, as all
+## letters in a window are drawn for the same enlargement. Owning peer only.
 
 ## Window height up to which the HUD is drawn at its own size.
 const FULL_SIZE_HEIGHT := 900.0

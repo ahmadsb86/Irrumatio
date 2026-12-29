@@ -2,8 +2,9 @@ class_name PauseMenu
 extends CanvasLayer
 
 ## Escape during a game: the host's addresses (a click copies one), mouse sensitivity,
-## volumes, camera shake, fullscreen, leave. The game goes on behind it. One per machine, made by
-## Main, which does the leaving; PlayerInput opens and closes it.
+## volumes, frame rate limit, vsync, camera shake, fullscreen, leave. The game goes on
+## behind it. One per machine, made by Main, which does the leaving; PlayerInput opens
+## and closes it.
 
 signal leave_pressed
 
@@ -43,8 +44,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root = HudScale.new()
 	add_child(_root)
 	_root.resized.connect(_build)
 
@@ -97,6 +97,7 @@ func _build() -> void:
 	_add_volume(column, "Volume", SoundSettings.ALL, unit)
 	_add_volume(column, "Music", SoundSettings.MUSIC, unit)
 	_add_volume(column, "Effects", SoundSettings.EFFECTS, unit)
+	_add_frame_rate(column, unit)
 	_add_view(column, unit)
 	_add_button(column, "Resume", unit, _resume)
 	_add_button(column, "Leave", unit, leave_pressed.emit)
@@ -110,6 +111,19 @@ func _add_volume(column: VBoxContainer, text: String, kind: String, unit: float)
 	column.add_child(MenuKit.slider_row(text, slider, _percent(slider.value), unit, changed))
 
 
+func _add_frame_rate(column: VBoxContainer, unit: float) -> void:
+	var slider := MenuKit.slider(Settings.MIN_FPS, Settings.NO_FPS_LIMIT, Settings.fps_limit, unit)
+	slider.step = Settings.FPS_STEP
+	var changed := func(value: float) -> String:
+		Settings.set_fps_limit(roundi(value))
+		return _fps_text()
+	column.add_child(MenuKit.slider_row("Max fps", slider, _fps_text(), unit, changed))
+
+
+func _fps_text() -> String:
+	return "∞" if Settings.fps_limit >= Settings.NO_FPS_LIMIT else str(Settings.fps_limit)
+
+
 # Side by side, so a host with many addresses still has it all on screen.
 func _add_view(column: VBoxContainer, unit: float) -> void:
 	var row := HBoxContainer.new()
@@ -117,16 +131,27 @@ func _add_view(column: VBoxContainer, unit: float) -> void:
 	column.add_child(row)
 	var fullscreen := MenuKit.button("Fullscreen", unit)
 	fullscreen.pressed.connect(func() -> void: Settings.toggle_fullscreen(get_window()))
+	var vsync := MenuKit.button(_vsync_text(), unit)
+	vsync.pressed.connect(
+		func() -> void:
+			Settings.toggle_vsync()
+			vsync.text = _vsync_text().to_upper()
+	)
 	var shake := MenuKit.button(_shake_text(), unit)
 	shake.pressed.connect(
 		func() -> void:
 			Settings.toggle_shake()
-			shake.text = _shake_text()
+			shake.text = _shake_text().to_upper()
 	)
-	for button: Button in [fullscreen, shake]:
+	for button: Button in [fullscreen, vsync]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.x = roundf(HALF * unit)
 		row.add_child(button)
+	column.add_child(shake)
+
+
+func _vsync_text() -> String:
+	return "Vsync on" if Settings.vsync else "Vsync off"
 
 
 func _shake_text() -> String:
@@ -163,7 +188,7 @@ func _add_address(column: VBoxContainer, kind: String, address: String, unit: fl
 
 func _copy(button: Button, address: String) -> void:
 	DisplayServer.clipboard_set(address)
-	button.text = "Copied"
+	button.text = "COPIED"
 	await get_tree().create_timer(COPIED_TIME).timeout
 	if is_instance_valid(button):
 		button.text = address

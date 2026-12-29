@@ -22,9 +22,12 @@ static func draw_brick(canvas: CanvasItem, centre: Vector2, radius: float, flash
 	var right := centre + Vector2(x, -y)
 	var low_left := centre + Vector2(-x, y)
 	var low_right := centre + Vector2(x, y)
-	canvas.draw_colored_polygon([top, right, centre, left], BRICK.lerp(Color.WHITE, flash))
-	canvas.draw_colored_polygon([left, centre, bottom, low_left], BRICK_SIDE.lerp(Color.WHITE, flash))
-	canvas.draw_colored_polygon([centre, right, low_right, bottom], BRICK_SHADE.lerp(Color.WHITE, flash))
+	var side := BRICK_SIDE.lerp(Color.WHITE, flash)
+	# The whole outline first, so nothing shines through where two soft edges meet.
+	HudStyle.draw_shape(canvas, [top, right, low_right, bottom, low_left, left], side)
+	HudStyle.draw_shape(canvas, [left, centre, bottom, low_left], side)
+	HudStyle.draw_shape(canvas, [centre, right, low_right, bottom], BRICK_SHADE.lerp(Color.WHITE, flash))
+	HudStyle.draw_shape(canvas, [top, right, centre, left], BRICK.lerp(Color.WHITE, flash))
 
 
 func _init() -> void:

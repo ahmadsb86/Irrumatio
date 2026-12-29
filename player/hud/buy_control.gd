@@ -17,10 +17,12 @@ var _was_won := false
 var _recapture := false
 
 
-## `layer` is the HUD; the screen goes on top of what is already in it.
+## `layer` is the HUD; the screen goes on top of what is already in it, enlarged like it.
 func _init(p_player: Player, layer: CanvasLayer) -> void:
 	player = p_player
-	layer.add_child(screen)
+	var page := HudScale.new()
+	layer.add_child(page)
+	page.add_child(screen)
 	screen.buy_pressed.connect(player.buy)
 	screen.refund_pressed.connect(player.refund)
 	player.movement.respawned.connect(close)

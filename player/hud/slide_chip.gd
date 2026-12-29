@@ -50,7 +50,7 @@ func update(slide: SlideMove) -> void:
 	_ready_share = slide.readiness()
 	if slide.left != _shown_left:
 		_shown_left = slide.left
-		_count.text = "x%d" % slide.left
+		_count.text = "×%d" % slide.left
 		_layout()
 	for part: Control in [_icon, _key, _count]:
 		part.modulate.a = 1.0 if _ready_share >= 1.0 else WAITING

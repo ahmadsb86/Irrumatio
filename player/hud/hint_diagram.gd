@@ -50,7 +50,7 @@ static func _draw_swing(canvas: CanvasItem, kind: Kind, at: Vector2) -> void:
 		var to := deg_to_rad(-28)
 		var wedge := _arc_points(hands, 29.0, from, to)
 		wedge.append_array(_arc_points(hands, 17.0, to, from))
-		canvas.draw_colored_polygon(wedge, TRAIL)
+		HudStyle.draw_shape(canvas, wedge, TRAIL)
 		_line(canvas, _arc_points(hands, 29.0, from, to - 0.12), HudStyle.TEXT_DIM)
 		_bat(canvas, hands, hands + Vector2.from_angle(to) * 29.0)
 	else:
@@ -105,9 +105,7 @@ static func _bat(canvas: CanvasItem, grip: Vector2, tip: Vector2) -> void:
 		grip.lerp(tip, 0.4) - across * BAT_GRIP_HALF,
 		grip - across * BAT_GRIP_HALF,
 	]
-	canvas.draw_colored_polygon(body, HudStyle.ACCENT)
-	# Filled polygons have hard edges; a thin smoothed outline hides the steps.
-	_outline(canvas, body, HudStyle.ACCENT, 0.5)
+	HudStyle.draw_shape(canvas, body, HudStyle.ACCENT)
 	_line(canvas, [grip - across * 2.2, grip + across * 2.2], HudStyle.ACCENT)
 
 

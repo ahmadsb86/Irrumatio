@@ -212,7 +212,7 @@ func _draw_flags() -> void:
 		var cloth := PackedVector2Array()
 		for point in FlagModel.GLYPH_CLOTH:
 			cloth.append(origin + Vector2(point.x, -point.y) * FLAG_SIZE)
-		_arrow_layer.draw_colored_polygon(cloth, MatchView.team_color(team, _my_team))
+		HudStyle.draw_shape(_arrow_layer, cloth, MatchView.team_color(team, _my_team))
 		var top := origin + Vector2(FlagModel.GLYPH_POLE_TOP.x, -FlagModel.GLYPH_POLE_TOP.y) * FLAG_SIZE
 		_arrow_layer.draw_line(top, foot, Color.WHITE, 1.5, true)
 
@@ -230,7 +230,7 @@ func _draw_arrow() -> void:
 		var points := PackedVector2Array()
 		for corner in ARROW:
 			points.append(place * (corner * (ARROW_RIM if rim else 1.0)))
-		_arrow_layer.draw_colored_polygon(points, ARROW_RIM_COLOR if rim else Color.WHITE)
+		HudStyle.draw_shape(_arrow_layer, points, ARROW_RIM_COLOR if rim else Color.WHITE)
 
 
 func _pixels_per_metre() -> float:

@@ -27,8 +27,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_address = Settings.address
-	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root = HudScale.new()
 	add_child(_root)
 	_root.resized.connect(_build)
 	_build()

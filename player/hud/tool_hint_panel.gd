@@ -109,7 +109,7 @@ func _draw_glass() -> void:
 	HudStyle.panel_box().draw(_glass.get_canvas_item(), box)
 	var tip := Vector2(_slot_x, box.end.y + POINTER)
 	var points: PackedVector2Array = [tip + Vector2(-POINTER, -POINTER), tip + Vector2(POINTER, -POINTER), tip]
-	_glass.draw_colored_polygon(points, HudStyle.ACCENT)
+	HudStyle.draw_shape(_glass, points, HudStyle.ACCENT)
 
 
 func _draw_content() -> void:

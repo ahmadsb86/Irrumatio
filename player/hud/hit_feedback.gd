@@ -157,7 +157,6 @@ func _draw_marker(centre: Vector2) -> void:
 		var dir := corner.normalized()
 		var from := centre + dir * MARKER_GAP * scale_now
 		var to := centre + dir * (MARKER_GAP + MARKER_LENGTH) * scale_now
-		draw_line(from + Vector2(0, 1), to + Vector2(0, 1), Color(HudStyle.SHADOW, color.a * 0.5), width, true)
 		draw_line(from, to, color, width, true)
 
 

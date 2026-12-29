@@ -166,9 +166,10 @@ func _draw_flag(centre: Vector2, glyph: float, color: Color, angle: float = 0.0,
 	for point in FlagModel.GLYPH_CLOTH:
 		cloth.append(place * Vector2(point.x, -point.y))
 	if filled:
-		draw_colored_polygon(cloth, color)
-	cloth.append(cloth[0])
-	draw_polyline(cloth, color, 1.0 if filled else 2.0, true)
+		HudStyle.draw_shape(self, cloth, color)
+	else:
+		cloth.append(cloth[0])
+		draw_polyline(cloth, color, 2.0, true)
 	var top := place * Vector2(FlagModel.GLYPH_POLE_TOP.x, -FlagModel.GLYPH_POLE_TOP.y)
 	var foot := place * Vector2(FlagModel.GLYPH_POLE_FOOT.x, -FlagModel.GLYPH_POLE_FOOT.y)
 	draw_line(top, foot, POLE_COLOR, maxf(glyph * 0.06, 2.0), true)
@@ -189,4 +190,4 @@ func _draw_figure(centre: Vector2, glyph: float, color: Color) -> void:
 	for i in 13:
 		var angle := PI + PI * i / 12.0
 		body.append(hip + Vector2(cos(angle) * 0.22, sin(angle) * 0.36) * glyph)
-	draw_colored_polygon(body, color)
+	HudStyle.draw_shape(self, body, color)

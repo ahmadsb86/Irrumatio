@@ -246,7 +246,7 @@ func _draw_corner() -> void:
 	elif count > 0:
 		var font := HudStyle.display_font()
 		var font_size := roundi(COUNT_SIZE * _unit)
-		var text := "x%d" % count
+		var text := "×%d" % count
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var middle := pad + font_size * HALF_CAPITAL
 		_draw_line(font, text, Vector2(roundf(size.x - pad - width), middle), font_size, HudStyle.ACCENT)
@@ -264,9 +264,7 @@ func _draw_infinity(centre: Vector2) -> void:
 ## `at` is the text's left edge and the middle of its capitals.
 func _draw_line(font: Font, text: String, at: Vector2, font_size: int, color: Color) -> void:
 	var baseline := Vector2(at.x, roundf(at.y + font_size * HALF_CAPITAL))
-	var shadow := Color(HudStyle.SHADOW, HudStyle.SHADOW.a * color.a)
-	draw_string(font, baseline + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, shadow)
-	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	draw_string(font, baseline, text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func _draw_border(color: Color) -> void:

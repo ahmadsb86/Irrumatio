@@ -115,7 +115,7 @@ func open() -> void:
 	_open = true
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if _icon_unit != _unit:
+	if _icon_unit != _pixel_unit():
 		_render_icons()
 	_fade(1.0, OPEN_TIME)
 	# It can open in the middle of a swing: only a click made after seeing it buys.
@@ -235,7 +235,7 @@ func _render_icons() -> void:
 		_icon_studio.queue_free()
 	_icon_studio = Node.new()
 	add_child(_icon_studio)
-	_icon_unit = _unit
+	_icon_unit = _pixel_unit()
 	var models: Array[PackedScene] = [HeldItems.BAT_SCENE, HeldItems.IMPULSE_SCENE, HeldItems.SMOKE_SCENE]
 	for kind in TeleportPiece.KINDS:
 		models.append(TeleportModel.scene(kind))
@@ -244,12 +244,17 @@ func _render_icons() -> void:
 		if card.item == ShopRules.SLIDE:
 			card.set_svg_icon(SLIDE_ICON)
 			continue
-		var side := maxi(roundi(card.icon_side()), 1)
+		var side := maxi(roundi(card.icon_side() * _icon_unit / _unit), 1)
 		var roll := 45.0 if card.item == HeldItems.BAT else 0.0
 		var yaw := TELEPORT_ICON_YAW if card.item in TeleportPiece.KINDS else 90.0
 		card.set_icon(IconRenderer.render(_icon_studio, models[i], side, yaw, -10.0, 1.0, roll))
 		if card.item == HeldItems.BAT:
 			(_icon_studio.get_child(-1) as SubViewport).get_camera_3d().size *= BAT_ICON_ZOOM_OUT
+
+
+# How many real pixels a design unit is, with HudScale's enlarging.
+func _pixel_unit() -> float:
+	return _unit * get_global_transform().get_scale().x
 
 
 func _draw_labels() -> void:
@@ -259,7 +264,7 @@ func _draw_labels() -> void:
 	for i in ROW_LABELS.size():
 		var baseline := (y + ROW_HEIGHTS[i] * 0.5) * _unit + font_size * BuyCard.HALF_CAPITAL
 		var at := Vector2(MARGIN * _unit, baseline).round()
-		_labels.draw_string(font, at, ROW_LABELS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.TEXT)
+		_labels.draw_string(font, at, ROW_LABELS[i].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.TEXT)
 		y += ROW_HEIGHTS[i] + ROW_GAP
 
 

@@ -9,7 +9,6 @@ const WIN_TEXT := "Victory"
 const LOSE_TEXT := "Defeat"
 ## Font size as a share of the window's height.
 const TEXT_SHARE := 0.2
-const OUTLINE_SHARE := 0.05
 ## A capital's height as a share of the font size, to centre the letters themselves.
 const CAPITAL := 0.72
 const IN_TIME := 0.25
@@ -64,9 +63,8 @@ func text() -> String:
 func _draw() -> void:
 	var font := HudStyle.display_font()
 	var font_size := roundi(size.y * TEXT_SHARE)
-	var width := font.get_string_size(text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var caps := text().to_upper()
+	var width := font.get_string_size(caps, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := Vector2((size.x - width) * 0.5, (size.y + font_size * CAPITAL) * 0.5).round()
-	var outline := roundi(font_size * OUTLINE_SHARE)
-	draw_string_outline(font, at, text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline, HudStyle.SHADOW)
 	var color := HudStyle.ACCENT if _won else HudStyle.DANGER
-	draw_string(font, at, text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	draw_string(font, at, caps, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

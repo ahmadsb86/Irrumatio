@@ -2,35 +2,47 @@ class_name Settings
 extends RefCounted
 
 ## This player's own settings, kept in user://settings.cfg: mouse sensitivity,
-## fullscreen, the camera's shake (FeelCamera.shake_on) and the address last joined. Local only.
+## fullscreen, vsync, the frame rate limit, the camera's shake (FeelCamera.shake_on) and
+## the address last joined. Local only.
 
 const PATH := "user://settings.cfg"
 const SECTION := "game"
 const MIN_SENSITIVITY := 0.1
 const MAX_SENSITIVITY := 3.0
+const MIN_FPS := 30
+const FPS_STEP := 10
+## The slider's far end: as many frames as the PC can draw.
+const NO_FPS_LIMIT := 500
 
 ## Times PlayerInput.MOUSE_SENSITIVITY.
 static var sensitivity := 1.0
 static var fullscreen := false
+## Waits for the screen, so the frame rate stops at its refresh rate.
+static var vsync := true
+static var fps_limit := NO_FPS_LIMIT
 static var address := ""
 
 
-static func load_all() -> void:
+static func load_all(path := PATH) -> void:
 	var file := ConfigFile.new()
-	file.load(PATH)  # a missing file leaves the defaults
+	file.load(path)  # a missing file leaves the defaults
 	sensitivity = clampf(file.get_value(SECTION, "sensitivity", 1.0) as float, MIN_SENSITIVITY, MAX_SENSITIVITY)
 	fullscreen = file.get_value(SECTION, "fullscreen", OS.has_feature("template")) as bool
+	vsync = file.get_value(SECTION, "vsync", true) as bool
+	fps_limit = clampi(file.get_value(SECTION, "fps_limit", NO_FPS_LIMIT) as int, MIN_FPS, NO_FPS_LIMIT)
 	FeelCamera.shake_on = file.get_value(SECTION, "shake", true) as bool
 	address = file.get_value(SECTION, "address", "") as String
 
 
-static func save() -> void:
+static func save(path := PATH) -> void:
 	var file := ConfigFile.new()
 	file.set_value(SECTION, "sensitivity", sensitivity)
 	file.set_value(SECTION, "fullscreen", fullscreen)
+	file.set_value(SECTION, "vsync", vsync)
+	file.set_value(SECTION, "fps_limit", fps_limit)
 	file.set_value(SECTION, "shake", FeelCamera.shake_on)
 	file.set_value(SECTION, "address", address)
-	file.save(PATH)
+	file.save(path)
 
 
 static func apply_window(window: Window) -> void:
@@ -42,6 +54,24 @@ static func apply_graphics(window: Window) -> void:
 	if not GameSession.launched:
 		Graphics.level = Graphics.level_for(RenderingServer.get_video_adapter_type())
 	Graphics.apply(window)
+	apply_frame_rate()
+
+
+static func apply_frame_rate() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0 if fps_limit >= NO_FPS_LIMIT else fps_limit
+
+
+static func toggle_vsync() -> void:
+	vsync = not vsync
+	apply_frame_rate()
+	save()
+
+
+## Works at once; the pause menu saves it when it closes, like the sensitivity.
+static func set_fps_limit(value: int) -> void:
+	fps_limit = value
+	apply_frame_rate()
 
 
 static func toggle_fullscreen(window: Window) -> void:

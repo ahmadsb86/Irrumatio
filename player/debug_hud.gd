@@ -21,7 +21,7 @@ const OK_PING_MS := 120
 const POOR_PING_MS := 200
 const HOST_PEER := 1
 
-var rows: VBoxContainer
+var panel: PanelContainer
 var fps_label: Label
 var net_label: Label
 var _toggle_held := false
@@ -35,11 +35,14 @@ var _count := 0
 
 
 func _init(hud: Node) -> void:
-	rows = VBoxContainer.new()
+	# On glass, or the letters get lost against a bright sky.
+	panel = HudStyle.panel()
+	panel.position = Minimap.MARGIN + Vector2(0, Minimap.PANEL_SIZE.y + GAP)
+	hud.add_child(panel)
+	var rows := VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.position = Minimap.MARGIN + Vector2(0, Minimap.PANEL_SIZE.y + GAP)
 	rows.add_theme_constant_override("separation", 2)
-	hud.add_child(rows)
+	panel.add_child(rows)
 	fps_label = HudStyle.small(FONT_SIZE)
 	net_label = HudStyle.small(FONT_SIZE)
 	for label: Label in [fps_label, net_label]:
@@ -50,7 +53,7 @@ func _init(hud: Node) -> void:
 func update(tree: SceneTree) -> void:
 	var held := Input.is_key_pressed(TOGGLE_KEY)
 	if held and not _toggle_held:
-		rows.visible = not rows.visible
+		panel.visible = not panel.visible
 	_toggle_held = held
 	# The real clock: the frame time the engine hands out is capped after a freeze.
 	var now := Time.get_ticks_usec()

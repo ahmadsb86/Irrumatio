@@ -11,6 +11,8 @@ const TESTS: Array[String] = [
 	"test_pause_menu_hides_the_hud",
 	"test_knockback_and_bhops_are_named",
 	"test_stats_show_the_one_percent_low",
+	"test_frame_rate_settings",
+	"test_text_is_plain_capitals",
 ]
 
 var t: TestRunner
@@ -70,9 +72,9 @@ func test_knockback_and_bhops_are_named() -> bool:
 	var health := HealthBar.new()
 	t.root.add_child(health)
 	health.update(PlayerHealth.MAX_HEALTH, 0.0)
-	t.check_eq(health._knockback.text, "Knockback x1.0", "full health takes plain knockback")
+	t.check_eq(health._knockback.text, "Knockback ×1.0", "full health takes plain knockback")
 	health.update(PlayerHealth.MAX_HEALTH * 0.2, 0.0)
-	t.check_eq(health._knockback.text, "Knockback x1.8", "and more as health drops")
+	t.check_eq(health._knockback.text, "Knockback ×1.8", "and more as health drops")
 	health.free()
 	var speed := Speedometer.new()
 	t.root.add_child(speed)
@@ -80,7 +82,7 @@ func test_knockback_and_bhops_are_named() -> bool:
 	t.check(not speed._streak.visible, "no streak, no text")
 	speed.update(0.0, 5.0, 3)
 	t.check(speed._streak.visible, "a streak shows")
-	t.check_eq(speed._streak.text, "Bhop x3", "by name")
+	t.check_eq(speed._streak.text, "Bhop ×3", "by name")
 	speed.free()
 	return true
 
@@ -97,7 +99,41 @@ func test_stats_show_the_one_percent_low() -> bool:
 	var stats := t.player.player_hud.debug_hud
 	stats._add_frame(0.02)
 	stats._refresh(t)
-	t.check(stats.rows.visible, "shown without pressing anything")
+	t.check(stats.panel.visible, "shown without pressing anything")
 	t.check(stats.fps_label.text.contains("1% low"), "frame rate with its 1% low")
 	t.check(stats.net_label.text.contains("player"), "and who is in")
+	return true
+
+
+func test_frame_rate_settings() -> bool:
+	const FILE := "user://settings_test.cfg"
+	var vsync := Settings.vsync
+	var limit := Settings.fps_limit
+	var engine_limit := Engine.max_fps
+	Settings.set_fps_limit(120)
+	t.check_eq(Engine.max_fps, 120, "the limit works at once")
+	Settings.vsync = false
+	Settings.save(FILE)
+	Settings.vsync = true
+	Settings.set_fps_limit(Settings.NO_FPS_LIMIT)
+	t.check_eq(Engine.max_fps, 0, "the slider's end is no limit at all")
+	Settings.load_all(FILE)
+	t.check(not Settings.vsync, "vsync is kept in the file")
+	t.check_eq(Settings.fps_limit, 120, "and so is the limit")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	Settings.load_all()
+	Settings.vsync = vsync
+	Settings.fps_limit = limit
+	Engine.max_fps = engine_limit
+	return true
+
+
+func test_text_is_plain_capitals() -> bool:
+	var label := HudStyle.small(12)
+	t.check(label.uppercase, "labels are in capitals")
+	t.check(not label.has_theme_color_override("font_shadow_color"), "with no shadow")
+	label.free()
+	var button := MenuKit.button("Host", 1.0)
+	t.check_eq(button.text, "HOST", "and so are buttons")
+	button.free()
 	return true

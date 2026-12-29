@@ -2,13 +2,13 @@ class_name HudStyle
 extends RefCounted
 
 ## Shared look of the HUD, in the spirit of tactical shooters: square frosted
-## glass panels, 1 px lines, a mint accent, normal upper and lower case text
-## (no all caps, no spaced-out letters), soft shadows instead of outlines. Owning peer only
-## (it only builds Control nodes and draws text).
+## glass panels, 1 px lines, a mint accent, all caps text with no shadow or outline.
+## Text is written in normal case in the code and turned into capitals here and in
+## MenuKit. Owning peer only (it only builds Control nodes and draws).
 
 const ACCENT := Color(0.45, 0.88, 0.72)
 const TEXT := Color(0.93, 0.94, 0.92)
-const TEXT_DIM := Color(0.93, 0.94, 0.92, 0.55)
+const TEXT_DIM := Color(0.93, 0.94, 0.92, 0.7)
 const DANGER := Color(1.0, 0.28, 0.34)
 ## Heavy hits (stun ring, hit direction, knockback vignette) use purple instead of red.
 const HEAVY := Color(0.68, 0.32, 1.0)
@@ -23,7 +23,6 @@ const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.22)
 const GLASS_TINT := Color(0.86, 0.95, 0.92)
 const GLASS_TINT_SHARE := 0.1
 const ACCENT_TINT_SHARE := 0.22
-const SHADOW := Color(0.0, 0.0, 0.0, 0.55)
 ## The game's text font, shipped with it so it looks the same on every PC
 ## (weights 1 to 1000). Also the project's default font, so text that skips
 ## HudStyle still matches. Licenses are next to the fonts.
@@ -35,6 +34,10 @@ const REGULAR := 400
 const SEMIBOLD := 600
 const LIGHT := 300
 const HOST_PEER := 1
+## Keeps the soft edge of a very sharp corner (draw_shape) from shooting out.
+const MITER_LIMIT := 0.35
+## Extra pixels between the letters of small labels and buttons: capitals need some air.
+const CAPS_SPACING := 1
 
 const ICON_SHADER := """
 shader_type canvas_item;
@@ -90,22 +93,20 @@ static func _cut(face: FontFile, weight: int, spacing: int) -> Font:
 	return _fonts[key]
 
 
-## A label in the HUD font with a soft drop shadow.
+## A label in the HUD font, in capitals.
 static func label(font_size: int, color: Color = TEXT, weight: int = REGULAR, spacing: int = 0) -> Label:
 	var l := Label.new()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_override("font", font(weight, spacing))
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", SHADOW)
-	l.add_theme_constant_override("shadow_offset_x", 0)
-	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.uppercase = true
 	return l
 
 
-## A small, quiet label ("Speed"). Write it in normal case, never all caps.
+## A small, quiet label ("Speed").
 static func small(font_size: int, color: Color = TEXT_DIM) -> Label:
-	return label(font_size, color, SEMIBOLD)
+	return label(font_size, color, SEMIBOLD, CAPS_SPACING)
 
 
 ## Flat, square, translucent box used behind HUD groups.
@@ -157,7 +158,7 @@ static func icon_material() -> ShaderMaterial:
 	return _icon_material
 
 
-## Draws `text` centred on `centre_x` with a soft shadow (for _draw users).
+## Draws `text` in capitals, centred on `centre_x` (for _draw users).
 static func draw_text(
 	canvas: CanvasItem,
 	text: String,
@@ -169,10 +170,34 @@ static func draw_text(
 	spacing: int = 0
 ) -> void:
 	var f := font(weight, spacing)
-	var width := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var at := Vector2(centre_x - width * 0.5, baseline)
-	canvas.draw_string(f, at + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(SHADOW, color.a))
-	canvas.draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var caps := text.to_upper()
+	var width := f.get_string_size(caps, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	canvas.draw_string(
+		f, Vector2(centre_x - width * 0.5, baseline), caps, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color
+	)
+
+
+## A filled shape with smooth edges. The engine's own polygons have stepped ones, so
+## this one stops half a pixel early and fades out over the next.
+static func draw_shape(canvas: CanvasItem, corners: PackedVector2Array, color: Color) -> void:
+	var half := 0.5 / maxf(canvas.get_global_transform().get_scale().x, 0.01)
+	if Geometry2D.is_polygon_clockwise(corners):
+		half = -half
+	var count := corners.size()
+	var inner := PackedVector2Array()
+	var outer := PackedVector2Array()
+	for i in count:
+		var before := corners[(i + count - 1) % count].direction_to(corners[i]).orthogonal()
+		var after := corners[i].direction_to(corners[(i + 1) % count]).orthogonal()
+		var middle := (before + after).normalized()
+		var out := middle * half / maxf(middle.dot(after), MITER_LIMIT)
+		inner.append(corners[i] - out)
+		outer.append(corners[i] + out)
+	canvas.draw_colored_polygon(inner, color)
+	var clear := Color(color, 0.0)
+	for i in count:
+		var next := (i + 1) % count
+		canvas.draw_polygon([inner[i], inner[next], outer[next], outer[i]], [color, color, clear, clear])
 
 
 ## Short display name for a player node (named after its peer id).
