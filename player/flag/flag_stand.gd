@@ -3,10 +3,11 @@ extends Node3D
 
 ## A team's flag when nobody carries it: standing in a mound of stones
 ## (models/src/flag_base.scad) at its home spawn floor, or stuck askew in the
-## floor where it was dropped, inside a chunky ring that drains until it returns. It pops with a ring flash whenever it changes
-## state. The owner calls show_home / show_dropped / hide_flag (calling again
-## with the same state and place does nothing); `pos` is the point on the
-## floor's top surface. Every peer shows its own; purely visual, never sends RPCs.
+## floor where it was dropped, inside a chunky ring that drains until it returns.
+## It pops with a ring flash whenever it changes state. The owner calls show_home /
+## show_dropped / hide_flag (calling again with the same state and place does
+## nothing); `pos` is the point on the floor's top surface. Every peer shows its
+## own; purely visual, never sends RPCs.
 
 enum Shown { NOTHING, HOME, DROPPED }
 
@@ -134,7 +135,7 @@ func _show(state: Shown, pos: Vector3) -> void:
 	var ring_size := RETURN_RING_SIZE if dropped else HOME_RING_SIZE
 	_ring.scale = Vector3(ring_size, 1.0, ring_size)
 	_material_of(_ring).set_shader_parameter("share", 1.0)
-	_material_of(_ring).set_shader_parameter("width", 0.075 if dropped else 0.085)
+	_material_of(_ring).set_shader_parameter("width", 0.075 if dropped else 0.105)
 	_material_of(_ring).set_shader_parameter("alpha", 1.0 if dropped else 0.9)
 	_play_pop(DROPPED_SCALE if dropped else 1.0)
 

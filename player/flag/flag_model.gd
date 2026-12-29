@@ -53,11 +53,12 @@ void fragment() {
 	facet = dot(facet, VIEW) < 0.0 ? -facet : facet;
 	NORMAL = facet;
 	// Mostly its own light, so the team colour reads from the unlit side too, with
-	// the folds drawn in: facets turned up and to one side are lighter.
-	vec3 world = (INV_VIEW_MATRIX * vec4(facet, 0.0)).xyz;
-	vec3 dyed = color * (0.86 + 0.3 * dot(world, normalize(vec3(0.6, 0.5, 0.6))));
-	ALBEDO = dyed * 0.45;
-	EMISSION = dyed * 0.7;
+	// the folds drawn in: facets turned to the free end or up are lighter. Measured
+	// along the cloth, not toward the sun, so neither side is darker as a whole.
+	vec3 across = (INV_VIEW_MATRIX * vec4(facet, 0.0)).xyz * mat3(MODEL_MATRIX);
+	vec3 dyed = color * (0.97 + 0.24 * dot(normalize(across), vec3(0.8, 0.6, 0.0)));
+	ALBEDO = dyed * 0.35;
+	EMISSION = dyed * 0.78;
 	ROUGHNESS = 1.0;
 }
 """
@@ -114,7 +115,9 @@ static func _shared_cloth_mesh() -> ArrayMesh:
 			var c := Vector2i(column + 1, row + 1)
 			var d := Vector2i(column, row + 1)
 			# Diagonals toward the middle row's free end, like creases from the notch.
-			var corners: Array[Vector2i] = [a, b, c, a, c, d] if row < ROWS / 2.0 else [a, b, d, b, c, d]
+			var corners: Array[Vector2i] = [a, b, c, a, c, d]
+			if row >= ROWS / 2.0:
+				corners = [a, b, d, b, c, d]
 			for i in 6:
 				_add_corner(st, corners[i], 1.0)
 			for i in 6:
