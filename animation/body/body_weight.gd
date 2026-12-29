@@ -8,7 +8,7 @@ extends RefCounted
 const PART := BodyPose.Part
 ## Lean (radians) for each unit a second, and for each it is gaining.
 const LEAN := 0.02
-const LEAN_GAIN := 0.075
+const LEAN_GAIN := 0.1
 ## Running backward the body still leans over its toes, by this share.
 const LEAN_BACKWARD := -0.6
 ## Dropping from a run to less than this (units a second) is a stop: the knees give.
@@ -26,7 +26,7 @@ const LOOK_HEAD := 0.65
 const LOOK_BACK := 0.28
 const LOOK_HIPS := 0.07
 const LOOK_HAND := Vector3(-0.1, -0.12, 0.0)
-const TRAIL_RATE := 7.0
+const TRAIL_RATE := 6.0
 
 ## How far up the player looks (radians).
 var look := 0.0

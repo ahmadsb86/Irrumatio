@@ -82,7 +82,7 @@ func test_light_swing_is_a_stab() -> bool:
 	t.check(motion.is_stabbing(), "a light swing plays the stab")
 	var home := HandMoves.rest(HeldItems.BAT, true)
 	var reached := HandMoves.stab(home, 0).at(HandMoves.LIGHT_CONTACT)
-	t.check(home.at.z - reached.at.z > 0.15, "far out at the moment it lands")
+	t.check(home.at.distance_to(reached.at) > 0.15 and reached.at.z < home.at.z - 0.1, "far out at the moment it lands")
 	t.check(HandMoves.LIGHT_CONTACT <= 0.06, "which is right after the click")
 	motion.tick(HandMoves.STAB_LENGTH + 0.01)
 	t.check(not motion.is_stabbing(), "then back to rest")

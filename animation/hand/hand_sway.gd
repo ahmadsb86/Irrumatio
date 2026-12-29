@@ -21,21 +21,26 @@ const TIP_MOST := 0.13
 ## Metres run for one whole swing of the arm (two steps).
 const STRIDE := 1.75
 const BOB := Vector3(0.026, 0.016, 0.012)
-const BOB_ROLL := 0.055
+const BOB_ROLL := 0.095
+const BOB_NOD := 0.055
 ## In a run the hand is carried lower, the bat tipped in.
 const RUN_SHIFT := Vector3(-0.008, -0.016, 0.012)
 const RUN_TURN := Vector3(-0.05, 0.0, 0.1)
 ## Setting off and stopping: the arm is left behind (metres and radians per m/s).
-const GAIN_SHIFT := 0.011
-const GAIN_TURN := 0.035
+const GAIN_SHIFT := 0.017
+const GAIN_TURN := 0.06
 const GAIN_RATE := 9.0
 const LEAN := 0.0045
 const AIR_FLOAT := 0.0065
 const AIR_MOST := 0.035
+## What is held tips back in a fall (radians per m/s) and nods on landing.
+const FALL_TIP := 0.035
+const FALL_TIP_MOST := 0.15
+const LAND_TIP := 3.4
 const JUMP_DIP := 0.028
 const LAND_DIP := 0.0105
 const LAND_MOST := 0.065
-const SLIDE_TILT := 0.42
+const SLIDE_TILT := 0.55
 const SLIDE_SHIFT := Vector3(-0.03, -0.03, 0.05)
 const SLIDE_SHAKE := 0.0025
 const BREATH := 0.0045
@@ -48,7 +53,7 @@ const HIT_SHIFT := 0.06
 const HIT_TURN := 0.3
 const HIT_HEAVY := 1.7
 ## What is held is whipped after the hand by this much.
-const HIT_TIP := 0.24
+const HIT_TIP := 0.42
 
 var _player: Player
 var _look := AnimSpring.new(20.0, 0.8)
@@ -108,6 +113,7 @@ func tick(delta: float) -> void:
 		if on_floor:
 			var give := minf(-_fall * LAND_DIP, LAND_MOST)
 			knock(Vector3(0.0, -give, give * 0.3), Vector3(-give * 1.6, 0.0, give * 0.8))
+			_tip.kick(Vector3(-give * LAND_TIP, 0.0, 0.0))
 		elif velocity.y > 0.0:
 			knock(Vector3(0.0, -JUMP_DIP, 0.0), Vector3(-0.03, 0.0, 0.0))
 	_was_on_floor = on_floor
@@ -145,7 +151,8 @@ func on(pose: HandPose, calm: float) -> HandPose:
 	shift += Vector3(sin(_clock * 71.0), cos(_clock * 59.0), 0.0) * SLIDE_SHAKE * slid
 	var out := pose.swung(_turn(turning), PIVOT, shift)
 	# What is held rolls a little later than the hand steps, and breathes after it.
-	var late := Vector3(cos(_clock * BREATH_RATE - 0.7) * BREATH * 3.0 * loose, 0.0, sin(_steps - 0.7) * BOB_ROLL * run)
+	var nod := cos(_clock * BREATH_RATE - 0.7) * BREATH * 3.0 * loose + cos(_steps * 2.0 - 1.3) * BOB_NOD * run
+	var late := Vector3(nod, 0.0, sin(_steps - 0.8) * BOB_ROLL * run)
 	return out.swung(_turn(_tip.value * lerpf(1.0, 0.3, calm) + late), out.at, Vector3.ZERO)
 
 
@@ -158,7 +165,8 @@ func _tick_look(delta: float) -> void:
 	_last_look = look
 	var trail := Vector3(-rate.x, -rate.y, 0.0)
 	_look.tick((trail * LOOK_TRAIL).limit_length(LOOK_MOST), delta)
-	_tip.tick((trail * TIP_TRAIL).limit_length(TIP_MOST), delta)
+	var falling := clampf(-_fall * FALL_TIP, 0.0, FALL_TIP_MOST)
+	_tip.tick((trail * TIP_TRAIL).limit_length(TIP_MOST) + Vector3(falling, 0.0, 0.0), delta)
 
 
 static func _turn(turning: Vector3) -> Quaternion:

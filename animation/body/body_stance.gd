@@ -79,21 +79,21 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 	var tail := 1 - lead
 	pose.parts[PART.HIPS] = Vector3(0.0, -0.02 * up + 0.02 * top - 0.05 * fall, 0.0)
 	pose.parts[PART.HIPS_TURN] = Vector3(-0.05 * up + 0.12 * top, 0.12 * (1.0 if lead == 1 else -1.0), 0.0)
-	pose.parts[PART.SPINE_TURN] = Vector3(-0.1 * up + 0.16 * top + 0.12 * fall, 0.0, 0.0)
-	pose.parts[PART.CHEST_TURN] = Vector3(-0.08 * up + 0.12 * top + 0.08 * fall, 0.0, 0.0)
+	pose.parts[PART.SPINE_TURN] = Vector3(-0.14 * up + 0.24 * top - 0.02 * fall, 0.0, 0.0)
+	pose.parts[PART.CHEST_TURN] = Vector3(-0.14 * up + 0.16 * top + 0.0 * fall, 0.0, 0.0)
 	pose.parts[PART.HEAD_TURN] = Vector3(-0.12 * up + 0.24 * fall, 0.0, 0.0)
 	_foot(
 		pose,
 		lead,
-		way * (0.26 * up + 0.24 * top + 0.22 * fall),
-		0.32 * up + 0.32 * top + 0.06 * fall,
+		way * (0.26 * up + 0.24 * top + 0.32 * fall),
+		0.34 * up + 0.42 * top + 0.1 * fall,
 		0.1 * top - 0.3 * fall
 	)
 	_foot(
 		pose,
 		tail,
-		way * -(0.34 * up + 0.26 * top - 0.04 * fall),
-		0.04 * up + 0.26 * top + 0.1 * fall,
+		way * -(0.42 * up + 0.2 * top - 0.12 * fall),
+		0.06 * up + 0.38 * top + 0.12 * fall,
 		0.95 * up + 0.6 * top + 0.25 * fall
 	)
 	_hold(pose, armed, item)
@@ -102,14 +102,14 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 	# Arms: thrown up going up, floating out, still high coming down.
 	for left: bool in [true, false]:
 		var out := 1.0 if left else -1.0
-		var at := Vector3(0.42, 0.12, 0.3) * up + Vector3(0.56, 0.0, 0.1) * top + Vector3(0.54, 0.26, 0.04) * fall
+		var at := Vector3(0.42, 0.12, 0.3) * up + Vector3(0.56, 0.0, 0.1) * top + Vector3(0.6, 0.22, 0.04) * fall
 		var reaches := Vector3(0.3, 0.75, 0.55) * up + Vector3(0.9, 0.1, 0.4) * top + Vector3(0.75, 0.6, 0.2) * fall
 		at.x *= out
 		reaches.x *= out
 		pose.hand(left, at, Vector3(0.0, 0.4, 0.9), reaches, LEFT_ELBOW if left else RIGHT_ELBOW)
 	if armed:
 		for i in 4:
-			pose.parts[PART.HAND_R + i] = pose.parts[PART.HAND_R + i].lerp(held.parts[PART.HAND_R + i], 0.6)
+			pose.parts[PART.HAND_R + i] = pose.parts[PART.HAND_R + i].lerp(held.parts[PART.HAND_R + i], 0.3)
 
 
 ## Sliding along `velocity`, leaning back on one hand with a leg out in front.

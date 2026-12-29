@@ -5,12 +5,14 @@ extends Node
 ## code; its state reaches the shown player late and unevenly, as over the network.
 
 const JITTER := 0.012
+const THROW_POWER := 0.3
 
 var shown: Player
 var ghost: CharacterBody3D
 var movement: PlayerMovement
 var _delay := 0.0
 var _clock := 0.0
+var _acts := 0
 ## What is on its way: [arrival time, callable].
 var _mail: Array[Array] = []
 var _dice := RandomNumberGenerator.new()
@@ -34,6 +36,7 @@ func start(player: Player, at: Vector3, yaw: float, delay: float) -> void:
 	movement.slide.left = 99
 	shown.global_position = at
 	shown.rotation.y = yaw
+	shown.sync_item = HeldItems.ORDER.find(HeldItems.BAT) + 1
 	_deliver(at, Vector3.ZERO, yaw, "idle")
 
 
@@ -62,27 +65,33 @@ func act(word: String, text: String) -> void:
 			_post(_perform.bind(word, text))
 
 
-# Moves of the hands, and what is in them.
+# Moves of the hands, and what is in them, told the way the owner's game tells them.
 func _perform(word: String, text: String) -> void:
-	var body := shown.animation.body
+	var moves := BodyMotion.Move
 	match word:
 		"light":
-			body.play(BodyMotion.Move.LIGHT)
+			_act(moves.LIGHT)
 		"heavy":
-			body.play(BodyMotion.Move.HEAVY)
+			_act(moves.HEAVY)
 		"throw", "hold":
-			body.play(BodyMotion.Move.DRAW)
+			_act(moves.DRAW)
 		"release":
-			body.play(BodyMotion.Move.THROW)
-			body.hold("")
+			_act(moves.THROW)
+			shown.sync_item = 0
+			var ahead := -shown.global_basis.z
+			var start := shown.camera.global_position + ahead * BatThrow.FORWARD_OFFSET
+			shown.spawn_thrown_bat(start, BatThrow.launch_velocity(ahead, THROW_POWER))
 		"floor", "ramp":
-			body.play(BodyMotion.Move.PLACE)
+			_act(moves.PLACE)
 		"look":
-			body.weight.look = deg_to_rad(text.to_float())
-		"fists":
-			body.hold("")
+			shown.sync_look = deg_to_rad(text.to_float())
 		_:
-			body.hold(word)
+			shown.sync_item = HeldItems.ORDER.find(word) + 1
+
+
+func _act(move: BodyMotion.Move) -> void:
+	_acts += 1
+	shown.sync_act = _acts * PlayerAnimation.ACT_BASE + move
 
 
 func _post(what: Callable) -> void:

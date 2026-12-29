@@ -33,7 +33,7 @@ const HEEL_FIRST := -0.35
 ## A standing foot steps when its spot is this far off, or turned this much.
 const STEP_FAR := 0.13
 const STEP_TURN := 0.6
-const STEP_TIME := 0.17
+const STEP_TIME := 0.14
 const STEP_HEIGHT := 0.09
 ## Standing feet: a little apart, one ahead, toes out.
 const STANCE: Array[Vector3] = [Vector3(0.19, 0.0, 0.09), Vector3(-0.2, 0.0, -0.09)]

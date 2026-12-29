@@ -35,11 +35,18 @@ const STANCE_RATE := 18.0
 const VELOCITY_RATE := 28.0
 ## How fast what is left of the last pose fades: into a swing, a landing, anything else.
 const FADE_SWING := 70.0
-const FADE_LAND := 32.0
+## The throw is over the shoulder the very frame the bat leaves.
+const FADE_THROW := 170.0
+const FADE_LAND := 22.0
+## Feet find the ground faster than the rest settles.
+const FADE_FEET := 1.6
 const FADE_SOFT := 22.0
 ## One thing is put away and the next taken out.
 const SWAP_TIME := 0.24
-const STANCE_RATE_UP := 9.0
+const STANCE_RATE_UP := 14.0
+## Running uphill the body rises this share out of the gap under it, onto the pushing leg.
+const CLIMB_RISE := 0.2
+const CLIMBING := 0.4
 const DRAW_RATE := 4.5
 const TREMBLE := 0.012
 const RUN_GAP := 0.8
@@ -132,7 +139,8 @@ func play(move: Move) -> void:
 			_clip = BodyMoves.place()
 	_move = move
 	_time = 0.0
-	_cut(FADE_SOFT if move in [Move.NONE, Move.DRAW] else FADE_SWING, false)
+	var fade := FADE_SOFT if move in [Move.NONE, Move.DRAW] else FADE_SWING
+	_cut(FADE_THROW if move == Move.THROW else fade, false)
 
 
 func _process(delta: float) -> void:
@@ -160,11 +168,6 @@ func _process(delta: float) -> void:
 	_node.transform = _node_rest * weight.squash()
 	_node.position.y -= _sink / _player.body_mesh.scale.y
 	_draw_smear(delta)
-
-
-## Where the hand that holds things is.
-func hand_at() -> Vector3:
-	return _items.slot.global_position
 
 
 ## A hit landed. The one that knocks a player out clears its own stun at once, so it
@@ -209,6 +212,8 @@ func _tick_news(delta: float, place: Transform3D) -> void:
 	var gap := feet.y - _ground_under(feet)
 	var airborne := rising or (jumping and gap > OFF_GROUND)
 	var sink := 0.0 if airborne else clampf(gap, 0.0, SINK_MOST)
+	if climbing > CLIMBING:
+		sink *= 1.0 - CLIMB_RISE
 	_sink = lerpf(_sink, sink, 1.0 - exp(-SINK_RATE * delta))
 	if airborne:
 		_fall = maxf(-climbing, 0.0)
@@ -309,12 +314,17 @@ func _carry_over(pose: BodyPose, delta: float) -> void:
 		_jumped_feet = false
 		_carry_time = 0.0
 	_carry_time += delta
-	var x := _carry_time * _carry_fade
-	var left := (1.0 + x) * exp(-x)
+	var left := _left_after(_carry_time * _carry_fade)
 	if left < 0.002:
 		return
+	var feet_left := _left_after(_carry_time * _carry_fade * FADE_FEET)
 	for i in PART.COUNT:
-		pose.parts[i] += _carry[i] * left
+		var is_foot: bool = i >= PART.FOOT_L and i <= PART.SOLE_R
+		pose.parts[i] += _carry[i] * (feet_left if is_foot else left)
+
+
+static func _left_after(x: float) -> float:
+	return (1.0 + x) * exp(-x)
 
 
 func _draw_smear(delta: float) -> void:

@@ -11,6 +11,9 @@ const LIGHT_LENGTH := 0.42
 const HEAVY_LENGTH := 0.78
 const RIGHT_ELBOW := Vector3(-0.75, -0.55, -0.35)
 const RIGHT_ELBOW_UP := Vector3(-0.85, 0.05, -0.5)
+## With the arm across the body the elbow hangs: anywhere else it would flip over.
+const RIGHT_ELBOW_ACROSS := Vector3(-0.15, -0.9, 0.3)
+const ACROSS := 0.1
 const LEFT_ELBOW := Vector3(0.8, -0.4, -0.5)
 
 
@@ -26,33 +29,33 @@ static func _lunge(big: float) -> BodyClip:
 		0.0,
 		Vector3(0.04, -0.45, 0.0) * big,
 		Vector3(0.0, -0.01, 0.0) * big,
-		right(-0.44, -0.04, 0.22, Vector3(-0.25, 0.35, 1), Vector3(0.0, 0.05, 1)),
+		right(-0.44, -0.04, 0.22, Vector3(-0.25, 0.35, 1), Vector3(0.3, 0.0, 0.8)),
 		left(0.26, -0.12, 0.4, Vector3(-0.2, 0.2, 1))
 	)
 	clip.key(
 		0.035,
 		Vector3(0.2, 0.62, 0.05) * big,
 		Vector3(0.0, -0.06, 0.17) * big,
-		right(-0.08, 0.02, 0.61, Vector3(0.1, 0.16, 1), Vector3(0.2, 0.05, 1)),
+		right(-0.08, 0.02, 0.61, Vector3(0.1, 0.16, 1), Vector3(0.7, -0.2, 0.5)),
 		left(0.46, -0.3, -0.12, Vector3(0.3, -0.5, -0.2))
 	)
 	clip.key(
 		0.085,
 		Vector3(0.25, 1.0, 0.08) * big,
 		Vector3(0.0, -0.08, 0.21) * big,
-		right(0.12, 0.02, 0.58, Vector3(0.6, 0.14, 0.8), Vector3(0.42, 0.05, 0.9)),
+		right(0.18, 0.02, 0.72, Vector3(0.6, 0.14, 0.8), Vector3(0.85, -0.1, 0.1)),
 		left(0.5, -0.2, -0.36, Vector3(0.5, -0.3, -0.5))
 	)
 	clip.key(
 		0.16,
 		Vector3(0.23, 0.94, 0.07) * big,
 		Vector3(0.0, -0.07, 0.19) * big,
-		right(0.15, -0.02, 0.56, Vector3(0.78, 0.12, 0.62), Vector3(0.45, 0.0, 0.9)),
+		right(0.21, -0.02, 0.69, Vector3(0.78, 0.12, 0.62), Vector3(0.7, -0.25, -0.2)),
 		left(0.5, -0.22, -0.32, Vector3(0.45, -0.35, -0.45))
 	)
 	clip.key(
 		0.28,
-		Vector3(0.07, 0.25, 0.0) * big,
+		Vector3(0.09, 0.42, 0.0) * big,
 		Vector3(0.0, -0.03, 0.06) * big,
 		right(-0.22, -0.3, 0.46, Vector3(0.1, 0.8, 0.55), Vector3(0.1, -0.1, 1)),
 		left(0.45, -0.38, 0.02, Vector3(0.1, -0.6, 0.5))
@@ -73,33 +76,33 @@ static func _backhand() -> BodyClip:
 		0.0,
 		Vector3(0.14, 0.7, 0.06),
 		Vector3(0.0, -0.04, 0.08),
-		right(0.16, -0.08, 0.5, Vector3(0.75, 0.3, 0.6), Vector3(0.4, 0.0, 0.9)),
+		right(0.16, -0.08, 0.5, Vector3(0.75, 0.3, 0.6), Vector3(0.6, -0.2, 0.3)),
 		left(0.46, -0.28, -0.1, Vector3(0.3, -0.5, -0.2))
 	)
 	clip.key(
 		0.035,
 		Vector3(0.16, 0.1, 0.0),
 		Vector3(0.0, -0.06, 0.17),
-		right(-0.14, 0.04, 0.6, Vector3(0.05, 0.25, 1), Vector3(0.0, 0.05, 1)),
+		right(-0.14, 0.04, 0.6, Vector3(0.05, 0.25, 1), Vector3(0.3, -0.5, 0.5)),
 		left(0.44, -0.26, 0.12, Vector3(0.2, -0.4, 0.4))
 	)
 	clip.key(
 		0.085,
-		Vector3(0.08, -0.6, -0.08),
-		Vector3(-0.02, -0.05, 0.17),
-		right(-0.56, 0.1, 0.36, Vector3(-0.9, 0.25, 0.4), Vector3(-0.6, 0.1, 0.8)),
+		Vector3(0.1, -1.0, -0.12),
+		Vector3(-0.07, -0.06, 0.18),
+		right(-0.56, 0.1, 0.36, Vector3(-0.9, 0.25, 0.4), Vector3(-0.3, -0.3, 0.8)),
 		left(0.3, -0.12, 0.42, Vector3(-0.2, 0.1, 1))
 	)
 	clip.key(
 		0.16,
-		Vector3(0.05, -0.68, -0.08),
-		Vector3(-0.02, -0.05, 0.15),
+		Vector3(0.08, -1.08, -0.12),
+		Vector3(-0.07, -0.06, 0.16),
 		right(-0.6, 0.08, 0.28, Vector3(-0.95, 0.3, 0.1), Vector3(-0.65, 0.05, 0.75)),
 		left(0.28, -0.14, 0.42, Vector3(-0.2, 0.1, 1))
 	)
 	clip.key(
 		0.28,
-		Vector3(0.03, -0.25, 0.0),
+		Vector3(0.04, -0.4, 0.0),
 		Vector3(0.0, -0.02, 0.05),
 		right(-0.52, -0.24, 0.26, Vector3(-0.7, 0.75, 0.0), Vector3(-0.1, -0.1, 1)),
 		left(0.38, -0.32, 0.26, Vector3(0.0, -0.4, 0.9))
@@ -111,7 +114,7 @@ static func _backhand() -> BodyClip:
 		right(-0.46, -0.42, 0.2, Vector3(-0.5, 0.75, 0.1), Vector3(0.0, -0.3, 1)),
 		left(0.42, -0.42, 0.16, Vector3(0.05, -0.7, 0.7))
 	)
-	return clip.smear(0.03, 0.12)
+	return clip.smear(0.018, 0.13)
 
 
 ## The heavy: the whole body unwinds from high right to low left, and the bat ends wide
@@ -135,29 +138,29 @@ static func cut() -> BodyClip:
 	clip.key(
 		0.085,
 		Vector3(0.38, 1.0, -0.2),
-		Vector3(0.02, -0.15, 0.17),
-		right(0.3, -0.2, 0.44, Vector3(0.5, -0.1, 0.9), Vector3(0.75, -0.3, 0.55)),
+		Vector3(0.02, -0.1, 0.17),
+		right(0.28, -0.2, 0.56, Vector3(0.5, -0.1, 0.9), Vector3(0.9, -0.25, 0.2)),
 		left(0.52, -0.16, -0.32, Vector3(0.5, -0.3, -0.6))
 	)
 	clip.key(
 		0.15,
 		Vector3(0.44, 1.2, -0.26),
-		Vector3(0.03, -0.18, 0.15),
-		right(0.44, -0.32, 0.3, Vector3(0.86, -0.36, 0.36), Vector3(0.85, -0.4, 0.35)),
+		Vector3(0.03, -0.115, 0.15),
+		right(0.38, -0.32, 0.44, Vector3(0.5, -0.35, 0.8), Vector3(0.9, -0.35, 0.1)),
 		left(0.48, -0.1, -0.42, Vector3(0.4, -0.2, -0.75))
 	)
 	clip.key(
 		0.32,
 		Vector3(0.4, 1.12, -0.23),
-		Vector3(0.02, -0.16, 0.12),
-		right(0.42, -0.35, 0.31, Vector3(0.74, -0.32, 0.58), Vector3(0.85, -0.42, 0.35)),
+		Vector3(0.02, -0.1, 0.12),
+		right(0.36, -0.35, 0.44, Vector3(0.45, -0.3, 0.85), Vector3(0.9, -0.35, 0.1)),
 		left(0.49, -0.15, -0.37, Vector3(0.4, -0.3, -0.65))
 	)
 	clip.key(
 		0.43,
 		Vector3(0.24, 0.72, -0.12),
-		Vector3(0.01, -0.1, 0.06),
-		right(0.18, -0.4, 0.42, Vector3(0.62, 0.3, 0.7), Vector3(0.6, -0.3, 0.75)),
+		Vector3(0.01, -0.07, 0.06),
+		right(0.18, -0.4, 0.42, Vector3(0.4, 0.4, 0.8), Vector3(0.8, -0.3, 0.3)),
 		left(0.48, -0.28, -0.16, Vector3(0.2, -0.5, -0.1))
 	)
 	clip.key(
@@ -214,11 +217,13 @@ static func place() -> BodyClip:
 	return clip
 
 
-## A right hand for BodyClip.key.
+## A right hand for BodyClip.key: where it is, where the bat points, and where the hand
+## itself does. The last two must stay well apart, or the wrist flips between two keys.
 static func right(
 	x: float, y: float, z: float, points: Vector3, reaches: Vector3, high_elbow := false
 ) -> Array[Vector3]:
-	return [Vector3(x, y, z), points, reaches, RIGHT_ELBOW_UP if high_elbow else RIGHT_ELBOW]
+	var elbow := RIGHT_ELBOW_UP if high_elbow else RIGHT_ELBOW
+	return [Vector3(x, y, z), points, reaches, RIGHT_ELBOW_ACROSS if x > ACROSS else elbow]
 
 
 # The left hand is empty, so only where it is and reaches matters.

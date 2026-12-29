@@ -12,6 +12,7 @@ const TESTS: Array[String] = [
 	"test_nonsense_from_the_network_is_harmless",
 	"test_a_standing_foot_never_slides",
 	"test_nothing_jumps_between_moves",
+	"test_no_wrist_flips_in_a_move",
 	"test_springs_ignore_the_frame_rate",
 	"test_heavy_swing_sticks_on_a_piece_it_breaks",
 	"test_thrown_bat_keeps_its_path",
@@ -23,6 +24,9 @@ const FRAME := 1.0 / 60.0
 ## the most a planted foot may move.
 const HAND_MOST := 0.3
 const FOOT_MOST := 0.001
+## The furthest a wrist may turn (radians) in this many seconds of a swing.
+const CLOSE_LOOK := 0.005
+const WRIST_MOST := 0.35
 
 var t: TestRunner
 
@@ -196,4 +200,27 @@ func test_thrown_bat_keeps_its_path() -> bool:
 	var drop := BatThrow.GRAVITY * ThrownBat.JOIN_TIME * ThrownBat.JOIN_TIME
 	t.check(is_equal_approx(bat.global_position.y, from.y - drop), "falling as it always did")
 	bat.free()
+	return true
+
+
+# Seen as a sudden roll of the fist: two keys whose wrists face opposite ways.
+func test_no_wrist_flips_in_a_move() -> bool:
+	var clips: Array[BodyClip] = [
+		BodyMoves.stab(0),
+		BodyMoves.stab(1),
+		BodyMoves.stab(2),
+		BodyMoves.cut(),
+		BodyBlows.haymaker(),
+		BodyBlows.throw()
+	]
+	for n in clips.size():
+		var worst := 0.0
+		var last := Quaternion.IDENTITY
+		for i in int(clips[n].length / CLOSE_LOOK) + 1:
+			var now := clips[n]._at(i * CLOSE_LOOK)
+			var hand := BodyRig._frame(now[BodyClip.HANDS + 5], now[BodyClip.HANDS + 6]).get_rotation_quaternion()
+			if i > 0:
+				worst = maxf(worst, last.angle_to(hand))
+			last = hand
+		t.check(worst < WRIST_MOST, "the wrist never flips in move %d (%.2f)" % [n, worst])
 	return true

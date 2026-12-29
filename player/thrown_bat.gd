@@ -26,13 +26,11 @@ const MODEL_SCALE := 1.0 / 3.0
 ## The bat model's pivot is its handle; spin it about its middle instead
 ## (BatItem.tscn units, before MODEL_SCALE).
 const MODEL_MIDDLE := 0.37
-## It is seen leaving the hand and joins its true path within this long (seconds), from at
-## most this far off it (metres), its tip this much to the side (radians). Looks only.
+## It is seen leaving the hand, beside the launch point (metres), tipped back and to the
+## side (radians), and joins its true flight within this long (seconds). Looks only.
 const JOIN_TIME := 0.1
-const JOIN_MOST := 0.4
-const JOIN_TILT := -0.6
-## The thrower's own hand as it lets go, in its camera's frame.
-const OWN_HAND := Vector3(0.13, -0.03, -0.3)
+const HAND := Vector3(0.14, -0.04, 0.0)
+const HAND_TILT := Vector3(0.9, 0.0, -0.45)
 const LINGER_TIME := 0.1  # a stopped bat vanishes almost at once
 const MAX_FLIGHT_TIME := 6.0
 ## A player's body, from its origin: the axis of a vertical capsule (around
@@ -50,7 +48,7 @@ var _age := 0.0
 var _spinner: Node3D
 ## Carries the spinner from the hand onto the path.
 var _joiner := Node3D.new()
-var _from_hand := Vector3.ZERO
+var _speed := 0.0
 
 
 ## Every peer: start flying from `origin`. `checks_players` only on the server.
@@ -72,7 +70,7 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	for mesh: Node in model.find_children("*", "MeshInstance3D"):
 		(mesh as MeshInstance3D).layers = WORLD_RENDER_LAYER
 		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_from_hand = (to_local(_hand_of(thrower))).limit_length(JOIN_MOST)
+	_speed = velocity.length()
 	_join()
 	flying = true
 
@@ -106,17 +104,11 @@ func _physics_process(delta: float) -> void:
 				landed.emit(end)
 
 
+# From the hand onto the path, ever faster: at first it has hardly left.
 func _join() -> void:
 	var left := 1.0 - smoothstep(0.0, 1.0, minf(_age / JOIN_TIME, 1.0))
-	_joiner.position = _from_hand * left
-	_joiner.rotation.z = JOIN_TILT * left
-
-
-func _hand_of(thrower: Player) -> Vector3:
-	if thrower.held_items:
-		return thrower.camera.global_transform * OWN_HAND
-	var body := thrower.animation.body if thrower.animation else null
-	return body.hand_at() if body else global_position
+	_joiner.position = (HAND + Vector3.BACK * _speed * _age) * left
+	_joiner.rotation = HAND_TILT * left
 
 
 ## Every peer: the server says the bat stops here. It shows there for a

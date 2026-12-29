@@ -11,9 +11,9 @@ static func punch(second: bool) -> BodyClip:
 	var guard := _fist(-0.24, -0.1, 0.38, Vector3(0.3, 0.6, 0.7))
 	var ribs := _fist(-0.36, -0.28, 0.04, Vector3(0.1, 0.1, 1))
 	_blow(clip, second, 0.0, Vector3(0.05, -0.35, 0), 0.02, _fist(-0.34, -0.02, 0.28, Vector3(0.1, 0.1, 1)), guard)
-	_blow(clip, second, 0.035, Vector3(0.18, 0.85, 0), 0.17, _fist(-0.08, 0.08, 0.66, Vector3(0.15, 0.1, 1)), ribs)
-	_blow(clip, second, 0.08, Vector3(0.24, 1.08, 0), 0.22, _fist(0.0, 0.08, 0.68, Vector3(0.22, 0.06, 1)), ribs)
-	_blow(clip, second, 0.15, Vector3(0.2, 0.98, 0), 0.19, _fist(0.0, 0.05, 0.64, Vector3(0.22, 0.04, 1)), ribs)
+	_blow(clip, second, 0.035, Vector3(0.18, 0.85, 0), 0.17, _fist(-0.06, 0.04, 0.82, Vector3(0.15, 0.1, 1)), ribs)
+	_blow(clip, second, 0.08, Vector3(0.24, 1.15, 0), 0.22, _fist(0.02, 0.03, 0.9, Vector3(0.22, 0.06, 1)), ribs)
+	_blow(clip, second, 0.15, Vector3(0.2, 0.98, 0), 0.19, _fist(0.02, 0.0, 0.85, Vector3(0.22, 0.04, 1)), ribs)
 	_blow(clip, second, 0.27, Vector3(0.05, 0.25, 0), 0.05, _fist(-0.26, -0.16, 0.44, Vector3(0.2, 0.4, 0.9)), guard)
 	_blow(clip, second, BodyMoves.LIGHT_LENGTH, Vector3.ZERO, 0.0, guard, guard)
 	return clip
@@ -61,21 +61,21 @@ static func haymaker() -> BodyClip:
 	clip.key(
 		0.085,
 		Vector3(0.4, 1.15, -0.18),
-		Vector3(0.0, -0.16, 0.24),
+		Vector3(0.0, -0.11, 0.24),
 		BodyMoves.right(0.18, 0.0, 0.58, Vector3(0.3, 0.9, 0.0), Vector3(0.7, -0.12, 0.7), true),
 		back
 	)
 	clip.key(
 		0.16,
 		Vector3(0.42, 1.28, -0.2),
-		Vector3(0.02, -0.18, 0.22),
+		Vector3(0.02, -0.12, 0.22),
 		BodyMoves.right(0.32, -0.08, 0.46, Vector3(0.2, 0.95, 0.0), Vector3(0.88, -0.18, 0.44)),
 		back
 	)
 	clip.key(
 		0.3,
 		Vector3(0.4, 1.32, -0.2),
-		Vector3(0.02, -0.17, 0.19),
+		Vector3(0.02, -0.12, 0.19),
 		BodyMoves.right(0.34, -0.12, 0.42, Vector3(0.2, 0.95, 0.0), Vector3(0.9, -0.2, 0.4)),
 		back
 	)
@@ -133,28 +133,28 @@ static func throw() -> BodyClip:
 		0.0,
 		Vector3(0.05, -0.1, 0.04),
 		Vector3(0, 0.0, 0.08),
-		BodyMoves.right(-0.4, 0.34, 0.42, Vector3(-0.1, 0.8, 0.5), Vector3(-0.05, 0.5, 0.85), true),
+		BodyMoves.right(-0.4, 0.34, 0.42, Vector3(-0.1, 0.9, 0.0), Vector3(-0.05, 0.4, 0.9), true),
 		BodyMoves.left(0.4, -0.12, 0.3, Vector3(0.1, -0.2, 0.8))
 	)
 	clip.key(
 		0.035,
 		Vector3(0.34, 0.6, -0.08),
 		Vector3(0, -0.07, 0.19),
-		BodyMoves.right(-0.18, 0.14, 0.66, Vector3(0.0, 0.5, 0.9), Vector3(0.1, 0.0, 1), true),
+		BodyMoves.right(-0.18, 0.14, 0.66, Vector3(0.0, 1.0, 0.1), Vector3(0.1, 0.0, 1), true),
 		BodyMoves.left(0.5, -0.24, -0.06, Vector3(0.3, -0.5, 0.0))
 	)
 	clip.key(
 		0.1,
 		Vector3(0.6, 1.05, -0.18),
-		Vector3(0, -0.14, 0.22),
-		BodyMoves.right(0.14, -0.22, 0.56, Vector3(0.3, 0.3, 0.9), Vector3(0.5, -0.45, 0.75)),
+		Vector3(0, -0.1, 0.22),
+		BodyMoves.right(0.2, -0.3, 0.74, Vector3(0.3, 0.8, 0.3), Vector3(0.42, -0.45, 0.8)),
 		BodyMoves.left(0.5, -0.2, -0.32, Vector3(0.3, -0.4, -0.5))
 	)
 	clip.key(
 		0.22,
 		Vector3(0.56, 1.05, -0.17),
-		Vector3(0, -0.13, 0.18),
-		BodyMoves.right(0.22, -0.34, 0.44, Vector3(0.4, 0.3, 0.8), Vector3(0.6, -0.5, 0.6)),
+		Vector3(0, -0.1, 0.18),
+		BodyMoves.right(0.36, -0.46, 0.56, Vector3(0.5, 0.8, 0.35), Vector3(0.6, -0.6, 0.5)),
 		BodyMoves.left(0.49, -0.22, -0.3, Vector3(0.3, -0.45, -0.4))
 	)
 	clip.key(
