@@ -25,6 +25,8 @@ const CAMERAS: Dictionary[String, Vector3] = {
 	"front": Vector3(1.25, 0.12, 0.35),
 	"back": Vector3(-1.2, 0.35, 0.3),
 	"close": Vector3(0.55, 0.1, 0.6),
+	"far": Vector3(-1.0, 0.5, 1.5),
+	"rear": Vector3(-0.8, 0.45, -1.1),
 	"high": Vector3(-0.7, 1.1, 0.9),
 }
 
@@ -156,7 +158,7 @@ func _tick(delta: float, body_view: bool) -> void:
 	if body_view:
 		var at := _actor.shown.global_position
 		if _value("still", "") == "":
-			_follow = Vector3(at.x, lerpf(_follow.y, at.y, 0.1), at.z)
+			_follow = Vector3(at.x, lerpf(_follow.y, at.y, 0.2), at.z)
 		_camera.position = _follow + CAMERAS[_value("cam", "side")] * _value("far", "1").to_float()
 		_camera.look_at(_follow + Vector3(0, -0.08, 0))
 

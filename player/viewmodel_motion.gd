@@ -42,11 +42,13 @@ const SMEAR_STEPS := 4
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
 const SMEAR_OUTER := Vector3(0.0, 0.78, 0.0)
 const TREMBLE := 0.0022
+## The first-person hand is drawn on this render layer.
+const VIEW_LAYER := 16
 
 var sway: HandSway
 var _player: Player
 var _arm: HandArm
-var _smear: HandSmear
+var _smear: BatSmear
 var _windup: ArmWindup
 var _move := Move.REST
 var _clip: HandClip
@@ -84,7 +86,7 @@ func _init(skeleton: Skeleton3D, windup: ArmWindup) -> void:
 	_windup = windup
 	_arm = HandArm.new(skeleton)
 	sway = HandSway.new(_player)
-	_smear = HandSmear.new()
+	_smear = BatSmear.new(VIEW_LAYER)
 	var camera := skeleton.get_parent().get_parent()
 	camera.add_child(_smear)
 	# The arm is placed by code alone; the clips it used to play would only cost time.
