@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://chykdi0qejj7u" path="res://main.gd" id="1_glv2v"]
 
-[sub_resource type="Environment" id="Environment_glv2v"]
+[ext_resource type="Environment" path="res://models/golden_hour.tres" id="2_golden"]
 
 [node name="Main" type="Node3D" unique_id=2029145128]
 script = ExtResource("1_glv2v")
@@ -10,14 +10,27 @@ script = ExtResource("1_glv2v")
 [node name="Prebuilds" type="Node" parent="." unique_id=934353633]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=488020019]
-environment = SubResource("Environment_glv2v")
+environment = ExtResource("2_golden")
 
-[node name="DirectionalLight3D" type="OmniLight3D" parent="." unique_id=369780710]
-transform = Transform3D(-0.6347009, 0.16703767, 0.7544887, 0.33345768, -0.8215758, 0.46240586, 0.69710886, 0.54507947, 0.46575493, 3.0017548, 2.4026408, 5.0169373)
-layers = 2
-light_indirect_energy = 1.495
-omni_range = 237.021
-omni_attenuation = 0.0
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.418879, 2.792527, 0)
+light_color = Color(1, 0.8, 0.58, 1)
+light_energy = 1.35
+light_angular_distance = 1.5
+light_cull_mask = 1048559
+shadow_enabled = true
+shadow_bias = 0.12
+shadow_normal_bias = 4.0
+shadow_blur = 1.6
+directional_shadow_mode = 1
+directional_shadow_max_distance = 38.0
+
+[node name="HandSun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.698132, -0.610865, 0)
+light_color = Color(1, 0.86, 0.7, 1)
+light_energy = 1.7
+light_cull_mask = 16
+sky_mode = 1
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="." unique_id=167306733]
 _spawnable_scenes = PackedStringArray("uid://bf5t8hhyuxhh1")
