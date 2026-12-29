@@ -7,16 +7,18 @@
 include <clay.scad>
 crack = 1.7;
 
-// A ball of 8 sides, a little flat at the poles.
-module ball(r) rotate(22.5) sphere(r, $fn = 8);
+// A ball of 8 sides with a flat belt and flat poles.
+module ball(r) rotate(22.5) rotate_extrude($fn = 8)
+	polygon([[0, -r], [r * 0.45, -r], [r * 0.85, -r * 0.7], [r * 1.02, -r * 0.25],
+		[r * 1.02, r * 0.25], [r * 0.85, r * 0.7], [r * 0.45, r], [0, r]]);
 
 part("shell") translate([0, 0, 8]) difference() {
-	ball(7.2);
-	ball(5.2);
+	scale([1, 1, 0.92]) ball(7);
+	ball(5);
 	cube([20, crack, 20], center = true);
 	cube([crack, 20, 20], center = true);
 	cube([20, 20, crack], center = true);
 }
-part("sky_glow") translate([0, 0, 8]) ball(6.2);
-part("shell_dark") translate([0, 0, 13.6]) post(2.6, 3.3, 2.7, 8, 0.6);
-part("sky_glow") translate([0, 0, 15.6]) post(2.2, 1.7, 1.3, 6, 0.5);
+part("sky_glow") translate([0, 0, 8]) ball(5.9);
+part("shell_dark") translate([0, 0, 13.6]) post(2.2, 3.3, 2.7, 8, 0.6);
+part("sky_glow") translate([0, 0, 15.2]) post(1.9, 1.7, 1.3, 6, 0.5);

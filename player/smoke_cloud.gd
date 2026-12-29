@@ -2,14 +2,13 @@ class_name SmokeCloud
 extends Node3D
 
 ## A smoke cloud filling SmokeThrow.cloud_box (a 1.5 m cube centred on the
-## landing cell's centre): a lumpy block VISUAL_SIZE across, a touch bigger
-## than the box. It is never rotated, so its flat sides stay parallel
-## to the cell walls; cartoon-shaded with flat grey blobs (smoke_cloud.gdshader). Opaque white, so nothing
-## behind it shows, and drawn from inside too, so a camera in the cloud sees
-## only white. It has no collision: players walk
-## through it and build in it. It pops out of the grenade, holds, then
-## shrinks away and frees itself. Every peer makes its own (player.gd
-## pop_smoke); purely visual, never sends RPCs.
+## landing cell's centre): clay puffs grown together over a solid block
+## (models/src/smoke_cloud.scad), a touch bigger than the box. It is never rotated, so its sides stay parallel to the cell walls.
+## Opaque, so nothing behind it shows, and drawn from inside too
+## (smoke_cloud.gdshader), so a camera in the cloud sees only a calm cream. It
+## has no collision: players walk through it and build in it. It pops out of
+## the grenade, holds, then shrinks away and frees itself. Every peer makes
+## its own (player.gd pop_smoke); purely visual, never sends RPCs.
 
 const WORLD_RENDER_LAYER := 1
 ## Seconds to pop out to full size, and to shrink away at the end.
@@ -17,11 +16,12 @@ const POP_TIME := 0.25
 const SHRINK_TIME := 0.6
 ## The size it pops out from and shrinks back to (share of full).
 const START_SCALE := 0.15
-## The block's size (metres): the box plus a little, so its lumps don't
-## leave the box's corners showing.
+## The cloud's nominal size (metres): the box plus a little. The solid block in it
+## is the box itself, and the puffs' tops stand up to 0.15 m out of the box.
 const VISUAL_SIZE := SmokeThrow.CLOUD_SIZE + 0.1
-## Mesh subdivisions per side, so the shader can lump it.
-const SUBDIVISIONS := 36
+## The size models/smoke_cloud.obj is made for.
+const MODEL_SIZE := 1.6
+const MESH := preload("res://models/smoke_cloud.obj")
 const SHADER := preload("res://player/smoke_cloud.gdshader")
 
 static var _material: ShaderMaterial
@@ -42,12 +42,7 @@ func pop(cell: Vector3, lifetime := SmokeThrow.CLOUD_TIME) -> void:
 	global_position = box.get_center()  # the landing cell's centre
 	global_basis = Basis.IDENTITY  # grid-aligned whatever the thrower faced
 	_body = MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE * VISUAL_SIZE
-	mesh.subdivide_width = SUBDIVISIONS
-	mesh.subdivide_height = SUBDIVISIONS
-	mesh.subdivide_depth = SUBDIVISIONS
-	_body.mesh = mesh
+	_body.mesh = MESH
 	_body.material_override = _shared_material()
 	_body.layers = WORLD_RENDER_LAYER
 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -73,7 +68,7 @@ func size_share() -> float:
 
 func _apply_scale() -> void:
 	if _body:
-		_body.scale = Vector3.ONE * size_share()
+		_body.scale = Vector3.ONE * size_share() * VISUAL_SIZE / MODEL_SIZE
 
 
 static func _shared_material() -> ShaderMaterial:
