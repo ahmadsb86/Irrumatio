@@ -3,7 +3,8 @@ extends Node3D
 
 ## A smoke cloud filling SmokeThrow.cloud_box (a 1.5 m cube centred on the
 ## landing cell's centre): clay puffs grown together over a solid block
-## (models/src/smoke_cloud.scad), a touch bigger than the box. It is never rotated, so its sides stay parallel to the cell walls.
+## (models/src/smoke_cloud.scad), a touch bigger than the box. It is never rotated,
+## so its sides stay parallel to the cell walls.
 ## Opaque, so nothing behind it shows, and drawn from inside too
 ## (smoke_cloud.gdshader), so a camera in the cloud sees only a calm cream. It
 ## has no collision: players walk through it and build in it. It pops out of
