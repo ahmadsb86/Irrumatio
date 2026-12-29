@@ -5,7 +5,7 @@ extends Node3D
 ## Spawn floors wear a mint and teal model of the same shape (visual only, every peer).
 
 const SPAWN_MESH: ArrayMesh = preload("res://models/spawn_floor.obj")
-const CLAY: StandardMaterial3D = preload("res://models/clay.tres")
+const CLAY: StandardMaterial3D = preload("res://models/clay_tile.tres")
 ## A little light of its own: the violet shade would turn plain mint slate blue.
 const SPAWN_GLOW := Color(0.05, 0.22, 0.15)
 const MESH_PATH := "CSGBakedMeshInstance3D"

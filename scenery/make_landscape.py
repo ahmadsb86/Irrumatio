@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
 sys.path.insert(0, str(MODELS))
 import build  # noqa: E402  (models/build.py)
+import plants  # noqa: E402  (scenery/plants.py)
 
 RNG = np.random.default_rng(11)
 MIDDLE = np.array([11.5, 0.0])  # of the arena, x and z
@@ -298,46 +299,7 @@ def drape(outline, land, colours, lift):
     return out, tint
 
 
-# ---- Trees and stones ----
-
-
-def plant():
-    """Where every small thing stands: model -> list of (basis, place, tint)."""
-    kinds = {k: [] for k in ("tree_coral", "land_tree_far", "land_tree_bare", "land_rock", "land_bush")}
-    limit = {"tree_coral": 60, "land_tree_far": 250, "land_tree_bare": 14, "land_rock": 70, "land_bush": 70}
-    taken = np.empty((0, 2))
-    for _ in range(9000):
-        a, r = RNG.uniform(0, math.tau), RNG.uniform(38, 235)
-        x, z = MIDDLE + r * np.array([math.cos(a), math.sin(a)])
-        clear = from_arena(x, z)
-        # The same woods seen from both ends.
-        wood = noise(abs(x - 11.5), z, 34, 60) + 0.5 * smooth(60, 110, r)
-        if clear < 30 or from_river(x, z) < 3 or np.hypot(x - 11.5, (z + 72) * 0.8) < 13:
-            continue
-        if any(np.hypot(x - px, z - pz) < 27 * s for _, px, pz, _, s, _ in ROCKS):
-            continue
-        roll = RNG.uniform()
-        if roll < 0.2:
-            kind, size, gap = "land_rock", RNG.uniform(0.8, 2.6), 5.0
-        elif roll < 0.36:
-            kind, size, gap = "land_bush", RNG.uniform(1.2, 2.4), 4.0
-        elif wood < 0.12:
-            continue
-        elif roll < 0.4:
-            kind, size, gap = "land_tree_bare", RNG.uniform(1.6, 2.3), 8.0
-        else:
-            kind = "tree_coral" if r < 100 else "land_tree_far"
-            size, gap = RNG.uniform(1.25, 2.1), 6.0
-        if kind in ("land_rock", "land_bush") and r > 130 or len(kinds[kind]) >= limit[kind]:
-            continue
-        if len(taken) and np.hypot(*(taken - [x, z]).T).min() < gap:
-            continue
-        taken = np.vstack([taken, [x, z]])
-        stretch = size * np.array([1, RNG.uniform(0.85, 1.2), 1])
-        warm = RNG.uniform(-1, 1)
-        tint = np.array([1.0, 0.95 + 0.12 * warm, 0.93 - 0.05 * warm]) * RNG.uniform(0.84, 1.0)
-        kinds[kind].append((*placed(stretch, RNG.uniform(0, math.tau), (x, 0, z)), tint))
-    return kinds
+# ---- Where plants stand ----
 
 
 def height_on(land, x, z):
@@ -363,30 +325,21 @@ def save(name, tris, colours):
 
 
 def scene(kinds):
-    head, subs, nodes = [], [], []
-    files = ["clay.tres", "clay_glow.tres", "land.obj", "land_glow.obj"] + [f"{k}.obj" for k in kinds]
+    """scenery/landscape.tscn: the ground, the water and, from plants.py, all that stands on it."""
+    head, subs, nodes = plants.scene_parts(kinds)
+    files = ["clay.tres", "clay_glow.tres", "land.obj", "land_glow.obj"]
+    own = []
     for i, f in enumerate(files, 1):
         kind = "Material" if f.endswith(".tres") else "ArrayMesh"
-        head.append(f'[ext_resource type="{kind}" path="res://models/{f}" id="{i}"]')
+        own.append(f'[ext_resource type="{kind}" path="res://models/{f}" id="{i}"]')
+    ground = []
     for name, mesh, material in (("Land", 3, 1), ("Glow", 4, 2)):
-        nodes.append(
+        ground.append(
             f'[node name="{name}" type="MeshInstance3D" parent="."]\n'
             f'material_override = ExtResource("{material}")\ncast_shadow = 0\nmesh = ExtResource("{mesh}")'
         )
-    for i, (kind, all_of) in enumerate(kinds.items(), 5):
-        numbers = [np.hstack([np.hstack([b, at[:, None]]).reshape(-1), tint, 1.0]) for b, at, tint in all_of]
-        text = ", ".join(f"{n:.4g}" for n in np.concatenate(numbers))
-        subs.append(
-            f'[sub_resource type="MultiMesh" id="{kind}"]\ntransform_format = 1\nuse_colors = true\n'
-            f'mesh = ExtResource("{i}")\ninstance_count = {len(all_of)}\nbuffer = PackedFloat32Array({text})'
-        )
-        nodes.append(
-            f'[node name="{"".join(w.title() for w in kind.removeprefix("land_").split("_"))}" '
-            f'type="MultiMeshInstance3D" parent="."]\nmaterial_override = ExtResource("1")\n'
-            f'cast_shadow = 0\nmultimesh = SubResource("{kind}")'
-        )
     root = '[node name="Landscape" type="Node3D"]'
-    text = "\n\n".join(["[gd_scene format=3]", "\n".join(head), *subs, root, *nodes]) + "\n"
+    text = "\n\n".join(["[gd_scene format=3]", "\n".join(own + head), *subs, root, *ground, *nodes]) + "\n"
     (ROOT / "scenery" / "landscape.tscn").write_text(text, newline="\n")
 
 
@@ -422,14 +375,14 @@ def main():
             shape, tint = load(f"{name}_glow")
             glow.append(shape @ basis.T + at)
             glow_tints.append(tint)
-    kinds = plant()
-    crown = {"tree_coral": 2.3, "land_tree_far": 2.1, "land_tree_bare": 2.0}
+    kinds = plants.plant(sys.modules[__name__])
     for kind, all_of in kinds.items():
         shape = load(kind)[0].reshape(-1, 3)
         for basis, at, _ in all_of:
             at[1] = height_on(land, at[0], at[2]) - 0.15
-            if kind != "land_bush":  # too low for one
-                shade(shape @ basis.T + at, at[1], crown.get(kind, 0) * basis[1, 1], 0.12)
+            crown = plants.KINDS[kind]["crown"]
+            if crown is not None:
+                shade(shape @ basis.T + at, at[1], crown * basis[1, 1], 0.12)
     parts.append(np.array(dark))
     tints.append(np.repeat(np.array(dark_tints)[:, None], 3, 1))
     print(f"ground {len(land)}, water {len(water)}, shadows {len(dark)}, " + str({k: len(v) for k, v in kinds.items()}))

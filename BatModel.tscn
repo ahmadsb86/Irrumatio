@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://jf8ybollx4l3"]
 
 [ext_resource type="ArrayMesh" path="res://models/bat.obj" id="mesh"]
-[ext_resource type="Material" path="res://models/clay.tres" id="clay"]
+[ext_resource type="Material" path="res://models/clay_print.tres" id="clay"]
 
 [node name="BatModel" type="Node3D"]
 

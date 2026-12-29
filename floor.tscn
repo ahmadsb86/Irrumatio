@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://djf6j0nbsbui1" path="res://floor.gd" id="1_cgngl"]
 [ext_resource type="ArrayMesh" path="res://models/floor.obj" id="mesh"]
-[ext_resource type="Material" path="res://models/clay.tres" id="clay"]
+[ext_resource type="Material" path="res://models/clay_tile.tres" id="clay"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
 size = Vector3(1, 0.1, 1)

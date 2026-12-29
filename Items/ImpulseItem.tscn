@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="ArrayMesh" path="res://models/impulse_grenade.obj" id="mesh"]
-[ext_resource type="Material" path="res://models/clay.tres" id="clay"]
+[ext_resource type="Material" path="res://models/clay_print.tres" id="clay"]
 [ext_resource type="ArrayMesh" path="res://models/impulse_grenade_glow.obj" id="glow_mesh"]
 [ext_resource type="Material" path="res://models/clay_glow.tres" id="glow"]
 

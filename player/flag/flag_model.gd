@@ -14,7 +14,7 @@ const POLE_HEIGHT := 0.95
 ## Cream, like the knob. The teleport markers' poles use it too.
 const POLE_COLOR := Color(0.95, 0.875, 0.77)
 const POLE_MESH: Mesh = preload("res://models/flag_pole.obj")
-const POLE_MATERIAL: Material = preload("res://models/clay.tres")
+const POLE_MATERIAL: Material = preload("res://models/clay_print.tres")
 ## Cloth length along X and height, and how deep the swallowtail cuts in (metres).
 const CLOTH_SIZE := Vector2(0.52, 0.34)
 const CLOTH_NOTCH := 0.14
