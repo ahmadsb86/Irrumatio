@@ -106,8 +106,8 @@ static func apply_action(player: Player, action: Array) -> void:
 	# looking (the build ray still points where it did after the last physics
 	# tick, as in the game).
 	for pair: Array in [
-		[ReplayClip.BIT_EQUIP_BAT, KEY_1],
-		[ReplayClip.BIT_EQUIP_BUILD, KEY_2],
+		[ReplayClip.BIT_EQUIP_BAT, HeldItems.KEYS[HeldItems.BAT]],
+		[ReplayClip.BIT_EQUIP_BUILD, HeldItems.KEYS[player.build_controller.last_build]],
 		[ReplayClip.BIT_EQUIP_SMOKE, HeldItems.KEYS[HeldItems.SMOKE]],
 		[ReplayClip.BIT_EQUIP_IMPULSE, HeldItems.KEYS[HeldItems.IMPULSE]]
 	]:

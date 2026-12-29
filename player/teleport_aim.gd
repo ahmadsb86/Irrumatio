@@ -37,7 +37,8 @@ func aimed_floor() -> Variant:
 ## Where the held piece would go now, or null.
 func place_cell() -> Variant:
 	var cell: Variant = aimed_floor()
-	if cell == null or player.held_items.teleports_left() == 0:
+	var held := player.held_items
+	if cell == null or not HeldItems.is_teleport(held.equipped) or held.count(held.equipped) == 0:
 		return null
 	var world := TeleportWorld.of(player.get_tree())
 	var ok := world.can_place(cell as Vector3, _peer(), BuildWorld.of(player.get_tree()))
@@ -57,7 +58,7 @@ func lift_cell() -> Variant:
 func update(held: bool) -> void:
 	var place: Variant = place_cell() if held else null
 	var lift: Variant = lift_cell() if held else null
-	var kind := player.held_items.teleport_kind
+	var kind := player.held_items.equipped
 	if [place, lift, kind] == _shown:
 		return
 	_shown = [place, lift, kind]

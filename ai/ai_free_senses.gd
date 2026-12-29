@@ -17,7 +17,7 @@ static func snapshot(tree: SceneTree, me: Player, other: Player, game: Dictionar
 	own["has_bat"] = me.has_bat
 	own["charge_time"] = float(input.get("_charge_time")) if input != null else -1.0
 	var ci: Variant = input.get("_charge_item") if input != null else HeldItems.BAT
-	own["charge_item"] = maxi(0, HeldItems.ORDER.find(str(ci)))
+	own["charge_item"] = ReplayClip.ITEM_NUMBERS.get(str(ci), 0)
 	own["eye"] = AiSenses._v(me.camera.global_position)
 	own["bat_fly"] = me.has_node("ThrownBat")
 	own["gren_fly"] = me.has_node("ThrownSmoke") or me.has_node("ThrownImpulse")

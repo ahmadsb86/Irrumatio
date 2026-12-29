@@ -33,7 +33,10 @@ const PENDING_TIME := 0.5
 var player: Player
 var build_ray: RayCast3D
 var preview: BuildPreview
-var last_build: String = FLOOR  # piece the build tool's primary click builds
+var last_build: String = FLOOR  # the piece in hand (HeldItems), or the last one that was
+## The primary button now held went down with a piece in hand. Without this, one
+## held since placing the last teleport would go on to lay floors.
+var attack_builds := false
 var grounded_time := 0.0  # seconds the player has been standing on the ground
 ## What the preview found this physics frame ({} when nothing). Drag-building
 ## reuses it, so holding the button adds no placement search of its own.
@@ -181,7 +184,7 @@ func _held_kind(build_tool_held: bool) -> String:
 		return FLOOR
 	if player.movement.keys.action("ramp"):
 		return RAMP
-	if build_tool_held and player.movement.keys.action("attack"):
+	if build_tool_held and attack_builds and player.movement.keys.action("attack"):
 		return last_build
 	return ""
 

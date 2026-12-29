@@ -9,11 +9,13 @@ extends RefCounted
 ## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
 ## draws back); releasing it throws. With a grenade out (smoke or impulse),
 ## holding the attack button charges its throw the same way; with the smoke,
-## HEAVY_BUTTON drops one on the cell the player stands in. With a teleport out,
+## HEAVY_BUTTON drops one on the cell the player stands in. With a floor or a
+## ramp out, the attack button builds it. With a teleport out,
 ## the attack button places it and HEAVY_BUTTON picks one of your own
 ## back up. Any stun stops building; a heavy stun also
-## stops swinging and throwing. Building is on mouse buttons only (the floor
-## and ramp actions); HeldItems.KEYS and the mouse wheel switch items. SHOP_KEY opens and
+## stops swinging and throwing. The floor and ramp actions (mouse buttons) take
+## that piece out and build it in one press; HeldItems.KEYS and the mouse wheel
+## switch items (HeldItems has the rules). SHOP_KEY opens and
 ## closes the buy screen, which takes everything here while it is open (blocked).
 
 const MOUSE_SENSITIVITY := 0.1
@@ -70,9 +72,7 @@ func handle(event: InputEvent) -> void:
 	var held_items := player.held_items
 	if key and key.is_pressed() and not key.echo:
 		var item: Variant = HeldItems.KEYS.find_key(key.keycode)
-		if item == HeldItems.TELEPORT and held_items.equipped == HeldItems.TELEPORT:
-			held_items.next_teleport()  # its key again: the next kind
-		elif item != null:
+		if item != null:
 			held_items.equip(item as String)
 	if mouse_button and mouse_button.pressed:
 		if mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -90,17 +90,18 @@ func handle(event: InputEvent) -> void:
 	if _charge_item != HeldItems.BAT and event.is_action_released("attack"):
 		_release_throw()
 
-	# Floor / ramp buttons: switch to the build tool and build right away.
+	# Floor / ramp buttons: take that piece out and build it right away.
 	if event.is_action_pressed("floor"):
 		player._build_now(BuildController.FLOOR)
 	elif event.is_action_pressed("ramp"):
 		player._build_now(BuildController.RAMP)
 	elif event.is_action_pressed("attack"):
-		if held_items.equipped == HeldItems.BUILD:
-			player._build_now(player.build_controller.last_build)  # primary click builds the selected piece
+		player.build_controller.attack_builds = HeldItems.is_build(held_items.equipped)
+		if HeldItems.is_build(held_items.equipped):
+			player._build_now(held_items.equipped)
 		elif held_items.equipped == HeldItems.SMOKE or held_items.equipped == HeldItems.IMPULSE:
 			_start_charge(held_items.equipped)  # hold to charge, release to throw
-		elif held_items.equipped == HeldItems.TELEPORT:
+		elif HeldItems.is_teleport(held_items.equipped):
 			player._place_teleport()
 		else:
 			_try_swing(false)
@@ -110,7 +111,7 @@ func handle(event: InputEvent) -> void:
 		elif held_items.equipped == HeldItems.SMOKE and held_items.can_throw() and not is_charging():
 			if not player.is_heavy_stunned():
 				player._drop_smoke()  # a cloud on the cell you stand in
-		elif held_items.equipped == HeldItems.TELEPORT:
+		elif HeldItems.is_teleport(held_items.equipped):
 			player._lift_teleport()
 
 

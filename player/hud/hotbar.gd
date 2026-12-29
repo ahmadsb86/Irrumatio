@@ -1,29 +1,26 @@
 class_name Hotbar
 extends Control
 
-## Item slots at the bottom of the screen, each with its key: bat (or fists
-## without one), build tool, smoke grenades, impulse grenades (with how many
-## are left) and teleport pieces (one slot: the kind in hand and its count).
-## Flat slots with grey silhouette icons of the held
+## Item slots at the bottom of the screen, one per HeldItems.ORDER, each with its
+## key and, for what runs out, how many are left: bat (or fists without one),
+## floor, ramp, the three teleport pieces, impulse and smoke grenades. What there
+## is none of is dim. Flat slots with grey silhouette icons of the held
 ## models (rendered once by IconRenderer); the held slot lifts and turns mint,
 ## and a small label above the bar names it on every change. Owning peer only.
 
-const SLOT_SIZE := Vector2(96, 58)
+const SLOT_SIZE := Vector2(80, 58)
 const ICON_SIZE := 128
-const ICON_RECT := Rect2(18, 3, 62, 46)
-## The build tool is drawn smaller than the bat, so it doesn't read as long.
-const BUILD_ICON_RECT := Rect2(25, 8, 48, 36)
-## The grenade is small and round: drawn smaller still.
-const SMOKE_ICON_RECT := Rect2(30, 10, 38, 32)
-const TELEPORT_ICON_RECT := Rect2(31, 9, 36, 34)
-const SLOT_NAMES: Array[String] = ["BAT", "BUILD", "SMOKE", "IMPULSE", "CROSS"]
-## SLOT_NAMES.size(), as a constant for layouts beside the bar.
-const SLOT_COUNT := 5
-## Slots that show a count of what is left.
-const SMOKE_SLOT := 2
-const IMPULSE_SLOT := 3
-const TELEPORT_SLOT := 4
+const ICON_RECT := Rect2(10, 3, 62, 46)
+const BUILD_ICON_RECT := Rect2(18, 7, 46, 38)
+## The grenades are small and round: drawn smaller still.
+const GRENADE_ICON_RECT := Rect2(22, 10, 38, 32)
+const TELEPORT_ICON_RECT := Rect2(20, 6, 42, 40)
+## HeldItems.ORDER.size(), as a constant for layouts beside the bar.
+const SLOT_COUNT := 8
 const GAP := 6
+## How a floor and a ramp are looked at for their icons (degrees).
+const PIECE_YAW := 30.0
+const PIECE_PITCH := -28.0
 const BOTTOM_MARGIN := 22.0
 const LIFT := 5.0
 const ANIM_TIME := 0.14
@@ -34,23 +31,18 @@ const FISTS_TINT := Color(1.0, 1.0, 1.0, 0.25)
 const TOP_LINE := 2
 
 const BAT_MODEL := preload("res://Items/BatItem.tscn")
-const BUILD_TOOL_MODEL := preload("res://Items/BuildToolItem.tscn")
+const FLOOR_MODEL := preload("res://floor.tscn")
+const RAMP_MODEL := preload("res://Ramp.tscn")
 const SMOKE_MODEL := preload("res://Items/SmokeItem.tscn")
 const IMPULSE_MODEL := preload("res://Items/ImpulseItem.tscn")
 
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
 var _names: Array[Label] = []
-## Grenade slot index -> its "xN" label.
-var _counts: Dictionary = {}
+## Item -> its "xN" label, for what runs out.
+var _counts: Dictionary[String, Label] = {}
 var _toast: Label
 var _toast_tween: Tween
-var _bat_icon: Texture2D
-var _build_icon: Texture2D
-var _smoke_icon: Texture2D
-var _impulse_icon: Texture2D
-## Teleport kind -> its icon.
-var _teleport_icons: Dictionary[String, Texture2D] = {}
 var _selected := -1
 var _shown_key := ""
 
@@ -62,19 +54,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_bat_icon = IconRenderer.render(self, BAT_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
-	_build_icon = IconRenderer.render(self, BUILD_TOOL_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
-	_smoke_icon = IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 0.0)
-	_impulse_icon = IconRenderer.render(self, IMPULSE_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 0.0)
-	for kind in TeleportPiece.KINDS:
-		_teleport_icons[kind] = IconRenderer.render(self, TeleportModel.scene(kind), ICON_SIZE, 0.0, -10.0)
-	for i in SLOT_NAMES.size():
-		_add_slot(i)
-	for slot_index: int in [SMOKE_SLOT, IMPULSE_SLOT, TELEPORT_SLOT]:
-		var count := HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
-		count.position = Vector2(SLOT_SIZE.x - 26, 3)
-		_slots[slot_index].add_child(count)
-		_counts[slot_index] = count
+	for item in HeldItems.ORDER:
+		_add_slot(item)
 	_toast = HudStyle.caps(12, HudStyle.TEXT)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
@@ -85,21 +66,24 @@ func _ready() -> void:
 
 ## Call once per frame with what the player holds and has left.
 func update(items: HeldItems) -> void:
-	var has_bat := items.has_bat
-	var kind := items.teleport_kind
-	var selected := maxi(HeldItems.ORDER.find(items.equipped), 0)
-	var counts: Array[int] = [items.smoke_left, items.impulse_left, items.teleports_left()]
-	var key := "%s|%s|%s|%s" % [items.equipped, has_bat, counts, kind]
+	var counts: Array[int] = []
+	var usable: Array[bool] = []
+	for item in HeldItems.ORDER:
+		counts.append(items.count(item))
+		usable.append(counts[-1] != 0 and (item != HeldItems.BAT or items.has_bat))
+	var key := "%s|%s|%s" % [items.equipped, usable, counts]
 	if key == _shown_key:
 		return
 	var first := _shown_key.is_empty()
 	_shown_key = key
-	_icons[0].modulate = Color.WHITE if has_bat else FISTS_TINT
-	_names[0].text = "BAT" if has_bat else "FISTS"
-	_names[TELEPORT_SLOT].text = kind.to_upper()
-	_icons[TELEPORT_SLOT].texture = _teleport_icons[kind]
-	for i in counts.size():
-		_show_count(SMOKE_SLOT + i, counts[i])
+	_names[0].text = "BAT" if items.has_bat else "FISTS"
+	for i in _slots.size():
+		_icons[i].modulate = Color.WHITE if usable[i] else FISTS_TINT
+		if counts[i] >= 0:
+			var count := _counts[HeldItems.ORDER[i]]
+			count.text = "x%d" % counts[i]
+			count.modulate = _icons[i].modulate
+	var selected := HeldItems.ORDER.find(items.equipped)
 	if selected != _selected:
 		_selected = selected
 		for i in _slots.size():
@@ -108,7 +92,7 @@ func update(items: HeldItems) -> void:
 		_show_toast(_names[selected].text)
 
 
-func _add_slot(index: int) -> void:
+func _add_slot(item: String) -> void:
 	var slot := Panel.new()
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.size = SLOT_SIZE
@@ -120,32 +104,50 @@ func _add_slot(index: int) -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.material = HudStyle.icon_material()
-	var rects: Array[Rect2] = [ICON_RECT, BUILD_ICON_RECT, SMOKE_ICON_RECT, SMOKE_ICON_RECT, TELEPORT_ICON_RECT]
-	var textures: Array[Texture2D] = [
-		_bat_icon, _build_icon, _smoke_icon, _impulse_icon, _teleport_icons[TeleportPiece.CROSS]
-	]
-	icon.position = rects[index].position
-	icon.size = rects[index].size
-	icon.texture = textures[index]
+	var rect := _icon_rect(item)
+	icon.position = rect.position
+	icon.size = rect.size
+	icon.texture = _icon_of(item)
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
-	number.text = OS.get_keycode_string(HeldItems.KEYS[HeldItems.ORDER[index]])
+	number.text = OS.get_keycode_string(HeldItems.KEYS[item])
 	number.position = Vector2(7, 3)
 	slot.add_child(number)
 	var item_name := HudStyle.caps(9)
-	item_name.text = SLOT_NAMES[index]
+	item_name.text = item.to_upper()
 	item_name.position = Vector2(7, SLOT_SIZE.y - 16)
 	slot.add_child(item_name)
 	_slots.append(slot)
 	_icons.append(icon)
 	_names.append(item_name)
+	if HeldItems.runs_out(item):
+		var count := HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
+		count.position = Vector2(SLOT_SIZE.x - 24, 3)
+		slot.add_child(count)
+		_counts[item] = count
 
 
-func _show_count(slot_index: int, left: int) -> void:
-	var count := _counts[slot_index] as Label
-	count.text = "x%d" % left
-	count.modulate = Color.WHITE if left > 0 else FISTS_TINT
-	_icons[slot_index].modulate = Color.WHITE if left > 0 else FISTS_TINT
+func _icon_of(item: String) -> Texture2D:
+	if HeldItems.is_teleport(item):
+		return IconRenderer.render(self, TeleportModel.scene(item), ICON_SIZE, 0.0, -10.0)
+	match item:
+		HeldItems.FLOOR:
+			return IconRenderer.render(self, FLOOR_MODEL, ICON_SIZE, PIECE_YAW, PIECE_PITCH)
+		HeldItems.RAMP:
+			return IconRenderer.render(self, RAMP_MODEL, ICON_SIZE, PIECE_YAW, PIECE_PITCH)
+		HeldItems.SMOKE:
+			return IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0)
+		HeldItems.IMPULSE:
+			return IconRenderer.render(self, IMPULSE_MODEL, ICON_SIZE, 90.0, -10.0)
+	return IconRenderer.render(self, BAT_MODEL, ICON_SIZE, 90.0, -10.0, 1.0, 45.0)
+
+
+static func _icon_rect(item: String) -> Rect2:
+	if HeldItems.is_teleport(item):
+		return TELEPORT_ICON_RECT
+	if HeldItems.is_build(item):
+		return BUILD_ICON_RECT
+	return ICON_RECT if item == HeldItems.BAT else GRENADE_ICON_RECT
 
 
 func _layout() -> void:

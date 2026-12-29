@@ -109,7 +109,7 @@ func set_teleport_stock(data: Array) -> void:
 	teleport_stock = _from_data(data)
 	var items := _held_items_or_null()
 	if items:
-		items.set_teleport_counts(_stock_counts())
+		items.set_teleports(_stock_counts(), teleports_owned())
 
 
 func _stock_counts() -> Dictionary[String, int]:
