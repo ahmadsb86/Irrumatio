@@ -5,7 +5,7 @@ extends RefCounted
 ## that feet and hands end up exactly where the pose wants them (two-bone IK, solved
 ## with the law of cosines). Writes the skeleton's bones, nothing else.
 
-const Part := BodyPose.Part
+const PART := BodyPose.Part
 const SIDES: Array[String] = [".l", ".r"]
 ## A limb never quite straightens: the last few percent would snap.
 const REACH := 0.985
@@ -33,15 +33,15 @@ func _init(p_skeleton: Skeleton3D) -> void:
 func draw(pose: BodyPose) -> void:
 	var p := pose.parts
 	_now[_bone["root"]] = Transform3D.IDENTITY
-	var hips := Basis.from_euler(p[Part.HIPS_TURN])
-	_put("hips", Transform3D(hips, _rest["hips"].origin + p[Part.HIPS]))
-	_put("spine", _follow("hips", "spine", hips * Basis.from_euler(p[Part.SPINE_TURN])))
-	var chest_turn := _now[_bone["spine"]].basis * Basis.from_euler(p[Part.CHEST_TURN])
+	var hips := Basis.from_euler(p[PART.HIPS_TURN])
+	_put("hips", Transform3D(hips, _rest["hips"].origin + p[PART.HIPS]))
+	_put("spine", _follow("hips", "spine", hips * Basis.from_euler(p[PART.SPINE_TURN])))
+	var chest_turn := _now[_bone["spine"]].basis * Basis.from_euler(p[PART.CHEST_TURN])
 	_put("chest", _follow("spine", "chest", chest_turn))
-	_put("head", _follow("chest", "head", Basis.from_euler(p[Part.HEAD_TURN])))
+	_put("head", _follow("chest", "head", Basis.from_euler(p[PART.HEAD_TURN])))
 	for side in 2:
-		_draw_leg(SIDES[side], p[Part.FOOT_L + side], p[Part.SOLE_L + side], p[Part.HIPS_TURN].y)
-		_draw_arm(SIDES[side], Part.HAND_L if side == 0 else Part.HAND_R, p)
+		_draw_leg(SIDES[side], p[PART.FOOT_L + side], p[PART.SOLE_L + side], p[PART.HIPS_TURN].y)
+		_draw_arm(SIDES[side], PART.HAND_L if side == 0 else PART.HAND_R, p)
 
 
 func _draw_leg(side: String, at: Vector3, sole: Vector3, hips_yaw: float) -> void:

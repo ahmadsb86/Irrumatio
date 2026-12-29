@@ -135,9 +135,27 @@ static func punch(second: bool) -> BodyClip:
 	var wide := 0.2 if second else 0.0
 	var keys: Array[Array] = [
 		[0.0, Vector3(-0.06, -0.8, 0.0), Vector3(0, 0, -0.05), Vector3(-0.38 - wide, -0.1, 0.02), Vector3(0.1, 0.1, 1)],
-		[0.05, Vector3(0.16, 0.75, 0.0), Vector3(0, -0.05, 0.16), Vector3(-0.04, 0.03, 0.62), Vector3(0.2 + wide * 3.0, 0, 1)],
-		[0.09, Vector3(0.2, 0.92, 0.0), Vector3(0, -0.06, 0.18), Vector3(0.05 + wide, 0.04, 0.61), Vector3(0.3 + wide * 4.0, 0, 1)],
-		[0.16, Vector3(0.17, 0.82, 0.0), Vector3(0, -0.05, 0.16), Vector3(0.03 + wide, 0.0, 0.58), Vector3(0.3 + wide * 3.0, 0, 1)],
+		[
+			0.05,
+			Vector3(0.16, 0.75, 0.0),
+			Vector3(0, -0.05, 0.16),
+			Vector3(-0.04, 0.03, 0.62),
+			Vector3(0.2 + wide * 3.0, 0, 1)
+		],
+		[
+			0.09,
+			Vector3(0.2, 0.92, 0.0),
+			Vector3(0, -0.06, 0.18),
+			Vector3(0.05 + wide, 0.04, 0.61),
+			Vector3(0.3 + wide * 4.0, 0, 1)
+		],
+		[
+			0.16,
+			Vector3(0.17, 0.82, 0.0),
+			Vector3(0, -0.05, 0.16),
+			Vector3(0.03 + wide, 0.0, 0.58),
+			Vector3(0.3 + wide * 3.0, 0, 1)
+		],
 		[LIGHT_LENGTH, Vector3.ZERO, Vector3.ZERO, Vector3(-0.26, -0.18, 0.4), Vector3(0.3, 0.5, 0.8)],
 	]
 	for one in keys:
@@ -300,13 +318,7 @@ static func place() -> BodyClip:
 		_right(-0.17, -0.16, 0.56, Vector3(0, 0.55, 0.85), Vector3(0.1, -0.2, 1)),
 		left
 	)
-	clip.key(
-		0.34,
-		Vector3.ZERO,
-		Vector3.ZERO,
-		_right(-0.36, -0.3, 0.38, Vector3(0, 1, 0.1), Vector3(0, 0, 1)),
-		left
-	)
+	clip.key(0.34, Vector3.ZERO, Vector3.ZERO, _right(-0.36, -0.3, 0.38, Vector3(0, 1, 0.1), Vector3(0, 0, 1)), left)
 	return clip
 
 

@@ -7,7 +7,7 @@ extends RefCounted
 ## body has moved or turned away from it. So nothing ever slides, and starts, stops and
 ## turns look after themselves. Works in the figure's units (see BodyPose).
 
-const Part := BodyPose.Part
+const PART := BodyPose.Part
 ## Below this speed (units a second) the body stands.
 const STAND_SPEED := 0.9
 ## Whole cycles (two steps) a second: standing start, for each unit a second, and at most.
@@ -135,8 +135,8 @@ func draw(pose: BodyPose, frame: Transform3D, velocity: Vector3, facing: float) 
 				sole.x = 0.35 * sin(PI * share)
 			var under := into * _on_ground(frame * Vector3(at.x, 0.0, at.z))
 			at.y += under.y * share
-		pose.parts[Part.FOOT_L + side] = at
-		pose.parts[Part.SOLE_L + side] = sole
+		pose.parts[PART.FOOT_L + side] = at
+		pose.parts[PART.SOLE_L + side] = sole
 
 
 ## Both feet are off the ground from now on.
