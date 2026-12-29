@@ -2,13 +2,16 @@ class_name PauseMenu
 extends CanvasLayer
 
 ## Escape during a game: the host's addresses (a click copies one), mouse sensitivity,
-## volumes, fullscreen, leave. The game goes on behind it. One per machine, made by
+## volumes, camera shake, fullscreen, leave. The game goes on behind it. One per machine, made by
 ## Main, which does the leaving; PlayerInput opens and closes it.
 
 signal leave_pressed
 
 const GROUP := "pause_menu"
 const WIDTH := 340.0
+## Two buttons on one line.
+const GAP := 10.0
+const HALF := (WIDTH - GAP) / 2.0
 const SCRIM := Color(0.0, 0.0, 0.0, 0.5)
 const TOP_LAYER := 50
 const COPIED_TIME := 1.0
@@ -94,7 +97,7 @@ func _build() -> void:
 	_add_volume(column, "Volume", SoundSettings.ALL, unit)
 	_add_volume(column, "Music", SoundSettings.MUSIC, unit)
 	_add_volume(column, "Effects", SoundSettings.EFFECTS, unit)
-	_add_button(column, "Fullscreen", unit, func() -> void: Settings.toggle_fullscreen(get_window()))
+	_add_view(column, unit)
 	_add_button(column, "Resume", unit, _resume)
 	_add_button(column, "Leave", unit, leave_pressed.emit)
 
@@ -105,6 +108,29 @@ func _add_volume(column: VBoxContainer, text: String, kind: String, unit: float)
 		SoundSettings.set_volume(kind, value)
 		return _percent(value)
 	column.add_child(MenuKit.slider_row(text, slider, _percent(slider.value), unit, changed))
+
+
+# Side by side, so a host with many addresses still has it all on screen.
+func _add_view(column: VBoxContainer, unit: float) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(GAP * unit))
+	column.add_child(row)
+	var fullscreen := MenuKit.button("Fullscreen", unit)
+	fullscreen.pressed.connect(func() -> void: Settings.toggle_fullscreen(get_window()))
+	var shake := MenuKit.button(_shake_text(), unit)
+	shake.pressed.connect(
+		func() -> void:
+			Settings.toggle_shake()
+			shake.text = _shake_text()
+	)
+	for button: Button in [fullscreen, shake]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.x = roundf(HALF * unit)
+		row.add_child(button)
+
+
+func _shake_text() -> String:
+	return "Camera shake on" if FeelCamera.shake_on else "Camera shake off"
 
 
 func _percent(value: float) -> String:
