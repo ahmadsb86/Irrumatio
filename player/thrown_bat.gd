@@ -30,7 +30,7 @@ const MODEL_MIDDLE := 0.37
 ## the way the hand holds it (radians), and joins its true flight within this long
 ## (seconds). Looks only.
 const JOIN_TIME := 0.1
-const GRIP := Vector3(0.31, 0.03, -0.3)
+const GRIP := Vector3(0.28, 0.03, -0.3)
 const GRIP_TILT := Vector3(-0.1, 0.0, 0.12)
 ## So close to the eye its shadow would streak over the floor: it comes with this age.
 const SHADOW_AGE := 0.08

@@ -25,7 +25,7 @@ const SHOULDER := Vector3(0.36, -0.42, -0.14)
 ## How much the forearm goes on in the hand's own line instead of toward the shoulder.
 const WRIST_STIFFNESS := 0.45
 ## A wrist bends no further than this (radians); past it the elbow comes round instead.
-const WRIST_MOST := 0.65
+const WRIST_MOST := 0.42
 
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}

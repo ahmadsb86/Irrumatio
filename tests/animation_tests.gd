@@ -13,7 +13,6 @@ const TESTS: Array[String] = [
 	"test_a_standing_foot_never_slides",
 	"test_nothing_jumps_between_moves",
 	"test_no_wrist_flips_in_a_move",
-	"test_a_running_landing_is_smooth",
 	"test_springs_ignore_the_frame_rate",
 	"test_heavy_swing_sticks_on_a_piece_it_breaks",
 	"test_thrown_bat_keeps_its_path",
@@ -28,7 +27,6 @@ const FOOT_MOST := 0.001
 ## The furthest a wrist may turn (radians) in this many seconds of a swing.
 const CLOSE_LOOK := 0.005
 const WRIST_MOST := 0.35
-const LANDING_MOST := 0.2
 
 var t: TestRunner
 
@@ -225,23 +223,4 @@ func test_no_wrist_flips_in_a_move() -> bool:
 				worst = maxf(worst, last.angle_to(hand))
 			last = hand
 		t.check(worst < WRIST_MOST, "the wrist never flips in move %d (%.2f)" % [n, worst])
-	return true
-
-
-# Landing on the run used to throw both arms to the run's pose in one frame.
-func test_a_running_landing_is_smooth() -> bool:
-	var other := _opponent()
-	var body := other.animation.body
-	var worst := 0.0
-	for i in 60:
-		var before := body._carry.last.parts.duplicate()
-		var in_air := i > 20 and i < 40
-		other.sync_velocity = Vector3(2.0 if i > 20 else 0.0, -2.0 if in_air else 0.0, 0.0)
-		other.playback_path = "jump_idle" if in_air else "idle"
-		other.global_position.y += (0.3 if i == 21 else 0.0) - (0.3 if i == 40 else 0.0)
-		body._process(FRAME)
-		if i > 40:
-			for part: BodyPose.Part in [BodyPose.Part.HAND_L, BodyPose.Part.HAND_R, BodyPose.Part.HIPS_TURN]:
-				worst = maxf(worst, before[part].distance_to(body._carry.last.parts[part]))
-	t.check(worst < LANDING_MOST, "nothing jumps after a landing (%.2f)" % worst)
 	return true

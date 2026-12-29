@@ -23,12 +23,22 @@ const PITCH_LIMIT_DEG := 89.9
 const HEAVY_BUTTON := MOUSE_BUTTON_RIGHT
 const THROW_KEY := KEY_F
 const SHOP_KEY := KEY_C
+## A swing clicked this long (seconds) before the last one's cooldown ends is
+## kept and comes the moment it does, never sooner.
+const SWING_BUFFER := 0.08
 
 var player: Player
 ## Time.get_ticks_msec() of the last swing or throw, for the HUD's hit
 ## markers (CombatWatcher); -1 before the first.
 var last_attack_ms := -1
+## Whether that was a heavy swing (a throw is not).
+var last_attack_heavy := false
 var _can_attack := true
+var _cooldown_ends_ms := 0
+## A click waiting for the cooldown, and the item it was made with.
+var _swing_kept := false
+var _kept_heavy := false
+var _kept_item := HeldItems.BAT
 ## Seconds the throw button has been held; negative while not charging.
 var _charge_time := -1.0
 ## The item being charged (HeldItems.BAT or SMOKE).
@@ -80,7 +90,7 @@ func handle(event: InputEvent) -> void:
 		elif mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
 			held_items.cycle(-1)
 	if held_items.equipped != _charge_item or not held_items.can_throw() or player.is_heavy_stunned():
-		cancel_charge()  # switched away from what was charging, or heavy-stunned
+		_charge_time = -1.0  # switched away from what was charging, or heavy-stunned
 	if key and key.keycode == THROW_KEY and not key.echo:
 		if key.pressed and held_items.has_bat and not is_charging():
 			held_items.equip(HeldItems.BAT)
@@ -149,6 +159,8 @@ func _handle_shop_key(key: InputEventKey) -> bool:
 
 ## Call every frame (owning peer only): grows the charge and draws the arm back.
 func tick(delta: float) -> void:
+	if not _may_swing_kept():
+		_swing_kept = false
 	if is_charging():
 		_charge_time += delta
 	var drawn := maxf(charge(), 0.0)
@@ -171,11 +183,13 @@ func _start_charge(item: String) -> void:
 		return
 	_charge_item = item
 	_charge_time = 0.0
+	_swing_kept = false
 
 
-## Drops a throw being charged (switching away, a stun, a respawn).
+## Drops a throw being charged and a click being kept (the shop, a stun, a respawn).
 func cancel_charge() -> void:
 	_charge_time = -1.0
+	_swing_kept = false
 
 
 func _release_throw() -> void:
@@ -184,6 +198,7 @@ func _release_throw() -> void:
 	var power := BatThrow.charge_fraction(_charge_time)
 	cancel_charge()
 	last_attack_ms = Time.get_ticks_msec()
+	last_attack_heavy = false
 	player.held_items.motion.play_throw()
 	if _charge_item == HeldItems.SMOKE:
 		player._throw_smoke(power)
@@ -194,8 +209,22 @@ func _release_throw() -> void:
 
 
 func _try_swing(heavy: bool) -> void:
-	if _can_attack and not is_charging() and not player.is_heavy_stunned():
+	if is_charging() or player.is_heavy_stunned():
+		return
+	if _can_attack:
 		_swing(heavy)
+	elif player.movement.bhop_enabled and _cooldown_ends_ms - Time.get_ticks_msec() <= int(SWING_BUFFER * 1000.0):
+		# Not for replays and bots (they turn bhop_enabled off): the simulator loses these clicks.
+		_swing_kept = true
+		_kept_heavy = heavy
+		_kept_item = player.held_items.equipped
+
+
+# False once anything happened that a kept click must not outlive.
+func _may_swing_kept() -> bool:
+	if not _swing_kept or blocked() or player.movement.respawn_left > 0.0:
+		return false
+	return player.held_items.equipped == _kept_item and not is_charging() and not player.is_heavy_stunned()
 
 
 func _swing(heavy: bool) -> void:
@@ -205,7 +234,13 @@ func _swing(heavy: bool) -> void:
 	else:
 		player.held_items.motion.play_stab()  # a quick poke
 	_can_attack = false
+	_swing_kept = false
 	last_attack_ms = Time.get_ticks_msec()
+	last_attack_heavy = heavy
+	_cooldown_ends_ms = last_attack_ms + int(AttackRules.cooldown(heavy) * 1000.0)
 	player.perform_attack_attempt(heavy)
 	await player.get_tree().create_timer(AttackRules.cooldown(heavy)).timeout
 	_can_attack = true
+	if _may_swing_kept():
+		_swing(_kept_heavy)
+	_swing_kept = false

@@ -33,17 +33,17 @@ const GAIN_RATE := 9.0
 ## Pulled up short from a run: the hand goes on ahead, its tip a little later.
 const STOP_FROM := 0.6
 const STOP_TO := 0.25
-const STOP_SHIFT := Vector3(0.0, -0.012, -0.03)
-const STOP_TURN := Vector3(-0.07, 0.0, 0.0)
-const STOP_TIP := 0.18
+const STOP_SHIFT := Vector3(0.0, -0.018, -0.042)
+const STOP_TURN := Vector3(-0.1, 0.0, 0.0)
+const STOP_TIP := 0.28
 const LEAN := 0.0045
 const AIR_FLOAT := 0.0065
 const AIR_MOST := 0.035
 ## What is held tips back in a fall (radians per m/s) and nods on landing.
 const FALL_TIP := 0.05
 const FALL_TIP_MOST := 0.17
-const LAND_TIP := 5.0
-const JUMP_TIP := 0.13
+const LAND_TIP := 9.0
+const JUMP_TIP := 0.17
 const JUMP_DIP := 0.028
 const LAND_DIP := 0.0105
 const LAND_MOST := 0.065

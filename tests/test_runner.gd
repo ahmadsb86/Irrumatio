@@ -105,6 +105,24 @@ func _initialize() -> void:
 	var hint_tests := ToolHintTests.new(self)
 	for t: String in ToolHintTests.TESTS:
 		suites[t] = hint_tests
+	var lighting_tests := LightingTests.new(self)
+	for t: String in LightingTests.TESTS:
+		suites[t] = lighting_tests
+	var sound_tests := SoundTests.new(self)
+	for t: String in SoundTests.TESTS:
+		suites[t] = sound_tests
+	var camera_tests := CameraFeelTests.new(self)
+	for t: String in CameraFeelTests.TESTS:
+		suites[t] = camera_tests
+	var feel_hud_tests := FeelHudTests.new(self)
+	for t: String in FeelHudTests.TESTS:
+		suites[t] = feel_hud_tests
+	var jump_tests := JumpAssistTests.new(self)
+	for t: String in JumpAssistTests.TESTS:
+		suites[t] = jump_tests
+	var buffer_tests := SwingBufferTests.new(self)
+	for t: String in SwingBufferTests.TESTS:
+		suites[t] = buffer_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]
