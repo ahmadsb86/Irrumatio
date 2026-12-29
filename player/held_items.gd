@@ -38,8 +38,10 @@ const KEYS: Dictionary[String, Key] = {
 	SMOKE: KEY_E,
 }
 
-## Turns the plate in the hand so its face is to the camera (radians).
+## Turns the piece in the hand so its face is to the camera (radians), and holds
+## it up far enough (metres) to show whole above the fingers.
 const TELEPORT_TURN := Vector3(-0.64, -1.63, -0.35)
+const TELEPORT_LIFT := 0.075
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
@@ -87,6 +89,7 @@ func _init(skeleton: Skeleton3D) -> void:
 	for kind in TeleportPiece.KINDS:
 		var plate := TeleportModel.scene(kind).instantiate() as Node3D
 		plate.rotation = TELEPORT_TURN
+		plate.position = plate.basis.y * TELEPORT_LIFT
 		_teleports[kind] = Node3D.new()  # ViewmodelMotion turns this one itself
 		_teleports[kind].add_child(plate)
 		_teleport_stock[kind] = 0

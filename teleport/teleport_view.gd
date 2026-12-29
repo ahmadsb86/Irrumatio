@@ -1,15 +1,15 @@
 class_name TeleportView
 extends Node3D
 
-## Shows the teleport pieces and their links in the world (TeleportTileFx,
+## Shows the teleport pieces and their links in the world (TeleportMarker,
 ## TeleportBeam). One per machine at /root/TeleportView; it only reads
 ## TeleportWorld and never sends RPCs. Colours are the viewer's: own team mint,
 ## the other team red.
 
 const NODE_NAME := "TeleportView"
 
-## Piece id -> its mark, and the cell it was drawn on.
-var tiles: Dictionary[int, TeleportTileFx] = {}
+## Piece id -> its marker, and the cell it was drawn on.
+var tiles: Dictionary[int, TeleportMarker] = {}
 var _cells: Dictionary[int, Vector3] = {}
 ## Link key and ends -> its beam.
 var beams: Dictionary[String, TeleportBeam] = {}
@@ -50,7 +50,7 @@ func refresh() -> void:
 		seen[piece.id] = true
 		if _cells.get(piece.id, TeleportPiece.NOWHERE) != piece.cell:
 			_drop_tile(piece.id)
-			var tile := TeleportTileFx.make(piece.kind, MatchView.team_color(piece.team(), my_team))
+			var tile := TeleportMarker.make(piece.kind, MatchView.team_color(piece.team(), my_team))
 			tile.position = piece.cell
 			add_child(tile)
 			tile.pop_in()
@@ -70,7 +70,9 @@ func _refresh_beams(my_team: int) -> void:
 		wanted[key] = true
 		if beams.has(key):
 			continue
-		var beam := TeleportBeam.make(link.a.cell, link.b.cell, MatchView.team_color(link.team(), my_team))
+		var from := TeleportMarker.tip_of(link.a.cell)
+		var to := TeleportMarker.tip_of(link.b.cell)
+		var beam := TeleportBeam.make(from, to, MatchView.team_color(link.team(), my_team))
 		add_child(beam)
 		beams[key] = beam
 		beam.flash()
