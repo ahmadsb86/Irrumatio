@@ -283,11 +283,11 @@ player/player_health.gd        PlayerHealth: health, damage, knockback scaling (
 player/health_bar.gd           HealthBar: health number, segmented bar                [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: FPS with 1% low, ping, players, under the minimap; F3 hides it [owner only]
-player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it [owner only]
+player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it, the shop and the menus sit in one each [owner only]
 player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links, mints, flags [owner only]
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
-player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; no all caps  [owner only]
+player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; all caps, no text shadows; draw_shape for smooth filled shapes  [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: a slot for each item you have, with key, icon and count, no names [owner only]
 player/hud/slide_chip.gd       SlideChip: slides left, their key and the cooldown      [owner only]
@@ -463,10 +463,11 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
-  (`attack`) is a light swing (three stabs in turn, `LIGHT_COOLDOWN` 0.4 s), right click
-  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`HEAVY_COOLDOWN` 0.75 s). The hit lands on the
+  (`attack`) is a light swing (a short table tennis forehand, `LIGHT_COOLDOWN` 0.4 s), right click
+  (`PlayerInput.HEAVY_BUTTON`) a heavy one (a backhand smash, `HEAVY_COOLDOWN` 0.75 s);
+  one move per attack, and the hand stays near its rest (`REACH_MOST` in tests/attack_tests.gd). The hit lands on the
   click, so the hand's moves (`HandMoves`) have no wind-up: they meet the target 0.05 s
-  (light) or 0.075 s (heavy) in, stick there for a moment if they hit, and are home as the
+  (light) or 0.075 s (heavy) in, stick there for a moment if they hit, and are home before the
   cooldown ends. The camera's shake uses the same times. A click up to
   `PlayerInput.SWING_BUFFER` before the cooldown ends swings as it ends. Switching items
   lowers one and raises the next; the bat is tossed and caught. Both call
