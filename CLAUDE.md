@@ -198,7 +198,9 @@ expensive kind of bug in this project, so:
   interpolates. (Known: setting this in `_ready` triggers an engine error about
   pending spawns. Fixing it is a networking change, so ask first.)
 - Synced state: `sync_position`, `sync_velocity`, `sync_rotation`,
-  `playback_path`.
+  `playback_path`, and three for looks only (Haiqa, 2026-12-29): `sync_item` (what is in the
+  hand), `sync_act` (the last swing or throw), `sync_look` (looking up or down). No rule may
+  read those three.
 
 ### Files
 
@@ -209,6 +211,22 @@ net/connection.gd              Connection: makes the network peer, reads address
 net/host_address.gd            HostAddress: the host's addresses                       [host only]
 net/router_port.gd             RouterPort: opens and closes the port on the router (UPnP) [host only]
 loading/warm_up.gd             WarmUp: loading screen at launch, shows every piece and effect once unseen (every peer, no RPC)
+loading/warm/                  Scripts that add their things to the loading screen, one per subject (animation.gd: smears, held items, falls)
+animation/hand/                The first-person hand: HandMoves (every move's poses, contact times), HandClip and HandCarry
+                               (easing, no jumps), HandSway (steps, landings, hits, on springs), HandToss, HandArm (draws it) [owner only]
+animation/body/                The body others see: BodyMotion (puts it together), BodyGait (planted feet), BodyGround, BodyStance,
+                               BodyMoves / BodyBlows (swings), BodyWeight (lean, squash, hits), BodyFall (knockout), BodyRig (IK) (every peer, no RPCs)
+animation/anim_spring.gd       AnimSpring: the spring both use; bat_smear.gd: the streak behind a bat
+animation/studio/              Films moves frame by frame, to judge them by eye (sh animation/studio/reel.sh)
+audio/                         GameSound (/root/GameSound): all sound and music; listens to local state, no RPCs, off when headless.
+                               See audio/README.md; a new sound needs a line in SoundBank.PLAYED
+effects/                       Clay bursts, trails and player dust: PlayerDust, ClayTrail, ClayBurst (every peer, no RPCs)
+feel/feel_camera.gd            FeelCamera: the drawn camera; Player.camera stays the true eye for aiming [owner only]
+feel/                          camera_moves.gd (all shake sizes), camera_feel.gd (what triggers them), feel_spring.gd, ease.gd,
+                               jump_assist.gd (coyote time, jump buffer); studio/ films and measures the camera (sh feel/studio/feel_reel.sh)
+lighting/graphics.gd           Graphics: what each PC level (LOW, MEDIUM, HIGH) turns on; costly new effects check Graphics.level
+lighting/graphics_guard.gd     GraphicsGuard: lowers the level when the card is too slow
+lighting/clouds.gd             Clouds (with cloud_mesh.gd, cloud_clay.gdshader)
 menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
                                requests, respawns (restarted by a capture)
@@ -249,7 +267,9 @@ player/grid_body.gd            GridBody: grid movement rules (floors, ramps, wal
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
 player/remote_presence.gd      RemotePresence: hides another peer's player while it waits to respawn
 player/player_input.gd         PlayerInput: mouse look, item keys, build/attack buttons [owner only]
-player/player_animation.gd     PlayerAnimation: body animation state, remote smoothing
+player/player_animation.gd     PlayerAnimation: remote smoothing, tells BodyMotion what others do; signals `acted` (a move) and
+                               `stepped` (a foot came down), for sound and dust
+player/viewmodel_motion.gd     ViewmodelMotion: plays the hand's moves (animation/hand)  [owner only]
 player/player_hud.gd           PlayerHud: builds/updates the HUD pieces below          [owner only]
 player/hud/match_hud.gd        MatchHud: team scores, respawn countdown               [owner only]
 player/hud/flag_hud.gd         FlagHud: both flags' state beside the score, carry glow [owner only]
@@ -322,6 +342,10 @@ tests/connection_tests.gd      Join addresses, the host's addresses, pause menu
 tests/hud_tests.gd             HUD size, score flash, feed, pause menu
 tests/tool_switch_tests.gd     Item switching through real key and mouse events: keys, wheel, running out, picking up
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
+tests/animation_tests.gd       Moves end where they should, no jumps or wrist flips, contact times, others see every move
+tests/lighting_tests.gd, sound_tests.gd, effects_tests.gd   Light levels, sounds, clay effects
+tests/camera_feel_tests.gd, feel_hud_tests.gd, jump_assist_tests.gd   Shake never moves the aim, HUD easing, late and early jumps
+tests/swing_buffer_tests.gd    A click just before the cooldown ends swings as it ends, never sooner
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
 tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
@@ -348,7 +372,7 @@ ai/ai_sight.gd, ai_throw.gd    AiSight: line of sight + last-seen memory (sim/si
 ai/ai_vision.gd                AiVision: --ai-vision=PATH writes the bot's view for python -m rl.viz --live [owner only]
 ai/ai_game_record.gd           AiGameRecord: --ai-record=PATH records a whole bot game (python -m rl.viz --showcase) [owner only]
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
-PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dummy")
+PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its AnimationTree is off, BodyMotion poses it
 ```
 
 ### Building
@@ -424,11 +448,13 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
-  (`attack`) is a light swing (a stab played by code, `ViewmodelMotion`,
-  `LIGHT_COOLDOWN` 0.4 s), right click (`PlayerInput.HEAVY_BUTTON`) a heavy
-  one (`slice`, `HEAVY_COOLDOWN` 0.75 s; the slice is stretched so it is home as the cooldown ends). `ViewmodelClips`
-  trims the wind-up off `slice` at run time, since the hit lands on the
-  click. Switching items plays an equip rise (`ViewmodelMotion`; the bat is tossed and caught). Both call
+  (`attack`) is a light swing (three stabs in turn, `LIGHT_COOLDOWN` 0.4 s), right click
+  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`HEAVY_COOLDOWN` 0.75 s). The hit lands on the
+  click, so the hand's moves (`HandMoves`) have no wind-up: they meet the target 0.05 s
+  (light) or 0.075 s (heavy) in, stick there for a moment if they hit, and are home as the
+  cooldown ends. The camera's shake uses the same times. A click up to
+  `PlayerInput.SWING_BUFFER` before the cooldown ends swings as it ends. Switching items
+  lowers one and raises the next; the bat is tossed and caught. Both call
   `perform_attack_attempt(heavy)`. Every hit on a player stuns it for
   `STUN_TIME` (0.5 s, light and heavy alike): the server broadcasts
   `set_stunned(seconds, heavy)`. Any stun blocks building (`_server_can_act`:
@@ -472,9 +498,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   The server broadcasts `set_health`; at 0 it resets health and sends
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
 - Throwing (hold F, `PlayerInput.THROW_KEY`; it takes the bat out): holding charges
-  for up to `BatThrow.MAX_CHARGE_TIME` while `ArmWindup` (a `SkeletonModifier3D`
-  on the hand skeleton, turning bones about view-space axes) swings the arm up
-  and back while `ChargeBar` fills; releasing plays `slice` and calls
+  for up to `BatThrow.MAX_CHARGE_TIME` while `ArmWindup` draws the arm up
+  and back and `ChargeBar` fills; releasing plays the throw and calls
   `player._throw_bat(charge)` → `request_throw`. The server checks the sender,
   that it still has the bat (`has_bat`), the direction against its yaw (same
   75° as a swing) and the launch point (`ORIGIN_SLACK`), picks the speed itself
@@ -488,7 +513,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `LINGER_TIME` (0.1 s) after it stops.
 - Smoke (key E, bought, at most 2 a life):
   with the smoke out, holding left click charges like the bat throw and
-  releasing throws a grenade (`request_smoke`; same arm wind-up and `slice`);
+  releasing throws a grenade (`request_smoke`; same arm wind-up and throw);
   right click drops one on the cell you stand in (`request_smoke_here`, the
   server uses its synced position). F always throws the bat. The server
   checks sender, heavy stun, count and direction; every peer flies the same
@@ -512,7 +537,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   `ImpulseBlast`; a pushed player sees a blue arc toward the blast
   (`HitFeedback.on_impulse`) and a blue knockback vignette.
 - Fists: before a bat is bought and after a throw, `has_bat` is false (server + owning peer) until the
-  next respawn. Swings play `punch` and deal `PlayerHealth.FIST_DAMAGE`, with
+  next respawn. Swings are punches and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
 - Respawn (`_server_respawn`): full health and what was bought, on death or when
   the owning client reports falling below `RESPAWN_Y` (`report_fell`; the
@@ -601,7 +626,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Movement reads raw keycodes. The only input actions are `attack`, `floor`,
   `ramp` and `ui_accept`. Building is on mouse buttons only: floor = mouse
   button 8, ramp = middle mouse (the replay driver and bot press the same).
-- Animation state syncs by node name only, so new states must exist in the
+- `playback_path` syncs by node name only, so new states must exist in the
   `StateMachine` on all peers.
 - Below y = -10 the player respawns at (0, 1, 0), at full health with the bat
   (after the server answers its fall report).
