@@ -25,11 +25,12 @@ const GLASS_TINT_SHARE := 0.1
 const ACCENT_TINT_SHARE := 0.22
 const SHADOW := Color(0.0, 0.0, 0.0, 0.55)
 ## The game's text font, shipped with it so it looks the same on every PC
-## (weights 100 to 900). Also the project's default font, so text that skips
+## (weights 1 to 1000). Also the project's default font, so text that skips
 ## HudStyle still matches. Licenses are next to the fonts.
-const TYPEFACE: FontFile = preload("res://fonts/Exo2.ttf")
-## Only for a few big words and numbers: wide, one weight.
-const DISPLAY_FACE: FontFile = preload("res://fonts/Michroma.ttf")
+const TYPEFACE: FontFile = preload("res://fonts/SofiaSansSemiCondensed.ttf")
+## The narrower cut, for a few big words and numbers.
+const DISPLAY_FACE: FontFile = preload("res://fonts/SofiaSansCondensed.ttf")
+const DISPLAY_WEIGHT := 600
 const REGULAR := 400
 const SEMIBOLD := 600
 const LIGHT := 300
@@ -75,14 +76,15 @@ static var _glass_materials: Dictionary[bool, ShaderMaterial] = {}
 
 ## The HUD font at this weight, with `spacing` extra pixels between letters.
 static func font(weight: int = REGULAR, spacing: int = 0) -> Font:
-	var key := "%d|%d" % [weight, spacing]
+	return _cut(TYPEFACE, weight, spacing)
+
+
+static func _cut(face: FontFile, weight: int, spacing: int) -> Font:
+	var key := "%s|%d|%d" % [face.resource_path, weight, spacing]
 	if not _fonts.has(key):
 		var variation := FontVariation.new()
-		variation.base_font = TYPEFACE
-		var server := TextServerManager.get_primary_interface()
-		variation.variation_opentype = {server.name_to_tag("weight"): weight}
-		# Digits of one width, so changing numbers don't jitter.
-		variation.opentype_features = {server.name_to_tag("tnum"): 1}
+		variation.base_font = face
+		variation.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): weight}
 		variation.spacing_glyph = spacing
 		_fonts[key] = variation
 	return _fonts[key]
@@ -140,9 +142,9 @@ static func glass_material(accent: bool = false) -> ShaderMaterial:
 	return _glass_materials[accent]
 
 
-## Wide font for big words and numbers (title, winner, countdowns).
+## Narrow font for big words and numbers (title, winner, countdowns).
 static func display_font() -> Font:
-	return DISPLAY_FACE
+	return _cut(DISPLAY_FACE, DISPLAY_WEIGHT, 0)
 
 
 ## Material that turns a rendered model icon into a flat grey silhouette.
