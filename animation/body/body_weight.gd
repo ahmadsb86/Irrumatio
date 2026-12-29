@@ -18,7 +18,8 @@ const STOP_DIP := 0.055
 const LEAN_MOST := 0.5
 const SQUASH_LAND := 0.055
 const SQUASH_MOST := 0.24
-const DIP_LAND := 0.075
+const DIP_LEAST := 0.1
+const DIP_LAND := 0.045
 const DIP_MOST := 0.24
 const STRETCH_JUMP := 0.13
 ## How a look up or down is shared out, and how much a look down moves the hand aside.
@@ -76,7 +77,7 @@ func jump() -> void:
 ## Landed, falling at `speed` (metres a second).
 func land(speed: float) -> void:
 	_squash.kick(Vector3(-minf(speed * SQUASH_LAND, SQUASH_MOST), 0.0, 0.0))
-	_dip.kick(Vector3(0.0, -minf(speed * DIP_LAND, DIP_MOST), 0.0))
+	_dip.kick(Vector3(0.0, -minf(DIP_LEAST + speed * DIP_LAND, DIP_MOST), 0.0))
 
 
 ## What mass does to a body: it leans into speed, and loose ends lag behind.

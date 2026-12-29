@@ -27,7 +27,9 @@ const WRIST_STIFFNESS := 0.45
 ## A wrist bends no further than this (radians); past it the elbow comes round instead.
 const WRIST_MOST := 0.42
 ## Hand and arm together bend no further than this (radians).
-const ARM_MOST := 0.95
+const ARM_MOST := 1.05
+## The arm comes up at least this much for each step to the side.
+const STEEP_LEAST := 0.75
 
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}
@@ -56,6 +58,8 @@ func draw(pose: HandPose) -> void:
 	if turned > ARM_MOST:
 		# The elbow goes out to the side, unseen, so the sleeve in view needn't fold.
 		from_shoulder = from_shoulder.normalized().slerp(grip.x, 1.0 - ARM_MOST / turned) * from_shoulder.length()
+	# Always up from the lower right: level, the sleeve would cut across the view.
+	from_shoulder.y = maxf(from_shoulder.y, absf(from_shoulder.x) * STEEP_LEAST)
 	var shoulder := wrist - from_shoulder
 	var along := (from_shoulder.normalized() * (1.0 - WRIST_STIFFNESS) + grip.x * WRIST_STIFFNESS).normalized()
 	var bend := along.angle_to(grip.x)

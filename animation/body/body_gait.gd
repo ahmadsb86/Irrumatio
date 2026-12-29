@@ -45,6 +45,8 @@ const STANCE: Array[Vector3] = [Vector3(0.19, 0.0, 0.09), Vector3(-0.2, 0.0, -0.
 const STANCE_YAW: Array[float] = [0.2, -0.45]
 ## A spot this far away belongs to the past (a teleport, a late packet).
 const LOST := 0.6
+## A foot that comes down this far from where it was drawn last had its step cut short.
+const STEP_CUT := 0.14
 
 ## 0..1, where in the cycle the left foot's landing is 0 and the right one's 0.5.
 var phase := 0.0
@@ -53,8 +55,9 @@ var down := 0.5
 var moving := false
 ## Set for one tick when a foot comes down.
 var landed := -1
-## Set for one tick when it breaks into a run: the cycle starts from elsewhere.
-var set_off := false
+## Set for one tick when a foot goes on from elsewhere than where it was drawn: breaking
+## into a run, stopping in mid step, a step cut short. The pose has to be carried over.
+var broke := false
 ## 0..1, how much of the body is taken up by a swing.
 var busy := 0.0
 ## 0..1, running uphill: the ground comes up to meet the foot, so it needs no lift.
@@ -68,6 +71,7 @@ var _yaws: Array[float] = [0.0, 0.0]
 var _lifts: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _lift_yaws: Array[float] = [0.0, 0.0]
 var _swing: Array[float] = [0.0, 0.0]
+var _drawn: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
 
 ## Puts both feet down under the body, as after a jump or a respawn. `lead`: the foot
@@ -82,12 +86,13 @@ func plant(frame: Transform3D, lead := 0) -> void:
 ## `facing` the way its hips are turned.
 func tick(delta: float, frame: Transform3D, velocity: Vector3, facing: float) -> void:
 	landed = -1
-	set_off = false
+	broke = false
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var speed := flat.length()
 	var was_moving := moving
 	moving = speed > STAND_SPEED
 	if not moving:
+		broke = was_moving and not (_planted[0] and _planted[1])
 		_stand(delta, frame, was_moving)
 		return
 	var way := flat / speed
@@ -96,7 +101,7 @@ func tick(delta: float, frame: Transform3D, velocity: Vector3, facing: float) ->
 			_put_down(side, frame, STANCE[side], STANCE_YAW[side])
 	if not was_moving:
 		_set_off(frame, way)
-		set_off = true
+		broke = true
 	var pace := minf(PACE + PACE_GAIN * speed, PACE_MOST)
 	down = minf(2.0 * REACH * pace / speed, DOWN_MOST)
 	phase = fposmod(phase + pace * delta, 1.0)
@@ -109,6 +114,8 @@ func tick(delta: float, frame: Transform3D, velocity: Vector3, facing: float) ->
 					side, frame, _landing(side, way, facing, _lead(speed) + reach * (1.0 - 2.0 * own / down)), facing
 				)
 				landed = side
+				if (frame.affine_inverse() * _spots[side]).distance_to(_drawn[side]) > STEP_CUT:
+					broke = true
 			_swing[side] = 0.0
 		else:
 			if _planted[side]:
@@ -160,6 +167,7 @@ func draw(pose: BodyPose, frame: Transform3D, velocity: Vector3, facing: float) 
 				sole.x = 0.35 * sin(PI * share)
 			var under := into * _on_ground(frame * Vector3(at.x, 0.0, at.z))
 			at.y += under.y * share
+		_drawn[side] = at
 		pose.parts[PART.FOOT_L + side] = at
 		pose.parts[PART.SOLE_L + side] = sole
 

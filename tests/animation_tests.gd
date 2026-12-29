@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_springs_ignore_the_frame_rate",
 	"test_heavy_swing_sticks_on_a_piece_it_breaks",
 	"test_thrown_bat_keeps_its_path",
+	"test_feet_never_jump_when_a_run_stops",
 ]
 
 const STAND_Y := -0.6
@@ -27,6 +28,8 @@ const FOOT_MOST := 0.001
 ## The furthest a wrist may turn (radians) in this many seconds of a swing.
 const CLOSE_LOOK := 0.005
 const WRIST_MOST := 0.35
+## The furthest a foot goes in a frame (figure's units).
+const FOOT_FAST := 0.2
 
 var t: TestRunner
 
@@ -223,4 +226,24 @@ func test_no_wrist_flips_in_a_move() -> bool:
 				worst = maxf(worst, last.angle_to(hand))
 			last = hand
 		t.check(worst < WRIST_MOST, "the wrist never flips in move %d (%.2f)" % [n, worst])
+	return true
+
+
+# Stopping while a foot was in the air used to put it down elsewhere in one frame.
+func test_feet_never_jump_when_a_run_stops() -> bool:
+	for frames: int in range(20, 34):
+		var other := _opponent()
+		var body := other.animation.body
+		other.sync_velocity = Vector3(0.0, 0.0, -PlayerMovement.SPEED)
+		for i in frames:
+			body._process(FRAME)
+		other.sync_velocity = Vector3.ZERO
+		var worst := 0.0
+		for i in 20:
+			var before := body._carry.last.parts.duplicate()
+			body._process(FRAME)
+			for part: BodyPose.Part in [BodyPose.Part.FOOT_L, BodyPose.Part.FOOT_R]:
+				worst = maxf(worst, before[part].distance_to(body._carry.last.parts[part]))
+		t.check(worst < FOOT_FAST, "stopped after %d frames the feet move on evenly (%.2f)" % [frames, worst])
+		other.free()
 	return true

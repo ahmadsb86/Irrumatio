@@ -262,7 +262,7 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 		_gait.tick(delta, place, _velocity, facing)
 		if _gait.landed >= 0:
 			stepped.emit(_gait.spot(_gait.landed))
-		if _gait.set_off:
+		if _gait.broke:
 			_carry.cut(FADE_LAND, true)
 	var pose := BodyPose.new()
 	BodyStance.stand(pose, armed, _items.item, _clock)
