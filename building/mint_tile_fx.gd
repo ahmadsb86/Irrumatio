@@ -43,15 +43,14 @@ void vertex() {
 	is_top = NORMAL.y;
 }
 void fragment() {
-	float breath = 0.5 + 0.5 * sin(TIME * 2.6);
-	vec3 hot = mix(owner_color, vec3(1.0), 0.1 * breath + 0.4 * kick);
+	vec3 hot = mix(owner_color, vec3(1.0), 0.05 + 0.4 * kick);
 	if (is_top > 0.5) {
 		// The border's inner corners are round, like something pressed in by hand.
 		vec2 q = abs(at.xz) - (0.5 - BORDER - 0.06);
 		float inside = 0.06 - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
 		float soft = fwidth(inside);
 		float border = (1.0 - smoothstep(-soft, soft, inside)) * owned;
-		float spill = exp(-max(inside, 0.0) * 13.0) * (0.4 + 0.2 * breath + 0.4 * kick) * owned;
+		float spill = exp(-max(inside, 0.0) * 13.0) * (0.5 + 0.4 * kick) * owned;
 		// A payout lights up the coin in the middle.
 		float shine = (1.0 - smoothstep(0.1, 0.4, length(at.xz))) * kick * 0.75;
 		ALBEDO = mix(mix(owner_color, coin_light, shine / max(shine + spill, 0.001)), hot, border);
@@ -60,7 +59,7 @@ void fragment() {
 		// A solid strip along the side's top edge, fading upward above it. The
 		// rest of the side stays amber: from afar the sides are most of what shows.
 		float up = clamp(at.y / glow_height, 0.0, 1.0);
-		float glow = (1.0 - up) * (1.0 - up) * (0.36 + 0.18 * breath + 0.4 * kick);
+		float glow = (1.0 - up) * (1.0 - up) * (0.45 + 0.4 * kick);
 		ALBEDO = hot;
 		ALPHA = (at.y < 0.004 ? step(-0.035, at.y) * 0.92 : glow) * owned;
 	}
