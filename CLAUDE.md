@@ -246,8 +246,9 @@ player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purp
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/health_bar.gd           HealthBar: health number, segmented bar                [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
-player/debug_hud.gd            DebugHud: FPS / ping / player count, under the minimap [owner only]
-player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links [owner only]
+player/debug_hud.gd            DebugHud: FPS / ping under the minimap, only while poor or after F3 [owner only]
+player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it [owner only]
+player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links, mints, flags [owner only]
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
 player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; no all caps  [owner only]
@@ -258,7 +259,7 @@ player/hud/price_tag.gd        PriceTag: coin + current price on the build slot 
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
-player/hud/combat_feed.gd      CombatFeed: top-right feed (knockouts, falls, joins)  [owner only]
+player/hud/combat_feed.gd      CombatFeed: top-right feed (others' knockouts, falls, joins)  [owner only]
 player/hud/ko_banner.gd        KoBanner: "KO" diamond + name when you knock someone out [owner only]
 player/hud/death_wipe.gd       DeathWipe: black wipe down for the respawn countdown, wipe away [owner only]
 player/held_items.gd           HeldItems: what the viewmodel hand holds, the switching rules, slot order and keys (ORDER, KEYS) [owner only]
@@ -299,6 +300,7 @@ tests/match_view_tests.gd      MatchView, builds the same purple for both teams
 tests/shop_tests.gd            ShopRules, buy screen, C / countdown wiring
 tests/teleport_tests.gd        Teleports: links, server checks, stepping through; teleport_smoke.gd: two processes
 tests/connection_tests.gd      Join addresses, the host's addresses, pause menu
+tests/hud_tests.gd             HUD size, score flash, feed, pause menu
 tests/tool_switch_tests.gd     Item switching through real key and mouse events: keys, wheel, running out, picking up
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed

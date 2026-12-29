@@ -18,6 +18,8 @@ config/name="Irrumatio"
 run/main_scene="uid://tx8mq0l5u6lu"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.07, 0.08, 0.08, 1)
+boot_splash/show_image=false
 
 [debug]
 

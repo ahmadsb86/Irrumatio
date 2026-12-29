@@ -1,11 +1,10 @@
 class_name CombatFeed
 extends Control
 
-## Top-right feed of what just happened (knockouts, falls, joins; not single
-## hits, which the hit marker already shows): flat rows with a coloured edge
-## that slide in and fade after a few seconds, plus the KO diamond
-## (KoBanner) for your own knockouts. Owning peer only; fed by CombatWatcher's
-## signals.
+## Top-right feed of what you may have missed (others falling, joining, leaving or
+## knocking each other out): rows that slide in and fade after a few seconds. Your
+## own knockouts get the KO diamond (KoBanner) instead, your own deaths nothing.
+## Owning peer only; fed by CombatWatcher's signals.
 
 const MAX_LINES := 5
 const LINE_TIME := 7.0
@@ -15,7 +14,6 @@ const SLIDE_FROM := 80.0
 const LINE_HEIGHT := 26.0
 const MARGIN := Vector2(18, 18)
 const FONT_SIZE := 13
-const EDGE_WIDTH := 2
 
 var me: Player
 var _lines: Array[PanelContainer] = []
@@ -38,21 +36,13 @@ func on_opponent_down(target: Player, fell: bool, mine: bool) -> void:
 	if fell:
 		_add("%s fell" % _name(target), HudStyle.TEXT_DIM)
 	elif mine:
-		_add("You knocked out %s" % _name(target), HudStyle.ACCENT)
 		_ko_banner.show_ko(_name(target))
 	else:
 		_add("%s was knocked out" % _name(target), HudStyle.TEXT)
 
 
-func on_self_down(fell: bool) -> void:
-	if fell:
-		_add("You fell", HudStyle.DANGER)
-	else:
-		_add("You were knocked out", HudStyle.DANGER)
-
-
 func on_player_joined(player: Player) -> void:
-	_add("%s joined" % _name(player), HudStyle.GOOD)
+	_add("%s joined" % _name(player), HudStyle.TEXT)
 
 
 func on_player_left(player_name: String) -> void:
@@ -65,11 +55,7 @@ func _name(player: Player) -> String:
 
 func _add(text: String, color: Color) -> void:
 	var line := HudStyle.panel()
-	var box := HudStyle.panel_box(color)
-	box.set_border_width_all(0)
-	box.border_width_right = EDGE_WIDTH
-	line.add_theme_stylebox_override("panel", box)
-	var label := HudStyle.label(FONT_SIZE, HudStyle.TEXT_DIM if color == HudStyle.TEXT_DIM else HudStyle.TEXT)
+	var label := HudStyle.label(FONT_SIZE, color)
 	label.text = text
 	line.add_child(label)
 	add_child(line)

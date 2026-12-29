@@ -18,7 +18,6 @@ const PRICE_SIZE := 16.0
 const COUNT_SIZE := 24.0
 const SOON_SIZE := 13.0
 const COIN_RADIUS := 6.5
-const TOP_LINE := 2.0
 const ENDLESS_SIZE := Vector2(30, 13)
 ## Half a capital's height as a share of the font size, to centre text on a line.
 const HALF_CAPITAL := 0.36
@@ -205,8 +204,6 @@ func _draw() -> void:
 	draw_rect(Rect2(0.0, size.y - footer, size.x, footer), FILL_FOOTER)
 	var border := HudStyle.ACCENT if lit else BORDER.lerp(BORDER_HOVER, glow)
 	_draw_border(border.lerp(HudStyle.DANGER, _deny))
-	if lit:
-		draw_rect(Rect2(0.0, 0.0, size.x, roundf(TOP_LINE * _unit)), HudStyle.ACCENT)
 	_draw_footer(footer, lit)
 	_draw_corner()
 
@@ -291,7 +288,7 @@ func _bounce() -> void:
 		_press_tween.kill()
 	_set_deny(0.0)
 	scale = Vector2.ONE * PRESS_SCALE
-	_press_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_press_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_press_tween.tween_property(self, "scale", Vector2.ONE, PRESS_TIME)
 
 

@@ -138,7 +138,7 @@ func _draw_number(n: Dictionary) -> void:
 	if camera.is_position_behind(pos):
 		return
 	var t: float = n.age / NUMBER_TIME
-	var screen := camera.unproject_position(pos)
+	var screen := camera.unproject_position(pos) / get_global_transform().get_scale()  # HudScale
 	screen = screen.clamp(Vector2(NUMBER_EDGE, size.y * NUMBER_TOP), size - Vector2.ONE * NUMBER_EDGE)
 	screen += Vector2(n.spread, -NUMBER_RISE * t)
 	var font_size := NUMBER_SIZE + (4 if n.big else 0)

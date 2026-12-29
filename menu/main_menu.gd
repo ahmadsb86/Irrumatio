@@ -90,6 +90,11 @@ func _add_join(column: VBoxContainer, unit: float) -> void:
 	row.add_child(button)
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _busy and event.is_action_pressed("ui_cancel"):
+		cancel_pressed.emit()
+
+
 func _join() -> void:
 	join_pressed.emit(_address.strip_edges())
 

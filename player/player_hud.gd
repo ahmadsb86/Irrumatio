@@ -36,9 +36,10 @@ var combat_watcher := CombatWatcher.new()
 
 func _init(p_player: Player) -> void:
 	player = p_player
-	var hud := player.hud
-	hud.show()
-	crosshair = hud.get_node("CenterContainer") as Control
+	player.hud.show()
+	crosshair = player.hud.get_node("CenterContainer") as Control
+	var hud := HudScale.new()
+	player.hud.add_child(hud)
 	minimap = Minimap.new()
 	hud.add_child(minimap)
 	debug_hud = DebugHud.new(hud)
@@ -72,13 +73,14 @@ func _init(p_player: Player) -> void:
 	hud.add_child(flag_hud)
 	win_banner = WinBanner.new()
 	hud.add_child(win_banner)
-	shop = BuyControl.new(player, hud)  # last: it takes the mouse
+	shop = BuyControl.new(player, player.hud)  # last: it takes the mouse
 	_connect_combat_events()
 	player.movement.respawned.connect(death_wipe.on_respawned)
 
 
 ## Call once per rendered frame.
 func update(delta: float) -> void:
+	player.hud.visible = not PauseMenu.is_open_in(player.get_tree())  # nothing shows through the menu
 	minimap.update(player, delta)
 	debug_hud.update(delta, player.get_tree())
 	knockback_vignette.update(delta, player.movement.knocked_back, _vignette_color())
@@ -131,7 +133,6 @@ func _connect_combat_events() -> void:
 	combat_watcher.opponent_down.connect(hit_feedback.on_opponent_down)
 	combat_watcher.opponent_down.connect(combat_feed.on_opponent_down)
 	combat_watcher.self_hurt.connect(hit_feedback.on_self_hurt)
-	combat_watcher.self_down.connect(combat_feed.on_self_down)
 	combat_watcher.player_joined.connect(combat_feed.on_player_joined)
 	combat_watcher.player_left.connect(combat_feed.on_player_left)
 

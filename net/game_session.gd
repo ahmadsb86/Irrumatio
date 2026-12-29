@@ -161,6 +161,17 @@ func _on_join_failed() -> void:
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
 		_main.call("add_player_character", id)
+		if multiplayer.get_peers().size() == 1:
+			_call_host_back()
+
+
+## The match is about to start: the host may still be in the menu it copied an
+## address from, or in another window, sending it. The shop takes the mouse next.
+func _call_host_back() -> void:
+	if pause:
+		pause.close(true)
+	if not get_window().has_focus():
+		get_window().request_attention()
 
 
 func _on_peer_disconnected(id: int) -> void:

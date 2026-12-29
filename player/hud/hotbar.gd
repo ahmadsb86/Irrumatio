@@ -24,7 +24,6 @@ const LIFT := 5.0
 const ANIM_TIME := 0.14
 const IDLE_ALPHA := 0.6
 const EMPTY_TINT := Color(1.0, 1.0, 1.0, 0.25)
-const TOP_LINE := 2
 
 const BAT_MODEL := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_MODEL := preload("res://Items/BuildToolItem.tscn")
@@ -170,7 +169,4 @@ func _select(index: int, on: bool) -> void:
 
 
 func _slot_box(on: bool) -> StyleBoxFlat:
-	var box := HudStyle.panel_box(HudStyle.ACCENT if on else HudStyle.PANEL_BORDER)
-	if on:
-		box.border_width_top = TOP_LINE
-	return box
+	return HudStyle.panel_box(HudStyle.ACCENT if on else HudStyle.PANEL_BORDER)

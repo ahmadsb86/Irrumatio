@@ -4,7 +4,7 @@ extends Control
 ## The local player's health, bottom left: a flat panel with a large number
 ## and a bar split into one-hit segments
 ## whose lost part fades out behind it. A quick red flash and small shake on
-## damage; the bar turns red and pulses at low health. Owning peer only; it
+## damage; the bar turns red at low health. Owning peer only; it
 ## only shows PlayerHealth.current, which the server sets.
 
 ## Panel corner, from the bottom-left of the screen.
@@ -22,7 +22,6 @@ const SHAKE_TIME := 0.2
 const SHAKE_PIXELS := 3.0
 const FLASH_TIME := 0.35
 const LOW_HEALTH := 30.0
-const PULSE_SPEED := 6.0
 ## One bat hit's worth of health per segment.
 const SEGMENTS := int(PlayerHealth.MAX_HEALTH / PlayerHealth.HIT_DAMAGE)
 
@@ -31,7 +30,6 @@ var _ghost := PlayerHealth.MAX_HEALTH
 var _ghost_wait := 0.0
 var _shake := 0.0
 var _flash := 0.0
-var _time := 0.0
 var _number: Label
 
 
@@ -51,7 +49,6 @@ func _ready() -> void:
 
 ## Call once per frame.
 func update(health: float, delta: float) -> void:
-	_time += delta
 	if not is_equal_approx(health, _shown):
 		if _shown >= 0.0 and health < _shown:
 			_shake = SHAKE_TIME
@@ -89,10 +86,6 @@ func _draw() -> void:
 		box.bg_color = box.bg_color.lerp(Color(HudStyle.DANGER, 0.5), _flash / FLASH_TIME)
 	box.draw(get_canvas_item(), Rect2(origin, PANEL_SIZE))
 	var low := _shown <= LOW_HEALTH
-	var accent := HudStyle.DANGER if low else HudStyle.ACCENT
-	if low:
-		accent.a = lerpf(0.4, 1.0, 0.5 + 0.5 * sin(_time * PULSE_SPEED))
-	draw_rect(Rect2(origin, Vector2(2, PANEL_SIZE.y)), accent)  # left edge marker
 
 	var fill := HudStyle.DANGER if low else HudStyle.TEXT
 	var bar := Rect2(origin + BAR_RECT.position, BAR_RECT.size)

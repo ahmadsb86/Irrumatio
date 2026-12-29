@@ -5,10 +5,9 @@ extends Control
 ## (MatchHud): your team's on the left (mint), the other team's on the right (red). Shape
 ## tells the state, no words:
 ##   HOME     the flag standing on its base, a quiet chip;
-##   CARRIED  a figure in the carrier's team colour holding it, that colour pulsing round the chip;
+##   CARRIED  a figure in the carrier's team colour holding it, the chip outlined in that colour;
 ##   DROPPED  the flag outlined and tipped over on the ground, amber chip.
-## While you carry a flag yourself, a bigger flag chip pops up over your health
-## and the sides of the screen glow mint. Owning peer only; it only shows what it is
+## While you carry a flag yourself the sides of the screen glow mint. Owning peer only; it only shows what it is
 ## told and never sends RPCs.
 
 enum State { HOME, CARRIED, DROPPED }
@@ -19,16 +18,10 @@ const CHIP := Vector2(46, 46)
 ## From the screen's centre to a chip's near edge: just past the score panel,
 ## with room for two three-digit scores.
 const FROM_CENTRE := 68.0
-const EDGE_WIDTH := 2.0
 const GLYPH_SIZE := 36.0
 const TIP_ANGLE := deg_to_rad(52.0)
-const PULSE_SPEED := 5.0
 const POP_TIME := 0.3
 const POP_SCALE := 0.35
-const CARRY_CHIP := Vector2(66, 66)
-const CARRY_GLYPH := 52.0
-## The carry chip's bottom left corner, from the screen's: clear of the health bar.
-const CARRY_POS := Vector2(22, -90)
 const CARRY_FADE_TIME := 0.18
 const GLOW_WIDTH := 90.0
 const GLOW_ALPHA := 0.3
@@ -37,9 +30,8 @@ const POLE_COLOR := HudStyle.TEXT
 var _states: Array[State] = [State.HOME, State.HOME]
 var _pops: Array[float] = [0.0, 0.0]
 var _carrying := false
-## 0..1, how far the carry chip and glow are in.
+## 0..1, how far the glow is in.
 var _carry := 0.0
-var _time := 0.0
 
 
 func _init() -> void:
@@ -66,13 +58,13 @@ func update(own_state: int, enemy_state: int, carrying: bool = false) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
-	var busy := _carrying or _carry > 0.0
+	var before := _carry
 	_carry = move_toward(_carry, 1.0 if _carrying else 0.0, delta / CARRY_FADE_TIME)
+	var busy := _carry != before
 	for i in 2:
-		busy = busy or _pops[i] > 0.0 or _states[i] != State.HOME
+		busy = busy or _pops[i] > 0.0
 		_pops[i] = maxf(_pops[i] - delta / POP_TIME, 0.0)
-	if busy:  # nothing moves while both flags are at home
+	if busy:
 		queue_redraw()
 
 
@@ -89,10 +81,9 @@ func _draw() -> void:
 func _draw_chip(index: int, centre: Vector2, flag: Color, taker: Color) -> void:
 	var state := _states[index]
 	var grow := 1.0 + POP_SCALE * _pops[index] * _pops[index]
-	var pulse := _pulse()
 	var border := HudStyle.PANEL_BORDER
 	if state == State.CARRIED:
-		border = Color(taker, lerpf(0.45, 1.0, pulse))
+		border = taker
 	elif state == State.DROPPED:
 		border = Color(HudStyle.WARN, 0.8)
 	border = border.lerp(Color.WHITE, _pops[index])
@@ -101,10 +92,6 @@ func _draw_chip(index: int, centre: Vector2, flag: Color, taker: Color) -> void:
 	if state == State.CARRIED:
 		style.set_border_width_all(2)
 	style.draw(get_canvas_item(), box)
-	# Outer edge marker in the flag's own colour, so the chips differ even empty-handed.
-	var edge_x := box.position.x if index == 0 else box.end.x - EDGE_WIDTH
-	if state != State.CARRIED:
-		draw_rect(Rect2(edge_x, box.position.y, EDGE_WIDTH, box.size.y), flag)
 	var glyph := GLYPH_SIZE * grow
 	match state:
 		State.HOME:
@@ -120,18 +107,9 @@ func _draw_chip(index: int, centre: Vector2, flag: Color, taker: Color) -> void:
 
 func _draw_carrying() -> void:
 	var ease_in := 1.0 - pow(1.0 - _carry, 3.0)
-	var pulse := _pulse()
-	var glow := Color(HudStyle.ACCENT, GLOW_ALPHA * ease_in * lerpf(0.55, 1.0, pulse))
+	var glow := Color(HudStyle.ACCENT, GLOW_ALPHA * ease_in)
 	_draw_side_glow(0.0, GLOW_WIDTH, glow)
 	_draw_side_glow(size.x, size.x - GLOW_WIDTH, glow)
-	var corner := Vector2(CARRY_POS.x, size.y + CARRY_POS.y)
-	var centre := corner + Vector2(CARRY_CHIP.x, -CARRY_CHIP.y) * 0.5
-	var chip := CARRY_CHIP * lerpf(0.6, 1.0, ease_in)
-	var style := HudStyle.panel_box(Color(HudStyle.ACCENT, ease_in * lerpf(0.55, 1.0, pulse)))
-	style.bg_color.a = ease_in
-	style.set_border_width_all(2)
-	style.draw(get_canvas_item(), Rect2(centre - chip * 0.5, chip))
-	_draw_flag(centre + Vector2(-0.04, 0.0) * CARRY_GLYPH, CARRY_GLYPH * ease_in, HudStyle.DANGER)
 
 
 func _draw_side_glow(edge: float, inner: float, color: Color) -> void:
@@ -173,7 +151,3 @@ func _draw_figure(centre: Vector2, glyph: float, color: Color) -> void:
 		var angle := PI + PI * i / 12.0
 		body.append(hip + Vector2(cos(angle) * 0.22, sin(angle) * 0.36) * glyph)
 	draw_colored_polygon(body, color)
-
-
-func _pulse() -> float:
-	return 0.5 + 0.5 * sin(_time * PULSE_SPEED)

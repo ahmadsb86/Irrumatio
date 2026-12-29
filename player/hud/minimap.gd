@@ -4,6 +4,8 @@ extends Control
 ## Top left: the arena seen from above. Every tile is one of four purples by its
 ## height (MinimapTiles: dark is low, light is high), whoever built it; the
 ## teleport connections glow over them in their team's colour, and a white arrow is you.
+## Mints are orange, framed in their holder's colour, and both flags show where they
+## are, on whoever carries them too (carriers are visible to everyone anyway).
 ## Your own spawn is always on the left. The view covers the whole arena
 ## and widens when somebody builds past its edges. Owning peer only; it only reads
 ## BuildWorld and TeleportWorld and never sends RPCs.
@@ -24,6 +26,9 @@ const BEAM_REACH := 7.0
 const NODE_REACH := 9.0
 ## The arrow, pointing right: tip, back corner, notch, back corner.
 const ARROW: Array[Vector2] = [Vector2(6.5, 0), Vector2(-4.5, -4.5), Vector2(-2, 0), Vector2(-4.5, 4.5)]
+## A flag's size in pixels; its pole's foot stands on its spot.
+const FLAG_SIZE := 15.0
+const MINT_FRAME := 2.0
 const ARROW_RIM := 1.7
 const ARROW_RIM_COLOR := Color(0.05, 0.03, 0.09)
 
@@ -54,6 +59,7 @@ var _my_team := 0
 var _at := Vector2.ZERO
 var _facing := Vector2.RIGHT
 var _builds: BuildWorld
+var _match: MatchState
 var _version := -1
 var _tile_layer: Control
 var _beam_layer: Control
@@ -87,6 +93,7 @@ func update(player: Player, delta: float) -> void:
 		view = Rect2(view.position.lerp(_target.position, share), view.size.lerp(_target.size, share))
 		_tile_layer.queue_redraw()
 		_beam_layer.queue_redraw()
+	_match = MatchState.of(tree)
 	_at = TeleportRules.flat(player.global_position)
 	_facing = TeleportRules.flat(-player.global_basis.z)
 	_arrow_layer.queue_redraw()
@@ -175,8 +182,40 @@ func _draw_glow_part(from: Vector2, to: Vector2, side: Vector2, caps: Vector2, s
 	)
 
 
+func _draw_mints() -> void:
+	for cell: Vector3 in _match.mint_owner:
+		var at := TeleportRules.flat(cell)
+		var tile := _panel_rect(Rect2(at - Vector2.ONE * 0.5, Vector2.ONE))
+		_arrow_layer.draw_rect(tile, CreditsChip.COIN)
+		var team := _match.mint_owner[cell]
+		if team != MatchRules.NO_TEAM:
+			_arrow_layer.draw_rect(tile.grow(MINT_FRAME * 0.5), MatchView.team_color(team, _my_team), false, MINT_FRAME)
+
+
+func _draw_flags() -> void:
+	for team in MatchRules.TEAMS:
+		var at := _match.flag_position[team]
+		if _match.flag_state[team] == MatchState.Flag.CARRIED:
+			for node: Node in get_tree().get_nodes_in_group("players"):
+				if str(node.name).to_int() == _match.flag_carrier[team]:
+					at = (node as Node3D).global_position
+		var inset := Vector2.ONE * PADDING
+		var foot := to_panel(TeleportRules.flat(at)).clamp(inset + Vector2(0, FLAG_SIZE), PANEL_SIZE - inset)
+		var origin := foot - Vector2(FlagModel.GLYPH_POLE_FOOT.x, -FlagModel.GLYPH_POLE_FOOT.y) * FLAG_SIZE
+		var cloth := PackedVector2Array()
+		for point in FlagModel.GLYPH_CLOTH:
+			cloth.append(origin + Vector2(point.x, -point.y) * FLAG_SIZE)
+		_arrow_layer.draw_colored_polygon(cloth, MatchView.team_color(team, _my_team))
+		var top := origin + Vector2(FlagModel.GLYPH_POLE_TOP.x, -FlagModel.GLYPH_POLE_TOP.y) * FLAG_SIZE
+		_arrow_layer.draw_line(top, foot, Color.WHITE, 1.5, true)
+
+
 # Held at the edge while you are off the map.
 func _draw_arrow() -> void:
+	if _match == null:
+		return
+	_draw_mints()
+	_draw_flags()
 	var inset := Vector2.ONE * PADDING
 	var at := to_panel(_at).clamp(inset, PANEL_SIZE - inset)
 	var place := Transform2D((_facing * _turn()).angle(), at)

@@ -7,6 +7,8 @@ extends Control
 ## bold display font. Owning peer only; it only reads state and never sends RPCs.
 
 const TOP_MARGIN := 14.0
+## Seconds a new point stays in the scoring team's colour.
+const SCORED_TIME := 2.5
 const COUNTDOWN_SIZE := 96
 const COUNTDOWN_OUTLINE := 6
 ## A digit's height as a share of the font size, so the digit itself (not the
@@ -15,6 +17,8 @@ const DIGIT_HEIGHT := 0.7
 
 var _panel: PanelContainer
 var _score: Label
+var _shown := Vector2i(-1, -1)
+var _flash: Tween
 var _countdown_number: Label
 
 
@@ -54,12 +58,30 @@ func update(me: Player, show_countdown: bool) -> void:
 			ours += p.points
 		else:
 			theirs += p.points
-	_score.text = "%d : %d" % [ours, theirs]
+	_show_score(Vector2i(ours, theirs))
 	var waiting := show_countdown and me.movement.respawn_left > 0.0
 	_countdown_number.visible = waiting
 	if waiting:
 		_countdown_number.text = str(ceili(me.movement.respawn_left))
 		_place_countdown()
+
+
+# A point lights the score up in the colour of the team that made it (x is ours).
+func _show_score(now: Vector2i) -> void:
+	if now == _shown:
+		return
+	var ours_up := now.x > _shown.x
+	var scored := _shown.x >= 0 and (ours_up or now.y > _shown.y)
+	_shown = now
+	_score.text = "%d : %d" % [now.x, now.y]
+	if _flash:
+		_flash.kill()
+	_score.modulate = Color.WHITE
+	if scored:
+		_score.modulate = HudStyle.ACCENT if ours_up else HudStyle.DANGER
+		_flash = create_tween()
+		_flash.tween_interval(SCORED_TIME)
+		_flash.tween_property(_score, "modulate", Color.WHITE, 0.4)
 
 
 # The digit's middle sits on the screen's middle.

@@ -87,13 +87,24 @@ func _build() -> void:
 	if addresses:
 		for row in addresses.rows():
 			_add_address(column, row[0], row[1], unit)
-	column.add_child(MenuKit.label("Sensitivity", unit))
+	var row := HBoxContainer.new()
+	var name_label := MenuKit.label("Sensitivity", unit)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	var number := MenuKit.label("%.2f" % Settings.sensitivity, unit, HudStyle.TEXT)
+	row.add_child(number)
+	column.add_child(row)
 	var slider := MenuKit.slider(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, Settings.sensitivity, unit)
-	slider.value_changed.connect(func(value: float) -> void: Settings.sensitivity = value)
+	slider.value_changed.connect(_on_sensitivity.bind(number))
 	column.add_child(slider)
 	_add_button(column, "Fullscreen", unit, func() -> void: Settings.toggle_fullscreen(get_window()))
 	_add_button(column, "Resume", unit, _resume)
 	_add_button(column, "Leave", unit, leave_pressed.emit)
+
+
+func _on_sensitivity(value: float, number: Label) -> void:
+	Settings.sensitivity = value
+	number.text = "%.2f" % value
 
 
 func _resume() -> void:

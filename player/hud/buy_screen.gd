@@ -10,7 +10,6 @@ extends Control
 signal buy_pressed(item: String)
 signal refund_pressed(item: String)
 
-const SOON := "Coming soon"
 const COLUMNS := 4
 ## Layout in design units; _unit turns them into pixels (the HUD isn't stretched
 ## with the window, so text is drawn at its real size and stays sharp).
@@ -171,10 +170,10 @@ func _add_cards() -> void:
 	for kind in TeleportPiece.KINDS:
 		teleports.append(BuyCard.for_item(kind, kind.capitalize(), ShopRules.price(kind), TELEPORT_ICON_SHARE))
 	_rows = [
-		[bat, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
-		[impulse, smoke, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
-		teleports + [BuyCard.coming_soon(SOON)] as Array[BuyCard],
-		[slide, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
+		[bat, BuyCard.coming_soon(), BuyCard.coming_soon()],
+		[impulse, smoke, BuyCard.coming_soon(), BuyCard.coming_soon()],
+		teleports + [BuyCard.coming_soon()] as Array[BuyCard],
+		[slide, BuyCard.coming_soon(), BuyCard.coming_soon(), BuyCard.coming_soon()],
 	]
 	_items = [bat, impulse, smoke]
 	_items.append_array(teleports)
