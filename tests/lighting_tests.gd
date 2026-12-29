@@ -9,6 +9,7 @@ const TESTS: Array[String] = [
 	"test_graphics_level_for_card",
 	"test_graphics_levels_take_effects_away",
 	"test_graphics_guard_needs_most_frames_slow",
+	"test_the_hand_pays_for_no_effects",
 	"test_clouds_stay_low_and_far",
 ]
 const NEAREST_CLOUD := 150.0
@@ -47,6 +48,15 @@ func test_graphics_guard_needs_most_frames_slow() -> bool:
 	var slow := GraphicsGuard.MOST_MS + 1.0
 	t.check(not GraphicsGuard.too_slow([1.0, 1.0, slow, 1.0, 1.0]), "one long frame is no reason")
 	t.check(GraphicsGuard.too_slow([slow, slow, 1.0, slow, slow]), "most frames long is")
+	return true
+
+
+func test_the_hand_pays_for_no_effects() -> bool:
+	var hand := Graphics.hand_environment()
+	t.check(not hand.ssao_enabled and not hand.glow_enabled, "no second screen of effects")
+	t.check(hand.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR, "no second sky")
+	t.check_eq(hand.adjustment_saturation, Graphics.environment.adjustment_saturation, "the world's colours")
+	t.check(hand != Graphics.environment, "the world's own is left alone")
 	return true
 
 

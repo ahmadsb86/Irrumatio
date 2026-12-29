@@ -125,6 +125,7 @@ func _hand_view(like: Camera3D) -> void:
 	var camera := Camera3D.new()
 	camera.fov = like.fov
 	camera.cull_mask = HAND_LAYER
+	camera.environment = Graphics.hand_environment()
 	view.add_child(camera)
 	camera.global_transform = like.global_transform
 	camera.current = true
@@ -289,7 +290,39 @@ func _flat() -> Node3D:
 		patch.draw.connect(_draw_shapes.bind(patch))
 		patch.modulate.a = 0.01
 		add_child(patch)
+	# A knockout's diamond. A Polygon2D is one more kind of shape.
+	var diamond := Polygon2D.new()
+	diamond.material = HudStyle.glass_material()
+	diamond.polygon = PackedVector2Array([Vector2.ZERO, Vector2(8, 0), Vector2(8, 8)])
+	diamond.modulate.a = 0.01
+	add_child(diamond)
+	_big_letters()
 	return null
+
+
+# Letters this big take a while to draw the first time, so the winner's banner is
+# written once here, both ways. On the HUD's own page, because letters are kept by size.
+func _big_letters() -> void:
+	var page := HudScale.new()
+	page.modulate.a = 0.01
+	add_child(page)
+	page.tree_exiting.connect(_keep_letters.bind(get_viewport()))
+	for winner in 2:
+		var banner := WinBanner.new()
+		page.add_child(banner)
+		banner.update(winner, 0)
+
+
+# The engine throws letters away when no view is left that enlarges them this much. The
+# menu doesn't, so a tiny view that draws nothing does until the match starts.
+static func _keep_letters(window: Viewport) -> void:
+	var keeper := SubViewport.new()
+	keeper.name = "KeepLetters"
+	keeper.size = Vector2i(2, 2)
+	keeper.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	keeper.oversampling_override = window.oversampling_override
+	window.add_child.call_deferred(keeper)
+	window.oversampling_override = 0.0
 
 
 func _draw_shapes(patch: Control) -> void:

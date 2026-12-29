@@ -46,6 +46,9 @@ func _init(p_player: Player) -> void:
 	player.hud.show()
 	crosshair = player.hud.get_node("CenterContainer") as Control
 	(player.get_node("HUD/SubViewportContainer/SubViewport") as SubViewport).msaa_3d = player.get_window().msaa_3d
+	(player.get_node("HUD/SubViewportContainer/SubViewport/HandCam") as Camera3D).environment = (
+		Graphics.hand_environment()
+	)
 	var hud := HudScale.new()
 	player.hud.add_child(hud)
 	minimap = Minimap.new()

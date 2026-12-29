@@ -14,14 +14,36 @@ const SUN_SIZE := 0.6
 ## The 3D picture is drawn this much smaller on a weak chip, then sharpened up again.
 const LOW_SCALE := 0.77
 
+## The hand's share of light from all round: golden_hour.tres's own, with the sky's part
+## mixed in as one colour.
+const HAND_AMBIENT := Color(0.805, 0.69, 0.845)
+
 static var level := Level.HIGH
 ## The one Main.tscn uses. Not a constant, because the script changes it.
 static var environment: Environment = preload("res://models/golden_hour.tres")
+static var _hand_environment: Environment
 
 
 ## The level a graphics card starts with.
 static func level_for(adapter: RenderingDevice.DeviceType) -> Level:
 	return Level.HIGH if adapter == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else Level.LOW
+
+
+## The same light and colours for the camera that draws the first-person hand, without
+## what costs a whole second screen: the shade in corners and the bloom are far too big
+## for the hand to show, and the world's picture already has them.
+static func hand_environment() -> Environment:
+	if _hand_environment == null:
+		_hand_environment = environment.duplicate() as Environment
+		_hand_environment.ssao_enabled = false
+		_hand_environment.glow_enabled = false
+		# No sky either. The hand's camera sees other lights than the world's, and when two
+		# cameras with a sky do, the engine works out the sky's light again every frame.
+		_hand_environment.background_mode = Environment.BG_CLEAR_COLOR
+		_hand_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		_hand_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_hand_environment.ambient_light_color = HAND_AMBIENT
+	return _hand_environment
 
 
 ## Sets everything for `level`. `playing` leaves out the smoothing of the edges, since
@@ -36,8 +58,7 @@ static func apply(window: Window, playing: bool = false) -> void:
 	window.scaling_3d_scale = LOW_SCALE if low else 1.0
 	environment.ssao_enabled = high
 	environment.glow_enabled = not low
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
-	)
+	# More samples than this can't be told apart in a picture, not even with the sun's width.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	for node: Node in window.get_tree().get_nodes_in_group(SUN_GROUP):
 		(node as DirectionalLight3D).light_angular_distance = SUN_SIZE if high else 0.0

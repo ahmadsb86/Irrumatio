@@ -27,6 +27,9 @@ var _recent: Array[int] = []
 
 static func start(main: Node) -> void:
 	PlayerShopNet.free_items = true
+	if "--cost-test" in OS.get_cmdline_user_args():
+		CostTest.start(main)
+		return
 	var test := HitchTest.new()
 	test.name = "HitchTest"
 	test._main = main
