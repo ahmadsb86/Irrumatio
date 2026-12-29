@@ -40,6 +40,8 @@ const KEYS: Dictionary[String, Key] = {
 ## it up far enough (metres) to show whole above the fingers.
 const TELEPORT_TURN := Vector3(-0.64, -1.63, -0.35)
 const TELEPORT_LIFT := 0.075
+## Stands a grenade up on the fist, its side to the camera.
+const GRENADE_POSE := Transform3D(Basis(Vector3.BACK, -PI / 4.0), Vector3(0.0, 0.06, 0.03))
 
 const BAT_SCENE := preload("res://Items/BatItem.tscn")
 const BUILD_TOOL_SCENE := preload("res://Items/BuildToolItem.tscn")
@@ -78,8 +80,8 @@ func _init(skeleton: Skeleton3D) -> void:
 	skeleton.add_child(slot)
 	_bat = BAT_SCENE.instantiate()
 	_build_tool = BUILD_TOOL_SCENE.instantiate()
-	_smoke = SMOKE_SCENE.instantiate()
-	_impulse = IMPULSE_SCENE.instantiate()
+	_smoke = _posed_grenade(SMOKE_SCENE)
+	_impulse = _posed_grenade(IMPULSE_SCENE)
 	slot.add_child(_bat)
 	slot.add_child(_build_tool)
 	slot.add_child(_smoke)
@@ -95,6 +97,15 @@ func _init(skeleton: Skeleton3D) -> void:
 		slot.add_child(_teleports[kind])
 	_show(equipped)
 	motion = ViewmodelMotion.new(skeleton)
+
+
+## Inside a node of its own, because ViewmodelMotion turns that one itself.
+func _posed_grenade(scene: PackedScene) -> Node3D:
+	var holder := Node3D.new()
+	var grenade := scene.instantiate() as Node3D
+	grenade.transform = GRENADE_POSE
+	holder.add_child(grenade)
+	return holder
 
 
 ## Call once per rendered frame.
