@@ -71,8 +71,10 @@ def hits(origins: np.ndarray, dirs: np.ndarray, tris: np.ndarray, reach: float) 
     """How near each ray's first hit is: 1 = touching, 0 = none within reach."""
     e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
     near = np.zeros(len(origins))
-    for lo in range(0, len(origins), 512):
-        o, d = origins[lo : lo + 512, None], dirs[lo : lo + 512, None]
+    step = 128  # small enough to stay in the processor's cache
+
+    def some(lo: int) -> None:
+        o, d = origins[lo : lo + step, None], dirs[lo : lo + step, None]
         p = np.cross(d, e2[None])
         det = np.einsum("ijk,jk->ij", p, e1)
         inv = np.where(np.abs(det) > 1e-14, 1 / np.where(det == 0, 1, det), 0)
@@ -82,7 +84,10 @@ def hits(origins: np.ndarray, dirs: np.ndarray, tris: np.ndarray, reach: float) 
         v = np.einsum("ijk,ijk->ij", np.broadcast_to(d, q.shape), q) * inv
         t = np.einsum("ijk,jk->ij", q, e2) * inv
         ok = (inv != 0) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0) & (t < reach)
-        near[lo : lo + 512] = 1 - np.where(ok, t, reach).min(axis=1) / reach
+        near[lo : lo + step] = 1 - np.where(ok, t, reach).min(axis=1) / reach
+
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(some, range(0, len(origins), step)))
     return near
 
 
@@ -198,7 +203,8 @@ def rubbed(colours: np.ndarray, wear: np.ndarray, strength: float) -> np.ndarray
     """Lighter and warmer where hands and falls rubbed it, deeper in the creases."""
     out = (np.maximum(wear, 0) * strength)[..., None]
     into = (np.maximum(-wear, 0) * strength)[..., None]
-    light = 1 - (1 - colours) * (1 - np.array([0.5, 0.42, 0.3]))
+    # Mostly brighter paint, not whitewash: a dark blue edge must stay blue.
+    light = np.minimum(colours * np.array([1.34, 1.25, 1.12]) + np.array([0.1, 0.07, 0.03]), 1)
     return (colours + (light - colours) * out) * (1 - into * np.array([0.3, 0.38, 0.36]))
 
 

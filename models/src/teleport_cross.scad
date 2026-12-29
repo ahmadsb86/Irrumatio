@@ -1,7 +1,11 @@
 // The X on a teleport piece, round the origin.
 // shade: 0.35
-// facets: 0.04
-// colour: white #ffffff
+// facets: 0.02
+// smooth: 50
+// weighted: 1
+// wear: 0.6
+// worn: 1
+// colour: white #fafafa
 // colour: grey #b4b4b4
 include <_teleport_shape.scad>
 
