@@ -7,6 +7,7 @@
 // weighted: 1
 // wear: 0.5
 // worn: 1
+// colour: cord #a8a0a6
 include <clay.scad>
 include <_grip.scad>
 
@@ -20,4 +21,4 @@ part("cream") {
 }
 part("stone") translate([0, 0, 54]) rotate(5) band(4.6, 3.1, 3.9, 7, 0.9);
 // A cord wound round the middle.
-part("wrap") for (i = [0:2]) translate([0, 0, 28.6 + i * 1.5]) rotate([5, 3 - i * 2, i * 20]) cord(2.85, 0.85, 8, 5);
+part("cord") for (i = [0:2]) translate([0, 0, 28.6 + i * 1.5]) rotate([5, 3 - i * 2, i * 20]) cord(2.85, 0.85, 8, 5);
