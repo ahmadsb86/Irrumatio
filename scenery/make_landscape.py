@@ -1,5 +1,5 @@
-"""Makes the land far below the arena: models/land.obj, models/land_glow.obj and
-scenery/landscape.tscn.
+"""Makes the land far below the arena: models/land.obj, models/land_water.obj,
+models/land_glow.obj and scenery/landscape.tscn.
 
     python scenery/make_landscape.py     (then: sh models/import.sh)
 
@@ -25,12 +25,14 @@ sys.path.insert(0, str(MODELS))
 import build  # noqa: E402  (models/build.py)
 import plants  # noqa: E402  (scenery/plants.py)
 
-RNG = np.random.default_rng(11)
+RNG = np.random.default_rng(11)  # plants.py draws from it too
 MIDDLE = np.array([11.5, 0.0])  # of the arena, x and z
 TO_SUN = np.array([0.312, 0.407, -0.858])  # as the Sun node in Main.tscn
 FLOOR = -37.0  # the ground under the arena
 WATER = -37.6
 EDGE = 470.0
+LIP = 1.4  # metres from the water to the top of its low bank
+RIVER_END = 262.0  # metres from the middle, both ways
 SHADOW = np.array([0.3, 0.46, 0.58])  # what a shadow does to the ground's colour
 
 GRASS = build.rgb("#17796a")
@@ -77,12 +79,14 @@ def from_arena(x, z):
 
 
 def river_line(x):
-    return -53 + 7 * np.sin((x - 11.5) / 34) - 8 * smooth(40, 150, np.abs(x - 11.5))
+    """It bends toward the arena before the mesa and the spire, then runs off behind them."""
+    away = np.abs(x - 11.5)
+    return -53 + 7 * np.sin((x - 11.5) / 34) + 34 * smooth(62, 132, away) - 70 * smooth(155, 262, away)
 
 
 def river_half(x):
     away = np.abs(x - 11.5)
-    return (4.5 + 10 * np.exp(-((away / 24) ** 2))) * (1 - smooth(135, 170, away))
+    return (4.5 + 10 * np.exp(-((away / 24) ** 2)) + 3 * smooth(60, 140, away) + 1.5 * noise(x, 0, 11, 70)) * (1 - smooth(225, RIVER_END, away))
 
 
 def from_river(x, z):
@@ -118,10 +122,14 @@ def ground(x, z):
     h = h + mountain * (1 + 0.3 * noise(x, z, 27, 13)) + 0.12 * mountain * noise(x, z, 13, 25)
     for _, px, pz, foot, size, _ in ROCKS:
         h = h + (foot + 1.0 - h) * (1 - smooth(16 * size, 42 * size, np.hypot(x - px, z - pz)))
-    bank = from_river(x, z)
-    h = np.maximum(h, WATER + 0.5)
-    has_water = 1 - smooth(140, 172, np.abs(x - 11.5))
-    return np.where(bank < 0.3, WATER, h + (WATER - h) * (1 - smooth(0, 20, bank)) * has_water)
+    h = np.maximum(h, WATER + 0.7)
+    # A wide valley down to a low lip, then the bed. The lip keeps the water's edge crisp.
+    bank, away = from_river(x, z), np.abs(x - 11.5)
+    valley = (1 - smooth(1.5, 20 + 26 * smooth(50, 140, away), bank)) * (1 - smooth(RIVER_END - 20, RIVER_END + 12, away))
+    h = h + (WATER + 0.55 - h) * valley
+    wet = away < RIVER_END
+    h = np.where(wet & (bank < LIP), WATER + (h - WATER) * np.clip(bank / LIP, 0, 1), h)
+    return np.where(wet & (bank < 0), WATER - 1.4 * smooth(0, 4, -bank), h)
 
 
 # ---- Triangles over scattered points ----
@@ -130,11 +138,12 @@ def ground(x, z):
 def scatter():
     """Points of the ground: close together near the arena, wide apart far away."""
     fixed = []
-    x = -140.0
-    while x < 163:
+    x = MIDDLE[0] - RIVER_END + 6
+    while x < MIDDLE[0] + RIVER_END - 6:
         for side in (-1, 1):
-            fixed.append((x, river_line(x) + side * river_half(x)))
-        x += 4.5
+            for off in (0, LIP):
+                fixed.append((x, river_line(x) + side * (river_half(x) + off)))
+        x += np.interp(abs(x - MIDDLE[0]), [90, 220], [3.2, 6.5])
     fixed += [(px, pz) for px, pz, _, _ in PEAKS]
     fixed += [(EDGE * math.cos(a), EDGE * math.sin(a)) for a in np.linspace(0, math.tau, 48, endpoint=False)]
     points = np.array(fixed)
@@ -205,11 +214,53 @@ def paint(tris):
     return mix(c, CAVE_LIGHT, 0.85 * smooth(11, 2, spill))
 
 
-def paint_water(tris):
-    x, _, z = tris.mean(1).T
-    calm, light = build.rgb("#5b8c96"), build.rgb("#c9b3a4")
-    c = mix(np.tile(calm, (len(x), 1)), light, np.clip(RNG.uniform(-0.05, 0.4, len(x)), 0, 1) + 0.35 * (RNG.uniform(0, 1, len(x)) > 0.88))
-    return mix(c, build.rgb("#ffb866"), 0.75 * smooth(13, 3, np.hypot((x - 11.5) / 0.8, (z + 68) / 1.4)))
+# ---- Water ----
+
+
+def water_mesh(dark):
+    """The river's own mesh for water.gdshader: triangles, UVs and colours (see there).
+    `dark` are the outlines of the big rocks' shadows."""
+    x, along, rows = MIDDLE[0] - RIVER_END, 0.0, []
+    while x < MIDDLE[0] + RIVER_END:
+        rows.append((x, along))
+        step = np.interp(abs(x - MIDDLE[0]), [60, 220], [2.3, 5.5])
+        along += math.hypot(step, float(river_line(x + step) - river_line(x)))
+        x += step
+    shake = np.random.default_rng(3)
+    across = np.linspace(-1, 1, 10)
+    points, uvs = [], []
+    for x, along in rows:
+        half = river_half(x) + LIP * 0.7
+        for i, a in enumerate(across):
+            inner = 0 < i < len(across) - 1
+            dx, dz = shake.uniform(-0.75, 0.75, 2) * inner
+            z = river_line(x) + a * half + dz * half * 0.2
+            points.append((x + dx, WATER, z))
+            uvs.append((along + dx, -from_river(x + dx, z)))
+    points, uvs = np.array(points), np.array(uvs)
+    n, index = len(across), []
+    for j in range(len(rows) - 1):
+        for i in range(n - 1):
+            a, b, c, d = j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1
+            index += [(a, b, c), (b, d, c)] if shake.uniform() < 0.5 else [(a, b, d), (a, d, c)]
+    index = np.array(index)
+    tris, uvs = points[index], uvs[index]
+    x, _, z = tris.reshape(-1, 3).T
+    colours = np.zeros((len(x), 3))
+    colours[:, 0] = smooth(15, 3, np.hypot((x - 11.5) / 0.8, (z + 68) / 1.5))
+    colours[:, 1] = shake.uniform(0, 1, len(tris)).repeat(3)
+    for outline in dark:
+        colours[:, 2] = np.maximum(colours[:, 2], smooth(-1.5, 1.5, inside(outline, x, z)))
+    return tris, uvs, colours.reshape(-1, 3, 3)
+
+
+def inside(outline, x, z):
+    """Metres inside a convex outline, below 0 outside it."""
+    deep = np.full(len(x), 1e9)
+    for a, b in zip(outline, np.roll(outline, -1, 0)):
+        side = (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
+        deep = np.minimum(deep, side / np.hypot(*(b - a)))
+    return deep
 
 
 # ---- Models and their shadows ----
@@ -308,7 +359,10 @@ def height_on(land, x, z):
     d = (b[:, 2] - c[:, 2]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 2] - c[:, 2])
     u = ((b[:, 2] - c[:, 2]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (z - c[:, 2])) / d
     v = ((c[:, 2] - a[:, 2]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (z - c[:, 2])) / d
-    t = np.flatnonzero((u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9))[0]
+    inside = np.flatnonzero((u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9))
+    if len(inside) == 0:  # reeds in the shallows, where the ground has no triangles
+        return WATER
+    t = inside[0]
     return u[t] * a[t, 1] + v[t] * b[t, 1] + (1 - u[t] - v[t]) * c[t, 1]
 
 
@@ -324,21 +378,33 @@ def save(name, tris, colours):
     path.write_text("# Made by scenery/make_landscape.py\n" + rest, newline="\n")
 
 
+def save_water(tris, uvs, colours):
+    """Like build.write, which has no UVs. Godot turns V over, hence 1 - v."""
+    lines = ["# Made by scenery/make_landscape.py", "o land_water"]
+    lines += [f"v {x:.6g} {y:.5g} {z:.6g} {r:.3g} {g:.3g} {b:.3g}" for (x, y, z), (r, g, b) in zip(tris.reshape(-1, 3), colours.reshape(-1, 3))]
+    lines += [f"vt {u:.6g} {1 - v:.5g}" for u, v in uvs.reshape(-1, 2)]
+    lines += ["vn 0 1 0"]
+    lines += ["f " + " ".join(f"{i + k}/{i + k}/1" for k in range(3)) for i in range(1, tris.size // 3, 3)]
+    (MODELS / "land_water.obj").write_text("\n".join(lines) + "\n", newline="\n")
+
+
 def scene(kinds):
     """scenery/landscape.tscn: the ground, the water and, from plants.py, all that stands on it."""
     head, subs, nodes = plants.scene_parts(kinds)
-    files = ["clay.tres", "clay_glow.tres", "land.obj", "land_glow.obj"]
+    files = ["models/clay.tres", "models/clay_glow.tres", "scenery/water.tres"]
+    files += ["models/land.obj", "models/land_glow.obj", "models/land_water.obj"]
     own = []
     for i, f in enumerate(files, 1):
         kind = "Material" if f.endswith(".tres") else "ArrayMesh"
-        own.append(f'[ext_resource type="{kind}" path="res://models/{f}" id="{i}"]')
+        own.append(f'[ext_resource type="{kind}" path="res://{f}" id="{i}"]')
     ground = []
-    for name, mesh, material in (("Land", 3, 1), ("Glow", 4, 2)):
+    for name, mesh, material in (("Land", 4, 1), ("Glow", 5, 2), ("Water", 6, 3)):
         ground.append(
             f'[node name="{name}" type="MeshInstance3D" parent="."]\n'
             f'material_override = ExtResource("{material}")\ncast_shadow = 0\nmesh = ExtResource("{mesh}")'
         )
-    root = '[node name="Landscape" type="Node3D"]'
+    own.append('[ext_resource type="Script" path="res://scenery/landscape.gd" id="script"]')
+    root = '[node name="Landscape" type="Node3D"]\nscript = ExtResource("script")'
     text = "\n\n".join(["[gd_scene format=3]", "\n".join(own + head), *subs, root, *ground, *nodes]) + "\n"
     (ROOT / "scenery" / "landscape.tscn").write_text(text, newline="\n")
 
@@ -348,16 +414,13 @@ def main():
     index = triangulate(points)
     corners = np.stack([points[:, 0], ground(*points.T), points[:, 1]], 1)
     tris = upward(corners[index])
-    wet = from_river(*tris.mean(1)[:, [0, 2]].T) < 0
-    wet &= np.ptp(tris[..., 1], axis=1) < 0.01
-    land, water = tris[~wet], tris[wet]
+    land = tris[(tris[..., 1] > WATER + 0.01).any(1)]
     colours = paint(land)
-    # The two meshes meet along the shore a hair apart: a bed under it hides the gap.
-    bed = tris[(tris[..., 1] < WATER + 0.01).any(1)] - [0, 0.3, 0]
-    parts = [land, bed]
-    tints = [np.repeat(colours[:, None], 3, 1), np.broadcast_to(GRASS_DARK, bed.shape)]
-    glow, glow_tints = [water], [np.repeat(paint_water(water)[:, None], 3, 1)]
+    parts = [land]
+    tints = [np.repeat(colours[:, None], 3, 1)]
+    glow, glow_tints = [], []
     dark, dark_tints = [], []
+    over_water = []
 
     def shade(points3, foot, crown, lift):
         for outline in shadows_of(points3, foot, crown):
@@ -371,10 +434,12 @@ def main():
         parts.append(shape @ basis.T + at)
         tints.append(tint)
         shade(parts[-1].reshape(-1, 3), foot, 0, 0.12)
+        over_water += shadows_of(parts[-1].reshape(-1, 3), foot, 0)
         if (MODELS / f"{name}_glow.obj").exists():
             shape, tint = load(f"{name}_glow")
             glow.append(shape @ basis.T + at)
             glow_tints.append(tint)
+    water = water_mesh(over_water)
     kinds = plants.plant(sys.modules[__name__])
     for kind, all_of in kinds.items():
         shape = load(kind)[0].reshape(-1, 3)
@@ -385,11 +450,12 @@ def main():
                 shade(shape @ basis.T + at, at[1], crown * basis[1, 1], 0.12)
     parts.append(np.array(dark))
     tints.append(np.repeat(np.array(dark_tints)[:, None], 3, 1))
-    print(f"ground {len(land)}, water {len(water)}, shadows {len(dark)}, " + str({k: len(v) for k, v in kinds.items()}))
-    total = sum(map(len, parts)) + sum(map(len, glow)) + sum(len(load(k)[0]) * len(v) for k, v in kinds.items())
+    print(f"ground {len(land)}, water {len(water[0])}, shadows {len(dark)}, " + str({k: len(v) for k, v in kinds.items()}))
+    total = sum(map(len, parts)) + sum(map(len, glow)) + len(water[0]) + sum(len(load(k)[0]) * len(v) for k, v in kinds.items())
     print("all triangles:", total)
     save("land", np.concatenate(parts), np.concatenate(tints))
     save("land_glow", np.concatenate(glow), np.concatenate(glow_tints))
+    save_water(*water)
     scene(kinds)
 
 
