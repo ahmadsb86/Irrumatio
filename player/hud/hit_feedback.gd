@@ -23,8 +23,8 @@ const NUMBER_SPACING := 1
 const NUMBER_HEAD_HEIGHT := 1.1
 ## Up close the head is off screen, so numbers stay this far inside the edges.
 const NUMBER_EDGE := 70.0
-## ...and below this share of the screen height, clear of the KO diamond (KoBanner).
-const NUMBER_TOP := 0.33
+## ...and below this share of the screen height, so a rising number stays clear of the KO name (KoBanner).
+const NUMBER_TOP := 0.4
 ## Random sideways spread (pixels) so quick hits don't stack.
 const NUMBER_SPREAD := 24.0
 ## Damage at or above this counts as a big hit (bigger, brighter number).
