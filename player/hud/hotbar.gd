@@ -8,19 +8,20 @@ extends Control
 ## models (rendered once by IconRenderer); the held slot lifts and turns mint,
 ## and a small label above the bar names it on every change. Owning peer only.
 
-const SLOT_SIZE := Vector2(80, 58)
+## Square, so eight fit between the health panel and the speedometer in a small window.
+const SLOT_SIZE := Vector2(58, 58)
 const ICON_SIZE := 128
-const ICON_RECT := Rect2(10, 3, 62, 46)
-const BUILD_ICON_RECT := Rect2(18, 7, 46, 38)
+const ICON_RECT := Rect2(4, 5, 50, 42)
+const BUILD_ICON_RECT := Rect2(10, 10, 38, 32)
 ## The grenades are small and round: drawn smaller still.
-const GRENADE_ICON_RECT := Rect2(22, 10, 38, 32)
-const TELEPORT_ICON_RECT := Rect2(20, 6, 42, 40)
+const GRENADE_ICON_RECT := Rect2(12, 11, 34, 30)
+const TELEPORT_ICON_RECT := Rect2(11, 8, 36, 36)
 ## HeldItems.ORDER.size(), as a constant for layouts beside the bar.
 const SLOT_COUNT := 8
 const GAP := 6
-## How a floor and a ramp are looked at for their icons (degrees).
-const PIECE_YAW := 30.0
-const PIECE_PITCH := -28.0
+## How a floor and a ramp are looked at for their icons: yaw and pitch, degrees.
+const FLOOR_VIEW := Vector2(30.0, -28.0)
+const RAMP_VIEW := Vector2(15.0, -10.0)  # nearly from the side, where the slope shows
 const BOTTOM_MARGIN := 22.0
 const LIFT := 5.0
 const ANIM_TIME := 0.14
@@ -111,18 +112,18 @@ func _add_slot(item: String) -> void:
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
 	number.text = OS.get_keycode_string(HeldItems.KEYS[item])
-	number.position = Vector2(7, 3)
+	number.position = Vector2(5, 3)
 	slot.add_child(number)
 	var item_name := HudStyle.caps(9)
 	item_name.text = item.to_upper()
-	item_name.position = Vector2(7, SLOT_SIZE.y - 16)
+	item_name.position = Vector2(5, SLOT_SIZE.y - 15)
 	slot.add_child(item_name)
 	_slots.append(slot)
 	_icons.append(icon)
 	_names.append(item_name)
 	if HeldItems.runs_out(item):
 		var count := HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
-		count.position = Vector2(SLOT_SIZE.x - 24, 3)
+		count.position = Vector2(SLOT_SIZE.x - 19, 3)
 		slot.add_child(count)
 		_counts[item] = count
 
@@ -132,9 +133,9 @@ func _icon_of(item: String) -> Texture2D:
 		return IconRenderer.render(self, TeleportModel.scene(item), ICON_SIZE, 0.0, -10.0)
 	match item:
 		HeldItems.FLOOR:
-			return IconRenderer.render(self, FLOOR_MODEL, ICON_SIZE, PIECE_YAW, PIECE_PITCH)
+			return IconRenderer.render(self, FLOOR_MODEL, ICON_SIZE, FLOOR_VIEW.x, FLOOR_VIEW.y)
 		HeldItems.RAMP:
-			return IconRenderer.render(self, RAMP_MODEL, ICON_SIZE, PIECE_YAW, PIECE_PITCH)
+			return IconRenderer.render(self, RAMP_MODEL, ICON_SIZE, RAMP_VIEW.x, RAMP_VIEW.y)
 		HeldItems.SMOKE:
 			return IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0)
 		HeldItems.IMPULSE:
