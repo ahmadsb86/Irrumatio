@@ -1,5 +1,10 @@
-[gd_scene load_steps=2 format=3 uid="uid://jf8ybollx4l3"]
+[gd_scene format=3 uid="uid://jf8ybollx4l3"]
 
-[ext_resource type="PackedScene" uid="uid://dk2flps0ff0h3" path="res://Assets/Objects/Bat.gltf" id="1_qmrrd"]
+[ext_resource type="ArrayMesh" path="res://models/bat.obj" id="mesh"]
+[ext_resource type="Material" path="res://models/clay.tres" id="clay"]
 
-[node name="BatModel" instance=ExtResource("1_qmrrd")]
+[node name="BatModel" type="Node3D"]
+
+[node name="Bat" type="MeshInstance3D" parent="."]
+mesh = ExtResource("mesh")
+surface_material_override/0 = ExtResource("clay")
