@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://scenery/far_clay.gdshader" id="1"]
+
+[resource]
+resource_name = "far_clay_glow"
+shader = ExtResource("1")
+shader_parameter/glow = 1.0
+shader_parameter/veil = 0.4

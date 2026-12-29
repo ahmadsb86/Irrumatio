@@ -30,6 +30,7 @@ TO_SUN = np.array([0.312, 0.407, -0.858])  # as the Sun node in Main.tscn
 FLOOR = -37.0  # the ground under the arena
 WATER = -37.6
 EDGE = 470.0
+DROP = 25.0  # the whole land hangs this much lower than the heights in this file
 SHADOW = np.array([0.3, 0.46, 0.58])  # what a shadow does to the ground's colour
 
 GRASS = build.rgb("#17796a")
@@ -364,10 +365,10 @@ def save(name, tris, colours):
 
 def scene(kinds):
     head, subs, nodes = [], [], []
-    files = ["clay.tres", "clay_glow.tres", "land.obj", "land_glow.obj"] + [f"{k}.obj" for k in kinds]
-    for i, f in enumerate(files, 1):
+    files = ["scenery/far_clay.tres", "scenery/far_clay_glow.tres", "models/land.obj", "models/land_glow.obj"]
+    for i, f in enumerate(files + [f"models/{k}.obj" for k in kinds], 1):
         kind = "Material" if f.endswith(".tres") else "ArrayMesh"
-        head.append(f'[ext_resource type="{kind}" path="res://models/{f}" id="{i}"]')
+        head.append(f'[ext_resource type="{kind}" path="res://{f}" id="{i}"]')
     for name, mesh, material in (("Land", 3, 1), ("Glow", 4, 2)):
         nodes.append(
             f'[node name="{name}" type="MeshInstance3D" parent="."]\n'
@@ -385,7 +386,8 @@ def scene(kinds):
             f'type="MultiMeshInstance3D" parent="."]\nmaterial_override = ExtResource("1")\n'
             f'cast_shadow = 0\nmultimesh = SubResource("{kind}")'
         )
-    root = '[node name="Landscape" type="Node3D"]'
+    lowered = f"transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, {-DROP:g}, 0)"
+    root = f'[node name="Landscape" type="Node3D"]\n{lowered}'
     text = "\n\n".join(["[gd_scene format=3]", "\n".join(head), *subs, root, *nodes]) + "\n"
     (ROOT / "scenery" / "landscape.tscn").write_text(text, newline="\n")
 

@@ -11,6 +11,7 @@ const TESTS: Array[String] = [
 	"test_graphics_guard_needs_most_frames_slow",
 	"test_the_hand_pays_for_no_effects",
 	"test_clouds_stay_low_and_far",
+	"test_land_melts_into_the_same_haze",
 ]
 const NEAREST_CLOUD := 150.0
 ## How high the sun's lower edge stands, in degrees.
@@ -70,3 +71,25 @@ func test_clouds_stay_low_and_far() -> bool:
 		t.check(away > NEAREST_CLOUD, "cloud %d is far from the arena" % i)
 		t.check(top / away < tan(deg_to_rad(SUN_EDGE)), "cloud %d stays under the sun" % i)
 	return true
+
+
+# The land mixes its own fog (scenery/far_clay.gdshader), so its numbers must follow the world's.
+func test_land_melts_into_the_same_haze() -> bool:
+	var code := (load("res://scenery/far_clay.gdshader") as Shader).code
+	var fog := Graphics.environment
+	var glow := fog.fog_light_color
+	var wanted: Dictionary[String, String] = {
+		"haze : source_color": "vec3(%s, %s, %s)" % [glow.r, glow.g, glow.b].map(_short),
+		"haze_strength": _short(fog.fog_light_energy),
+		"haze_begin": _short(fog.fog_depth_begin),
+		"haze_end": _short(fog.fog_depth_end),
+		"haze_curve": _short(fog.fog_depth_curve),
+	}
+	for title: String in wanted:
+		t.check("%s = %s;" % [title, wanted[title]] in code, "%s is the world's, %s" % [title, wanted[title]])
+	return true
+
+
+# As written in a shader: 20.0, 0.617.
+static func _short(number: float) -> String:
+	return str(snappedf(number, 0.001))
