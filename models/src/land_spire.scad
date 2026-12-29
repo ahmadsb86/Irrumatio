@@ -1,29 +1,24 @@
-// Three crooked spires of layered rock, the tallest 50 m.
-// facets: 0.06
-// shade: 0.65
+// Three crooked spires of rock, the tallest 50 m.
+// facets: 0.05
+// shade: 0.6
 // colour: mesa #96606a
-// colour: mesa_dark #6b4860
-// colour: mesa_pale #b67f76
-// colour: scree #855a62
+// colour: mesa_dark #6e4a5e
 include <clay.scad>
-use <land_mesa.scad>
 
-module all(tone) {
-	tower([[100, -100, 0, 1180], [1500, 120, 0, 860], [2600, -40, 0, 720], [3500, 200, 0, 520], [4300, 560, 0, 300], [5000, 960, 0, 60]],
-		[[14, 0, 1], [1, 1, 0.94], [1.7, 2, 1.04], [10, 0, 0.98], [8, 0, 1.02], [0.8, 1, 0.92], [7, 0, 1.02], [6, 0, 1]], 1, tone, 9, 0.22, -0.12);
-	// Blades split off its side, so that it is no stack of rings.
-	tower([[100, -760, -330, 620], [2300, -520, -260, 380], [3350, -640, -220, 60]], [[12, 0, 1], [9, 0, 0.98]], 14, tone, 7, 0.24, -0.12);
-	tower([[100, 820, 260, 600], [1700, 700, 200, 380], [2650, 780, 200, 60]], [[9, 0, 1], [8, 0, 0.98]], 16, tone, 7, 0.24, -0.12);
-	tower([[100, -1700, 480, 740], [1200, -1750, 450, 520], [2300, -1540, 400, 330], [3000, -1640, 400, 60]],
-		[[9, 0, 1], [0.8, 1, 0.92], [1.2, 2, 1.06], [6, 0, 1], [0.7, 1, 0.9], [5, 0, 1]], 3, tone, 8, 0.2, -0.08);
-	tower([[100, 1480, 300, 660], [900, 1450, 300, 440], [1800, 1640, 300, 60]], [[6, 0, 1], [0.8, 1, 0.92], [6, 0, 1]], 8, tone, 8, 0.2, -0.08);
+module ring(c, r, seed, n = 7) {
+	k = rands(0.8, 1.2, n, seed);
+	translate(c) linear_extrude(20) polygon([for (i = [0:n - 1]) [cos(i * 360 / n), sin(i * 360 / n)] * r * k[i]]);
+}
+// Rock through a list of [x, y, z, radius].
+module horn(at, seed) {
+	for (i = [0:len(at) - 2]) hull() {
+		ring([at[i][0], at[i][1], at[i][2]], at[i][3], seed);
+		ring([at[i + 1][0], at[i + 1][1], at[i + 1][2]], at[i + 1][3], seed);
+	}
 }
 
-part("mesa") all(0);
-part("mesa_dark") all(1);
-part("mesa_pale") all(2);
-part("scree") {
-	rubble(1950, 1150, 620, 3, 8);
-	translate([-1700, 480, 0]) rubble(1150, 660, 420, 6, 5, 12);
-	translate([1480, 300, 0]) rubble(1000, 590, 360, 8, 4, 12);
+part("mesa") {
+	horn([[0, 0, -300, 1500], [150, 0, 1300, 900], [-100, 0, 2700, 700], [250, 0, 4000, 430], [700, 0, 5000, 60]], 1);
+	horn([[-1700, 500, -300, 1000], [-1750, 450, 1200, 560], [-1500, 400, 2300, 380], [-1650, 400, 3000, 50]], 2);
 }
+part("mesa_dark") horn([[1500, 300, -300, 900], [1450, 300, 900, 480], [1650, 300, 1750, 50]], 3);
