@@ -1,10 +1,10 @@
 // A crag with a lit cave in its front, about 50 m wide and 30 m tall.
 // facets: 0.05
 // shade: 0.7
-// colour: crag #a9705f
-// colour: crag_dark #7d5358
-// colour: cave_glow #e07a3e
-// colour: core_glow #ffd68a
+// colour: crag #665f70
+// colour: crag_dark #4f4c62
+// colour: cave_glow #f08038
+// colour: core_glow #ffc46a
 include <clay.scad>
 
 module mouth(grow = 0) {

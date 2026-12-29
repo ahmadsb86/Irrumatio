@@ -1,6 +1,6 @@
 // A boulder of the land below, half sunk.
 // facets: 0.06
-// colour: rock #b58578
+// colour: rock #5f7078
 include <clay.scad>
 
 part("rock") difference() {

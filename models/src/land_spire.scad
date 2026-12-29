@@ -1,8 +1,8 @@
 // Three crooked spires of rock, the tallest 50 m.
 // facets: 0.05
 // shade: 0.6
-// colour: mesa #b0695a
-// colour: mesa_dark #8a4f50
+// colour: mesa #96606a
+// colour: mesa_dark #6e4a5e
 include <clay.scad>
 
 module ring(c, r, seed, n = 7) {

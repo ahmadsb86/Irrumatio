@@ -30,14 +30,14 @@ TO_SUN = np.array([0.312, 0.407, -0.858])  # as the Sun node in Main.tscn
 FLOOR = -37.0  # the ground under the arena
 WATER = -37.6
 EDGE = 470.0
-SHADOW = np.array([0.42, 0.5, 0.62])  # what a shadow does to the ground's colour
+SHADOW = np.array([0.3, 0.46, 0.58])  # what a shadow does to the ground's colour
 
-GRASS = build.rgb("#2f6b5c")
-GRASS_DARK = build.rgb("#1f4c4c")
-OLIVE = build.rgb("#7f8a45")
-RUST = build.rgb("#8a5a48")
-ROCK = build.rgb("#93585a")
-ROCK_DARK = build.rgb("#5d4358")
+GRASS = build.rgb("#17796a")
+GRASS_DARK = build.rgb("#0f4f59")
+OLIVE = build.rgb("#4f8a4e")
+RUST = build.rgb("#5f6656")
+ROCK = build.rgb("#8c5c66")
+ROCK_DARK = build.rgb("#574a66")
 CAVE_LIGHT = build.rgb("#f08a45")
 
 # Big rocks: model, x, z, height of its foot, size, turn in degrees.
@@ -101,7 +101,7 @@ def ring_of_peaks(radius, count, low, high, width):
     return out
 
 
-PEAKS = ring_of_peaks(255, 21, 24, 52, 52) + ring_of_peaks(390, 19, 60, 112, 88)
+PEAKS = ring_of_peaks(255, 21, 22, 46, 54) + ring_of_peaks(390, 21, 52, 96, 92)
 
 
 def ground(x, z):
@@ -113,7 +113,8 @@ def ground(x, z):
     for px, pz, high, width in PEAKS:
         near = 1 - np.hypot(x - px, z - pz) / width
         mountain = np.maximum(mountain, high * np.maximum(near, 0) ** 1.15)
-    h = h + mountain
+    # Broken flanks, or they would be plain cones.
+    h = h + mountain * (1 + 0.3 * noise(x, z, 27, 13)) + 0.12 * mountain * noise(x, z, 13, 25)
     for _, px, pz, foot, size, _ in ROCKS:
         h = h + (foot + 1.0 - h) * (1 - smooth(16 * size, 42 * size, np.hypot(x - px, z - pz)))
     bank = from_river(x, z)
@@ -192,8 +193,8 @@ def paint(tris):
     x, y, z = at.T
     r = from_middle(x, z)
     c = mix(np.tile(GRASS_DARK, (len(at), 1)), GRASS, smooth(-0.5, 0.6, noise(x, z, 30, 3)))
-    c = mix(c, OLIVE, 0.75 * smooth(0.2, 0.55, noise(x, z, 38, 21)) * smooth(45, 85, r))
-    c = mix(c, RUST, 0.6 * smooth(0.25, 0.7, noise(x, z, 26, 40)) * smooth(55, 95, r))
+    c = mix(c, OLIVE, 0.65 * smooth(0.25, 0.6, noise(x, z, 38, 21)) * smooth(45, 85, r))
+    c = mix(c, RUST, 0.45 * smooth(0.3, 0.75, noise(x, z, 26, 40)) * smooth(55, 95, r))
     rock = np.maximum(smooth(-14, 2, y), smooth(0.86, 0.68, up) * smooth(120, 200, r))
     c = mix(c, mix(np.tile(ROCK_DARK, (len(at), 1)), ROCK, smooth(-0.4, 0.5, noise(x, z, 24, 50))), rock)
     c = c * (0.66 + 0.34 * smooth(18, 70, from_arena(x, z)))[:, None]
@@ -205,8 +206,8 @@ def paint(tris):
 
 def paint_water(tris):
     x, _, z = tris.mean(1).T
-    calm, light = build.rgb("#4f7078"), build.rgb("#e9a27c")
-    c = mix(np.tile(calm, (len(x), 1)), light, np.clip(0.42 + RNG.uniform(-0.3, 0.3, len(x)), 0, 1))
+    calm, light = build.rgb("#5b8c96"), build.rgb("#c9b3a4")
+    c = mix(np.tile(calm, (len(x), 1)), light, np.clip(RNG.uniform(-0.05, 0.4, len(x)), 0, 1) + 0.35 * (RNG.uniform(0, 1, len(x)) > 0.88))
     return mix(c, build.rgb("#ffb866"), 0.75 * smooth(13, 3, np.hypot((x - 11.5) / 0.8, (z + 68) / 1.4)))
 
 
@@ -232,13 +233,17 @@ def placed(size, turn, at):
     return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) * size, np.array(at, float)
 
 
+def turn_of(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
 def hull(p):
     p = sorted(map(tuple, np.round(p, 3)))
 
     def half(points):
         out = []
         for q in points:
-            while len(out) > 1 and np.cross(np.subtract(out[-1], out[-2]), np.subtract(q, out[-2])) <= 0:
+            while len(out) > 1 and turn_of(out[-2], out[-1], q) <= 0:
                 out.pop()
             out.append(q)
         return out[:-1]
@@ -287,7 +292,7 @@ def drape(outline, land, colours, lift):
                 break
         for j in range(1, len(shape) - 1):
             tri = shape[[0, j, j + 1]]
-            if np.linalg.norm(np.cross(tri[1] - tri[0], tri[2] - tri[0])) > 0.02:
+            if np.linalg.norm(np.cross(tri[1] - tri[0], tri[2] - tri[0])) > 0.12:
                 out.append(tri + [0, lift, 0])
                 tint.append(colours[t] * SHADOW)
     return out, tint
@@ -299,13 +304,14 @@ def drape(outline, land, colours, lift):
 def plant():
     """Where every small thing stands: model -> list of (basis, place, tint)."""
     kinds = {k: [] for k in ("tree_coral", "land_tree_far", "land_tree_bare", "land_rock", "land_bush")}
-    limit = {"tree_coral": 72, "land_tree_far": 250, "land_tree_bare": 14, "land_rock": 70, "land_bush": 70}
+    limit = {"tree_coral": 60, "land_tree_far": 250, "land_tree_bare": 14, "land_rock": 70, "land_bush": 70}
     taken = np.empty((0, 2))
     for _ in range(9000):
         a, r = RNG.uniform(0, math.tau), RNG.uniform(38, 235)
         x, z = MIDDLE + r * np.array([math.cos(a), math.sin(a)])
         clear = from_arena(x, z)
-        wood = noise(x, z, 34, 60) + 0.5 * smooth(60, 110, r)
+        # The same woods seen from both ends.
+        wood = noise(abs(x - 11.5), z, 34, 60) + 0.5 * smooth(60, 110, r)
         if clear < 30 or from_river(x, z) < 3 or np.hypot(x - 11.5, (z + 72) * 0.8) < 13:
             continue
         if any(np.hypot(x - px, z - pz) < 27 * s for _, px, pz, _, s, _ in ROCKS):
@@ -393,7 +399,10 @@ def main():
     wet &= np.ptp(tris[..., 1], axis=1) < 0.01
     land, water = tris[~wet], tris[wet]
     colours = paint(land)
-    parts, tints = [land], [np.repeat(colours[:, None], 3, 1)]
+    # The two meshes meet along the shore a hair apart: a bed under it hides the gap.
+    bed = tris[(tris[..., 1] < WATER + 0.01).any(1)] - [0, 0.3, 0]
+    parts = [land, bed]
+    tints = [np.repeat(colours[:, None], 3, 1), np.broadcast_to(GRASS_DARK, bed.shape)]
     glow, glow_tints = [water], [np.repeat(paint_water(water)[:, None], 3, 1)]
     dark, dark_tints = [], []
 
@@ -419,7 +428,8 @@ def main():
         shape = load(kind)[0].reshape(-1, 3)
         for basis, at, _ in all_of:
             at[1] = height_on(land, at[0], at[2]) - 0.15
-            shade(shape @ basis.T + at, at[1], crown.get(kind, 0) * basis[1, 1], 0.12)
+            if kind != "land_bush":  # too low for one
+                shade(shape @ basis.T + at, at[1], crown.get(kind, 0) * basis[1, 1], 0.12)
     parts.append(np.array(dark))
     tints.append(np.repeat(np.array(dark_tints)[:, None], 3, 1))
     print(f"ground {len(land)}, water {len(water)}, shadows {len(dark)}, " + str({k: len(v) for k, v in kinds.items()}))
