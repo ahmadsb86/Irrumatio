@@ -8,6 +8,8 @@ extends SceneTree
 ##               from=x,y,z to=x,y,z   the camera; fov=75
 ##       play    hosts a real game and looks through the player's eyes
 ##               hold=bat|build|cross|ortho|zone|impulse|smoke  yaw=deg pitch=deg
+##       menu    the main menu, wait=frames into its flight
+## fps=1 also prints the frame time and what was drawn (arena, play)
 ## out=path.png  size=1280x720
 
 const MAIN := "res://Main.tscn"
@@ -38,6 +40,11 @@ func _run() -> void:
 			await _arena()
 		"play":
 			await _play()
+		"menu":
+			root.add_child((load(MAIN) as PackedScene).instantiate())
+			await _wait(_value("wait", "200").to_int())
+	if _args.has("fps"):
+		await _measure()
 	var out := _value("out", "shot.png")
 	root.get_texture().get_image().save_png(out)
 	print("saved ", out)
@@ -58,6 +65,21 @@ func _vector(key: String, otherwise: Vector3) -> Vector3:
 func _wait(frames: int) -> void:
 	for i in frames:
 		await process_frame
+
+
+func _measure() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	await _wait(60)
+	var frames := 600
+	var from := Time.get_ticks_usec()
+	await _wait(frames)
+	print("measured: %.2f ms a frame" % ((Time.get_ticks_usec() - from) / 1000.0 / frames))
+	for info: int in [
+		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME,
+		RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME
+	]:
+		print("measured: drawn ", RenderingServer.get_rendering_info(info as RenderingServer.RenderingInfo))
 
 
 # Everything in Main.tscn but its script: sky, lights and scenery.
@@ -185,6 +207,9 @@ func _fill(world: BuildWorld) -> void:
 	for cell: Vector3 in [Vector3(5, 0, 4), Vector3(5, 0, 5)]:
 		world.add_piece(cell, PlacementRules.FLOOR, 1)
 	world.mark_damaged(Vector3(4, -1, 2))
+	# many=N: a crowd of floors on top, to see what lots of builds cost.
+	for i in _value("many", "0").to_int():
+		world.add_piece(Vector3(i % 20 + 2, 2.0, i / 20.0 - 5.0).floor(), PlacementRules.FLOOR, 1)
 
 
 func _teleport(kind: String, a: Vector3, b: Vector3, color: Color) -> void:

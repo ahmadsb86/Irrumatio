@@ -11,6 +11,10 @@ is a few lines of text.
 - `golden_hour.tres` + `golden_sky.gdshader` are the sky, haze and shade; the sun and
   the light on the hand are in `Main.tscn`.
 - `sh models/studio/shot.sh MODE key=value...` takes a picture in the game's light
-  (modes: `item`, `arena`, `play`; see `studio/shot.gd`).
+  (modes: `item`, `arena`, `play`, `menu`; see `studio/shot.gd`).
+
+- The player and the first-person arm are skinned: `python models/body.py`, from `src/_body.scad`.
+- The land below the arena is baked by `python scenery/make_landscape.py`, its shadows
+  too, so run it again if the sun moves.
 
 OpenSCAD: `winget install OpenSCAD.OpenSCAD`.
