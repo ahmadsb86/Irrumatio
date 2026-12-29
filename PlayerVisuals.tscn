@@ -1,4 +1,4 @@
-[gd_scene load_steps=100 format=3 uid="uid://coxwtwx7w24gy"]
+[gd_scene load_steps=101 format=3 uid="uid://coxwtwx7w24gy"]
 
 [ext_resource type="PackedScene" uid="uid://b2enjpopg0gmh" path="res://Assets/Characters/Dummy.glb" id="1_sukon"]
 [ext_resource type="Animation" uid="uid://4fhwidwjaqu4" path="res://Assets/Animations_Source/Animations/Crawling.res" id="2_ls2vd"]
@@ -45,6 +45,7 @@
 [ext_resource type="Animation" uid="uid://cmw55al7ywk7v" path="res://Assets/Animations_Source/Animations/Walking_B.res" id="43_y3jon"]
 [ext_resource type="Animation" uid="uid://bxvjcdkijf616" path="res://Assets/Animations_Source/Animations/Walking_Backwards.res" id="44_ju6hb"]
 [ext_resource type="Animation" uid="uid://cqs1wmi1ihn3s" path="res://Assets/Animations_Source/Animations/Walking_C.res" id="45_qpq8p"]
+[ext_resource type="ArrayMesh" path="res://models/player_body.res" id="clay_body"]
 
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_lob3m"]
 animation = &"Player/Running_A"
@@ -338,6 +339,30 @@ bones/19/rotation = Quaternion(0.9998491, -7.13275e-08, -1.20427455e-08, 0.01737
 bones/20/rotation = Quaternion(0.10622513, 6.8652206e-08, -7.376967e-08, 0.99434215)
 bones/21/rotation = Quaternion(-0.45523903, 1.619773e-08, -3.435674e-08, 0.8903693)
 bones/22/rotation = Quaternion(4.7759816e-08, 0.92035496, -0.3910841, 5.801577e-08)
+
+[node name="Dummy_ArmLeft" parent="Rig_Medium/Skeleton3D"]
+mesh = null
+
+[node name="Dummy_ArmRight" parent="Rig_Medium/Skeleton3D"]
+mesh = null
+
+[node name="Dummy_Body" parent="Rig_Medium/Skeleton3D"]
+mesh = ExtResource("clay_body")
+
+[node name="Dummy_Head" parent="Rig_Medium/Skeleton3D"]
+mesh = null
+
+[node name="Dummy_LegLeft" parent="Rig_Medium/Skeleton3D"]
+mesh = null
+
+[node name="Dummy_LegRight" parent="Rig_Medium/Skeleton3D"]
+mesh = null
+
+[node name="Dummy_Helmet" parent="Rig_Medium/Skeleton3D/head"]
+mesh = null
+
+[node name="Dummy_TargetOnHisBack" parent="Rig_Medium/Skeleton3D/chest"]
+mesh = null
 
 [node name="AnimationTree" type="AnimationTree" parent="." index="1"]
 tree_root = SubResource("AnimationNodeBlendTree_n67sn")
