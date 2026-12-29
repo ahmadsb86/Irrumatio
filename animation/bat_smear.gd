@@ -72,5 +72,7 @@ func _edge(i: int, share: float) -> void:
 			)
 		)
 	var fresh := 1.0 - clampf(lerpf(float(a[0]), float(b[0]), share) / LIFE, 0.0, 1.0)
+	# To a point at its tail, however young that is.
+	fresh = minf(fresh, sqrt((i + share) / (_marks.size() - 1)))
 	_mesh.surface_add_vertex(ends[1])
 	_mesh.surface_add_vertex(ends[1].lerp(ends[0], WIDEST * fresh))

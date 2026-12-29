@@ -225,6 +225,9 @@ func _act(word: String, text: String) -> void:
 			var from := text.split_floats(",")
 			_me.set_stunned(AttackRules.STUN_TIME, word == "hitheavy")
 			_me.receive_knockback_rpc(Vector3(-from[0], 0.35, -from[1]).normalized() * MeleeHitArea.KNOCKBACK_STRENGTH)
+		"fists":
+			_me.has_bat = false
+			_me.held_items.set_has_bat(false)
 		"refill":
 			_me.has_bat = true
 			_me.held_items.set_has_bat(true)
