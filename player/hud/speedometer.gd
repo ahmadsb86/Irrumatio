@@ -8,7 +8,7 @@ extends Control
 ## which stays high while running into a wall. Owning peer only; it only reads
 ## PlayerMovement.
 
-const PANEL_SIZE := Vector2(120, 58)
+const PANEL_SIZE := Vector2(150, 58)
 const BOTTOM_MARGIN := 22.0
 ## Left edge, right of the centre: just past the hotbar's slots.
 const RIGHT_OF_CENTRE := (Hotbar.SLOT_SIZE.x + Hotbar.GAP) * Hotbar.SLOT_COUNT * 0.5 + Hotbar.GAP
@@ -39,7 +39,7 @@ func _ready() -> void:
 	add_child(_number)
 	_streak = HudStyle.label(15, HudStyle.ACCENT, HudStyle.SEMIBOLD)
 	_streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_streak.size = Vector2(40, 20)
+	_streak.size = Vector2(76, 20)
 	add_child(_streak)
 
 
@@ -56,7 +56,7 @@ func update(delta: float, measured_speed: float, bhop_count: int) -> void:
 	_number.add_theme_color_override("font_color", _color(_speed))
 	_number.position = origin + Vector2(12, 9)
 	_streak.visible = _bhops > 0
-	_streak.text = "x%d" % _bhops
+	_streak.text = "Bhop x%d" % _bhops
 	_streak.modulate = Color.WHITE.lerp(Color(2.0, 2.0, 2.0), _flash / FLASH_TIME)
 	_streak.position = origin + Vector2(PANEL_SIZE.x - _streak.size.x - 12, 16)
 	queue_redraw()
