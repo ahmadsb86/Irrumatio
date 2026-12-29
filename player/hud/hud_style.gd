@@ -2,8 +2,8 @@ class_name HudStyle
 extends RefCounted
 
 ## Shared look of the HUD, in the spirit of tactical shooters: square frosted
-## glass panels, 1 px lines, a mint accent, a light DIN-style font with spaced-out
-## capitals for labels, soft shadows instead of outlines. Owning peer only
+## glass panels, 1 px lines, a mint accent, a squared-off futuristic font with
+## spaced-out capitals for labels, soft shadows instead of outlines. Owning peer only
 ## (it only builds Control nodes and draws text).
 
 const ACCENT := Color(0.45, 0.88, 0.72)
@@ -23,12 +23,13 @@ const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.22)
 const GLASS_TINT := Color(0.86, 0.95, 0.92)
 const GLASS_TINT_SHARE := 0.1
 const ACCENT_TINT_SHARE := 0.22
-## Big numbers (respawn countdown): bold and narrow, Bahnschrift's condensed width.
+## Big words and numbers (title, winner, respawn countdown).
 const DISPLAY_WEIGHT := 700
-const DISPLAY_WIDTH := 75
 const SHADOW := Color(0.0, 0.0, 0.0, 0.55)
-## Bahnschrift is DIN-like and ships with Windows; elsewhere the engine font.
-const FONT_NAMES: PackedStringArray = ["Bahnschrift", "Segoe UI", "Arial"]
+## The one font of the game, shipped with it so it looks the same on every PC
+## (weights 200 to 800; license in fonts/Oxanium-OFL.txt). Also the project's
+## default font, so text that skips HudStyle still matches.
+const TYPEFACE: FontFile = preload("res://fonts/Oxanium.ttf")
 const REGULAR := 400
 const SEMIBOLD := 600
 const LIGHT := 300
@@ -78,11 +79,9 @@ static var _glass_materials: Dictionary[bool, ShaderMaterial] = {}
 static func font(weight: int = REGULAR, spacing: int = 0) -> Font:
 	var key := "%d|%d" % [weight, spacing]
 	if not _fonts.has(key):
-		var system := SystemFont.new()
-		system.font_names = FONT_NAMES
-		system.font_weight = weight
 		var variation := FontVariation.new()
-		variation.base_font = system
+		variation.base_font = TYPEFACE
+		variation.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): weight}
 		variation.spacing_glyph = spacing
 		_fonts[key] = variation
 	return _fonts[key]
@@ -140,18 +139,9 @@ static func glass_material(accent: bool = false) -> ShaderMaterial:
 	return _glass_materials[accent]
 
 
-## Bold condensed font for big numbers.
+## Bold font for big words and numbers.
 static func display_font() -> Font:
-	var key := "display"
-	if not _fonts.has(key):
-		var system := SystemFont.new()
-		system.font_names = FONT_NAMES
-		system.font_weight = DISPLAY_WEIGHT
-		var variation := FontVariation.new()
-		variation.base_font = system
-		variation.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("width"): DISPLAY_WIDTH}
-		_fonts[key] = variation
-	return _fonts[key]
+	return font(DISPLAY_WEIGHT)
 
 
 ## Material that turns a rendered model icon into a flat grey silhouette.

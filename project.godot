@@ -35,6 +35,10 @@ import/blender/enabled=false
 
 buildable=""
 
+[gui]
+
+theme/custom_font="res://fonts/Oxanium.ttf"
+
 [input]
 
 attack={

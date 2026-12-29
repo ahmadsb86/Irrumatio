@@ -4,7 +4,7 @@ extends Control
 ## Top centre: your team's score against the other team's (each the sum of its
 ## players' points, SeedLayout.team_of). While waiting to respawn, a big countdown
 ## sits with its number in the middle of the screen (over the black wipe), in a
-## bold condensed display font. Owning peer only; it only reads state and never sends RPCs.
+## bold display font. Owning peer only; it only reads state and never sends RPCs.
 
 const TOP_MARGIN := 14.0
 const COUNTDOWN_SIZE := 96
