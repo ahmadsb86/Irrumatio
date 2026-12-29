@@ -21,12 +21,7 @@ static func punch() -> BodyClip:
 
 # Written for the right fist (`strikes`), with the left at `rests` (written as if it were the right one).
 static func _blow(
-	clip: BodyClip,
-	time: float,
-	twist: Vector3,
-	lunge: float,
-	strikes: Array[Vector3],
-	rests: Array[Vector3]
+	clip: BodyClip, time: float, twist: Vector3, lunge: float, strikes: Array[Vector3], rests: Array[Vector3]
 ) -> void:
 	var shift := Vector3(0.0, -lunge * 0.35, lunge)
 	clip.key(time, twist, shift, strikes, BodyMoves.mirror(rests))
