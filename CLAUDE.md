@@ -262,6 +262,7 @@ player/flag/                   FlagModel, FlagStand (home / dropped + ring), Car
 player/player_movement.gd      PlayerMovement: walk, bhop, drift, jump, FOV, measured speed [owner only]
 player/slide_move.gd           SlideMove: the bought slide (Ctrl)                     [owner only]
 player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
+player/wall_run.gd             WallRun: latching onto a wall, running, slipping, jumping off [owner only]
 player/speed_fov.gd            SpeedFov: the view widens smoothly with speed           [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
 player/attack_rules.gd         AttackRules: light/heavy swing cooldowns, stun time, server heavy rate
@@ -321,6 +322,8 @@ building/build_preview.gd      BuildPreview: white outline of the next piece    
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (every peer, no RPC)
 building/seed_layout.gd        SeedLayout: spawn floors and mints, spawn cells/positions per peer id
+building/wall_layout.gd       WallLayout: the arena's brown walls, off the grid, the same on every peer
+building/wall_view.gd          WallView: their models and colliders, child of BuildWorld (every peer, no RPC)
 building/mint_network.gd       MintNetwork: which team's builds connect each mint
 building/mint_tile_fx.gd       MintTileFx: the mint tile's look, holder colour, payout pulse
 floor.tscn / floor.gd          Buildable floor (class_name Floor); collider is a BoxShape3D
@@ -348,6 +351,7 @@ tests/camera_feel_tests.gd, feel_hud_tests.gd, jump_assist_tests.gd   Shake neve
 tests/swing_buffer_tests.gd    A click just before the cooldown ends swings as it ends, never sooner
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
+tests/wall_tests.gd            Walls: fair layout, stopping the body, wall running, the view's lean
 tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
 tests/tool_hint_tests.gd       ToolHints: every tool has hints, and they match what the buttons do
@@ -447,6 +451,15 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   back to what was held before that can still be used, else to the bat slot.
 - A teleport kind can be held while you own any, placed ones too (that is how they are
   picked up). A picked-up kind comes to hand.
+
+### Walls
+- `WallLayout` holds 5 streaks of 2 or 3 brown walls, equal for both teams. They are not in
+  the building registry: no cell taken, never built on, broken or sent. `GridBody.walls`
+  stops the player, `WallView`'s colliders (layer 8) stop swings, throws and the build ray.
+- `WallRun` (owning peer, so no RPCs): touching a long face in the air latches on. W runs
+  along it level, no W slips down, a new jump press springs off, a key away from it lets go.
+  A streak holds once until the player lands or takes another. `CameraMoves.WALL_LEAN` tilts the view.
+- Runs on the old line (`SeedLayout.with_line`), the bots and the sims know no walls.
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click

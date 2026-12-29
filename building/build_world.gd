@@ -39,6 +39,7 @@ static func of(tree: SceneTree) -> BuildWorld:
 		world.name = NODE_NAME
 		tree.root.add_child(world)
 		world.apply_snapshot(SeedLayout.pieces())
+		world.add_child(WallView.new())
 	return world
 
 

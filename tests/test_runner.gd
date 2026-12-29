@@ -126,6 +126,9 @@ func _initialize() -> void:
 	var effects_tests := EffectsTests.new(self)
 	for t: String in EffectsTests.TESTS:
 		suites[t] = effects_tests
+	var wall_tests := WallTests.new(self)
+	for t: String in WallTests.TESTS:
+		suites[t] = wall_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

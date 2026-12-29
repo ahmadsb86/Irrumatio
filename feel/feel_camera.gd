@@ -24,6 +24,8 @@ const STEP_MOST := 0.12
 const STEEPEST := 1.05
 ## How fast a step is caught up with (a second).
 const STEP_RATE := 22.0
+## The lean on a wall is whole unless the player looks nearly straight at it or away.
+const WALL_SIDE := 2.0
 
 var moves := CameraMoves.new()
 var _player: Player
@@ -81,11 +83,17 @@ func follow(delta: float) -> void:
 	var turn := eye.global_basis.orthonormalized()
 	var seen := body + (eye.global_position - at) + Vector3.UP * _step
 	if shake_on:
-		moves.tick(delta, _player.movement.slide.active)
+		moves.tick(delta, _player.movement.slide.active, _wall_side(turn))
 	else:
 		moves.stop()
 	global_transform = Transform3D(turn * Basis(Vector3.BACK, moves.tilt), seen + turn * moves.offset)
 	fov = eye.fov
+
+
+# 1 with a wall on the right, -1 on the left, less when it is ahead or behind, 0 off a wall.
+func _wall_side(turn: Basis) -> float:
+	var wall := _player.movement.wall
+	return clampf(-wall.normal.dot(turn.x) * WALL_SIDE, -1.0, 1.0) if wall.active else 0.0
 
 
 func _cut(at: Vector3) -> void:

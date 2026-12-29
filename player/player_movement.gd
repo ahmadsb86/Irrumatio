@@ -66,6 +66,8 @@ var prev_h_speed := 0.0
 var knockback_timer := 0.0
 ## The speed an impulse grenade gave, kept in the air and through hops.
 var momentum := AirMomentum.new()
+## Running along the arena's walls.
+var wall := WallRun.new()
 var speed_fov: SpeedFov
 ## True from a knockback until the player lands again: the HUD shows a red
 ## vignette (KnockbackVignette), and after a bat hit the FOV holds still.
@@ -92,6 +94,7 @@ func _init(p_body: CharacterBody3D, p_camera: Camera3D, p_hud: CanvasLayer) -> v
 	camera = p_camera
 	hud = p_hud
 	speed_fov = SpeedFov.new(camera)
+	grid.walls = wall.walls
 
 
 func physics_step(delta: float) -> void:
@@ -176,11 +179,15 @@ func physics_step(delta: float) -> void:
 	if knockback_timer > 0.0:
 		knockback_timer -= delta
 		weight *= KNOCKBACK_CONTROL
+	weight *= wall.control()
+	var on_wall := _ride_wall(delta, move_dir, jump_down)
 
 	# 3. Velocity, jump, gravity
 	if momentum.active:
 		momentum.check_end(h_speed, current_speed, time_on_ground)
-	if momentum.active:
+	if on_wall:
+		body.velocity = wall.velocity
+	elif momentum.active:
 		var wish := Vector2(effective_move_dir.x, effective_move_dir.z)
 		# As with any push, the keys barely count at first, so holding W doesn't eat it.
 		var control := KNOCKBACK_CONTROL if knockback_timer > 0.0 else 1.0
@@ -192,7 +199,7 @@ func physics_step(delta: float) -> void:
 		body.velocity.z = lerp(body.velocity.z, target_vel_z, weight)
 
 	var registry := BuildWorld.of(body.get_tree()).registry
-	var late := bhop_enabled and assist.is_late_jump(grid, registry, body.global_position)
+	var late := not on_wall and bhop_enabled and assist.is_late_jump(grid, registry, body.global_position)
 	if late or ((jump_down or early) and grid.on_floor):
 		var ground_time := assist.edge_ground_time if late else time_on_ground
 		# A bhop only counts when jumping right after landing (before the edge, if late).
@@ -205,7 +212,7 @@ func physics_step(delta: float) -> void:
 		slide.stop()
 		jumped.emit()
 
-	if not grid.on_floor:
+	if not grid.on_floor and not on_wall:
 		body.velocity.y -= GRAVITY * delta
 
 	prev_h_speed = Vector2(body.velocity.x, body.velocity.z).length()
@@ -230,6 +237,24 @@ func physics_step(delta: float) -> void:
 		knocked_back = false
 
 	_update_speed_feedback(delta, h_speed)
+
+
+# True when a wall decides this tick's velocity: held by it, or jumping off it.
+func _ride_wall(delta: float, move_dir: Vector3, jump_down: bool) -> bool:
+	if grid.on_floor:
+		wall.land()
+	var free := not grid.on_floor and knockback_timer <= 0.0
+	var look := -body.global_transform.basis.z
+	var run := keys.key(KEY_W)
+	if not wall.tick(delta, body.global_position, body.velocity, look, move_dir, run, jump_down, free):
+		return false
+	momentum.stop()
+	knocked_back = false
+	bhop_count = 0
+	if wall.jumped:
+		assist.on_jump()
+		jumped.emit()
+	return true
 
 
 ## True when the body stood on a piece after its last physics step.
@@ -279,6 +304,7 @@ func respawn(spawn: Vector3, yaw: float) -> void:
 	grid.on_floor = false
 	slide.reset()
 	assist.reset()
+	wall.reset()
 	knocked_back = false
 	knockback_timer = 0.0
 	momentum.stop()

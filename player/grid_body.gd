@@ -13,7 +13,8 @@ extends RefCounted
 ##   - falling lands on the highest top under the footprint; rising stops at the
 ##     lowest underside above the head; a grounded body snaps down up to SNAP;
 ##   - walking on a ramp moves at the same speed along the slope (Godot's
-##     floor_constant_speed), so horizontal progress shrinks by 1/sqrt(1 + c^2).
+##     floor_constant_speed), so horizontal progress shrinks by 1/sqrt(1 + c^2);
+##   - the arena's walls (`walls`, off the grid) stop the body from every side.
 ## Runs wherever PlayerMovement runs (the owning peer). Never networks.
 
 ## The collision cylinder's radius, used as a square's half side.
@@ -41,6 +42,8 @@ const WALL_MIN_SLIDE_TAN := 0.2679492  # tan(15 degrees)
 var pos := Vector3.ZERO
 var vel := Vector3.ZERO
 var on_floor := false
+## Boxes that are in no cell: the arena's walls (WallLayout). Empty unless given.
+var walls: Array[AABB] = []
 ## The cell of a piece hit side-on or from below in the last step, or null.
 var hit_cell: Variant = null
 
@@ -67,7 +70,7 @@ func step(registry: Dictionary, delta: float) -> void:
 	var sz := mz / steps
 	for i in steps:
 		if sx != 0.0:
-			var r := _move_axis(px, pz, feet, sx, true, grounded)
+			var r := _stop_at_walls(px, pz, _move_axis(px, pz, feet, sx, true, grounded), true)
 			px = r.x
 			feet = r.y
 			if r.z > 0.0:
@@ -77,7 +80,7 @@ func step(registry: Dictionary, delta: float) -> void:
 					vel.z = 0.0
 				sx = 0.0
 		if sz != 0.0:
-			var r := _move_axis(px, pz, feet, sz, false, grounded)
+			var r := _stop_at_walls(px, pz, _move_axis(px, pz, feet, sz, false, grounded), false)
 			pz = r.x
 			feet = r.y
 			if r.z > 0.0:
@@ -142,6 +145,30 @@ func _move_axis(px: float, pz: float, feet: float, d: float, along_x: bool, grou
 	return Vector3(limit, feet, 1.0)
 
 
+# A move from (px, pz) that _move_axis allowed (`r`, in its format), cut short at a wall.
+func _stop_at_walls(px: float, pz: float, r: Vector3, along_x: bool) -> Vector3:
+	for box in walls:
+		var nx := r.x if along_x else px
+		var nz := pz if along_x else r.x
+		if r.y >= box.end.y - EPS or r.y + HEIGHT <= box.position.y + EPS or not _is_over(box, nx, nz):
+			continue
+		if _is_over(box, px, pz):
+			continue  # already in it: free to walk out
+		var from_low := (px < box.get_center().x) if along_x else (pz < box.get_center().z)
+		var low := box.position.x if along_x else box.position.z
+		var high := box.end.x if along_x else box.end.z
+		r = Vector3(low - HALF_WIDTH - SKIN if from_low else high + HALF_WIDTH + SKIN, r.y, 1.0)
+	return r
+
+
+func _is_over(box: AABB, px: float, pz: float) -> bool:
+	var middle := box.get_center()
+	return (
+		absf(px - middle.x) < box.size.x * 0.5 + HALF_WIDTH - EPS
+		and absf(pz - middle.z) < box.size.z * 0.5 + HALF_WIDTH - EPS
+	)
+
+
 # Pieces the body would overlap at (nx, nz) with its feet at new_feet that it
 # did not overlap at (px, pz) with its feet at feet (so a body built into a
 # piece can walk out). Each is [cell, bottom, top, is_ramp].
@@ -184,6 +211,9 @@ func _ground(px: float, pz: float, lo: float, hi: float) -> float:
 				var top := _span(cell, kind as String, px, pz).y
 				if top >= lo and top <= hi and top > best:
 					best = top
+	for box in walls:
+		if box.end.y >= lo and box.end.y <= hi and _is_over(box, px, pz):
+			best = maxf(best, box.end.y)
 	return best
 
 
@@ -201,6 +231,9 @@ func _ceiling(px: float, pz: float, lo: float, hi: float) -> float:
 				if bottom >= lo and bottom <= hi and bottom < best:
 					best = bottom
 					hit_cell = cell
+	for box in walls:
+		if box.position.y >= lo and box.position.y <= hi and _is_over(box, px, pz):
+			best = minf(best, box.position.y)
 	return best
 
 

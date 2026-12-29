@@ -25,6 +25,11 @@ const LAND_SHAKE := 0.07
 const SLIDE_DIP := 0.04
 const SLIDE_IN := 28.0
 const SLIDE_OUT := 11.0
+## On a wall the head leans away from it by this much, and how fast it gets there and back
+## (a second): nine tenths of the way in 0.06 s, so grabbing a wall is felt at once.
+const WALL_LEAN := deg_to_rad(13.0)
+const WALL_IN := 38.0
+const WALL_OUT := 24.0
 ## Hits given: forward (metres), tilt, shake and how long it sticks, light and heavy.
 const GIVE_PUSH: Array[float] = [0.006, 0.012]
 const GIVE_TILT: Array[float] = [deg_to_rad(0.4), deg_to_rad(1.0)]
@@ -68,6 +73,7 @@ var _knock := FeelSpring.new(KNOCK_PEAK)
 var _turn := FeelSpring.new(KNOCK_PEAK)
 var _land := FeelSpring.new(LAND_PEAK)
 var _slide := 0.0
+var _lean := 0.0
 var _shake := 0.0
 var _clock := 0.0
 
@@ -120,18 +126,21 @@ func shake(amount: float) -> void:
 		_shake = minf(maxf(_shake, amount) + 0.25 * minf(_shake, amount), 1.0)
 
 
-func tick(delta: float, sliding: bool) -> void:
+## `wall_side`: which side a wall holds the player from, 1 right, -1 left, 0 none.
+func tick(delta: float, sliding: bool, wall_side := 0.0) -> void:
 	_clock += delta
 	_knock.tick(delta)
 	_turn.tick(delta)
 	_land.tick(delta)
 	_shake = maxf(_shake - SHAKE_FADE * delta, 0.0)
 	_slide = lerpf(_slide, float(sliding), 1.0 - exp(-(SLIDE_IN if sliding else SLIDE_OUT) * delta))
+	_lean = lerpf(_lean, wall_side, 1.0 - exp(-(WALL_IN if wall_side != 0.0 else WALL_OUT) * delta))
 	var strength := _shake * _shake
 	var at := _knock.value + _land.value + Vector3.DOWN * SLIDE_DIP * _slide
 	at += Vector3(_waver(0), _waver(1), 0.0) * SHAKE_SHIFT * strength
 	offset = at.clamp(Vector3(-SIDE_MOST, -DOWN_MOST, -FORWARD_MOST), Vector3(SIDE_MOST, UP_MOST, BACK_MOST))
 	tilt = clampf(_turn.value.z + _waver(2) * SHAKE_TILT * strength, -TILT_MOST, TILT_MOST)
+	tilt += WALL_LEAN * _lean
 
 
 ## At rest at once: a new life, or switched off.
@@ -139,6 +148,7 @@ func stop() -> void:
 	for spring: FeelSpring in [_knock, _turn, _land]:
 		spring.stop()
 	_slide = 0.0
+	_lean = 0.0
 	_shake = 0.0
 	offset = Vector3.ZERO
 	tilt = 0.0
