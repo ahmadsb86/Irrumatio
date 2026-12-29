@@ -10,6 +10,7 @@ const TESTS: Array[String] = [
 	"test_feed_only_tells_news",
 	"test_pause_menu_hides_the_hud",
 	"test_knockback_and_bhops_are_named",
+	"test_stats_show_the_one_percent_low",
 ]
 
 var t: TestRunner
@@ -81,4 +82,22 @@ func test_knockback_and_bhops_are_named() -> bool:
 	t.check(speed._streak.visible, "a streak shows")
 	t.check_eq(speed._streak.text, "Bhop x3", "by name")
 	speed.free()
+	return true
+
+
+func test_stats_show_the_one_percent_low() -> bool:
+	var frames: PackedFloat32Array = []
+	frames.resize(200)
+	frames.fill(0.01)
+	t.check(is_equal_approx(DebugHud.low_fps(frames), 100.0), "even frames: the low is the frame rate")
+	frames[50] = 0.03
+	frames[120] = 0.05
+	t.check(is_equal_approx(DebugHud.low_fps(frames), 25.0), "else the average of the slowest 1%")
+	t.check_eq(DebugHud.low_fps([]), 0.0, "no frames yet")
+	var stats := t.player.player_hud.debug_hud
+	stats._add_frame(0.02)
+	stats._refresh(t)
+	t.check(stats.rows.visible, "shown without pressing anything")
+	t.check(stats.fps_label.text.contains("1% low"), "frame rate with its 1% low")
+	t.check(stats.net_label.text.contains("player"), "and who is in")
 	return true

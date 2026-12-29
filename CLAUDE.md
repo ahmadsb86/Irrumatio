@@ -281,7 +281,7 @@ player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purp
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
 player/health_bar.gd           HealthBar: health number, segmented bar                [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
-player/debug_hud.gd            DebugHud: FPS / ping under the minimap, only while poor or after F3 [owner only]
+player/debug_hud.gd            DebugHud: FPS with 1% low, ping, players, under the minimap; F3 hides it [owner only]
 player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it [owner only]
 player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links, mints, flags [owner only]
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level

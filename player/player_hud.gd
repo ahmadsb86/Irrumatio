@@ -99,7 +99,7 @@ func _init(p_player: Player) -> void:
 func update(delta: float) -> void:
 	player.hud.visible = not PauseMenu.is_open_in(player.get_tree())  # nothing shows through the menu
 	minimap.update(player, delta)
-	debug_hud.update(delta, player.get_tree())
+	debug_hud.update(player.get_tree())
 	knockback_vignette.update(delta, player.movement.knocked_back, _vignette_color())
 	health_bar.update(player.health.current, delta)
 	charge_bar.update(player.player_input.charge())

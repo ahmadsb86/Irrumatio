@@ -1,14 +1,17 @@
 class_name DebugHud
 extends RefCounted
 
-## Frame rate and ping under the minimap, top left. Each shows only while it is poor (amber,
-## then red); TOGGLE_KEY shows both all the time. Local only: created for the
+## Small stats under the minimap, top left: frame rate with its 1% low, then ping to the
+## host (or Host on the host itself) and how many players are in. A line turns amber, then
+## red, while it is poor. TOGGLE_KEY hides and shows them. Local only: created for the
 ## player this peer controls; it only reads, never sends anything.
 
 const TOGGLE_KEY := KEY_F3
 const REFRESH_TIME := 0.5
-## The first seconds are loading, not the game's real frame rate.
-const WARM_UP := 3.0
+## The 1% low looks back over this many frames.
+const FRAME_WINDOW := 1000
+const LOW_SHARE := 0.01
+const USEC := 1000000.0
 ## Below the minimap.
 const GAP := 6.0
 const FONT_SIZE := 12
@@ -20,11 +23,15 @@ const HOST_PEER := 1
 
 var rows: VBoxContainer
 var fps_label: Label
-var ping_label: Label
-var always := false
+var net_label: Label
 var _toggle_held := false
+## The latest frames' lengths in seconds, oldest overwritten first.
+var _frames: PackedFloat32Array = []
+var _next_frame := 0
+var _last_usec := 0
+## Since the last refresh.
 var _age := 0.0
-var _next_refresh := 0.0
+var _count := 0
 
 
 func _init(hud: Node) -> void:
@@ -34,39 +41,67 @@ func _init(hud: Node) -> void:
 	rows.add_theme_constant_override("separation", 2)
 	hud.add_child(rows)
 	fps_label = HudStyle.small(FONT_SIZE)
-	ping_label = HudStyle.small(FONT_SIZE)
-	for label: Label in [fps_label, ping_label]:
-		label.visible = false
+	net_label = HudStyle.small(FONT_SIZE)
+	for label: Label in [fps_label, net_label]:
 		rows.add_child(label)
 
 
 ## Call once per rendered frame.
-func update(delta: float, tree: SceneTree) -> void:
-	_age += delta
+func update(tree: SceneTree) -> void:
 	var held := Input.is_key_pressed(TOGGLE_KEY)
 	if held and not _toggle_held:
-		always = not always
-		_next_refresh = 0.0
+		rows.visible = not rows.visible
 	_toggle_held = held
-	if _age < _next_refresh:
+	# The real clock: the frame time the engine hands out is capped after a freeze.
+	var now := Time.get_ticks_usec()
+	if _last_usec > 0:
+		_add_frame((now - _last_usec) / USEC)
+	_last_usec = now
+	if _age >= REFRESH_TIME:
+		_refresh(tree)
+		_age = 0.0
+		_count = 0
+
+
+func _add_frame(seconds: float) -> void:
+	_age += seconds
+	_count += 1
+	if _frames.size() < FRAME_WINDOW:
+		_frames.append(seconds)
 		return
-	_next_refresh = _age + REFRESH_TIME
-	var fps := roundi(Engine.get_frames_per_second())
-	var ping := _ping_ms(tree)
-	var settled := _age > WARM_UP
-	fps_label.text = "%d fps" % fps
-	fps_label.visible = always or (settled and fps < OK_FPS)
+	_frames[_next_frame] = seconds
+	_next_frame = (_next_frame + 1) % FRAME_WINDOW
+
+
+func _refresh(tree: SceneTree) -> void:
+	var fps := roundi(_count / _age)
+	fps_label.text = "%d fps   1%% low %d" % [fps, roundi(low_fps(_frames))]
 	fps_label.add_theme_color_override("font_color", grade(fps < OK_FPS, fps < POOR_FPS))
-	ping_label.text = "%d ms" % ping
-	ping_label.visible = ping >= 0 and (always or (settled and ping > OK_PING_MS))
-	ping_label.add_theme_color_override("font_color", grade(ping > OK_PING_MS, ping > POOR_PING_MS))
+	var ping := _ping_ms(tree)
+	var players := tree.get_nodes_in_group("players").size()
+	var ping_text := "Host" if ping < 0 else "%d ms" % ping
+	net_label.text = "%s   %d player%s" % [ping_text, players, "" if players == 1 else "s"]
+	net_label.add_theme_color_override("font_color", grade(ping > OK_PING_MS, ping > POOR_PING_MS))
 
 
-## Quiet when good, amber when not, red when poor.
+## The frame rate of the slowest 1% of these frames (lengths in seconds).
+static func low_fps(frames: PackedFloat32Array) -> float:
+	if frames.is_empty():
+		return 0.0
+	var sorted := frames.duplicate()
+	sorted.sort()
+	var count := maxi(1, int(sorted.size() * LOW_SHARE))
+	var total := 0.0
+	for i in count:
+		total += sorted[sorted.size() - 1 - i]
+	return count / total
+
+
+## Plain when good, amber when not, red when poor.
 static func grade(not_ok: bool, poor: bool) -> Color:
 	if poor:
 		return HudStyle.DANGER
-	return HudStyle.WARN if not_ok else HudStyle.TEXT_DIM
+	return HudStyle.WARN if not_ok else HudStyle.TEXT
 
 
 ## Round trip to the host in ms, or -1 on the host itself (or offline).
