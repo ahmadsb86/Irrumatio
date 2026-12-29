@@ -3,11 +3,11 @@ extends Node3D
 
 ## A flag on a pole: a crooked clay pole with a knob (models/src/flag_pole.scad)
 ## and a thick swallowtail cloth with a stitched hem, made here, that waves in soft
-## folds in a vertex shader and glows where the sun shines through it. The origin is the pole's foot and the cloth flies toward +X.
-## Used by FlagStand (home, dropped) and CarrierMarker (on the carrier's back).
-## Every peer shows its own; purely visual, never sends RPCs. GLYPH_* is the same
-## flag as a flat icon, shared by the icon over a carrier and the HUD chips so
-## the three always match.
+## folds in a vertex shader and glows where the sun shines through it. The origin is
+## the pole's foot and the cloth flies toward +X. Used by FlagStand (home, dropped)
+## and CarrierMarker (on the carrier's back). Every peer shows its own; purely visual,
+## never sends RPCs. GLYPH_* is the same flag as a flat icon, shared by the icon over a
+## carrier and the HUD chips so the three always match.
 
 const WORLD_RENDER_LAYER := 1
 const POLE_HEIGHT := 0.95
