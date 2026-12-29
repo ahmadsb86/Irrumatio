@@ -7,16 +7,18 @@ core = 4.3;     // the glowing core in the middle (CORE in teleport_beam.gd)
 
 module stood_up() { rotate([90, 0, 0]) children(); }
 
-// A plump slab from a flat convex shape: full size in the middle, its edges cut wide.
+// A plump slab from a flat convex shape: full size in the middle, its edges rolled off.
 module plump(half = deep, cut = 1.5) hull() {
 	linear_extrude(2 * (half - cut), center = true) children();
+	linear_extrude(2 * (half - cut * 0.35), center = true) offset(delta = -cut * 0.35) children();
 	linear_extrude(2 * half, center = true) offset(delta = -cut) children();
 }
 
 // An arm pointing at `angle`, a little wider at its blunt end, like a rolled lump.
 module arm(angle, reach, near, far) rotate(angle)
 	polygon([
-	[-1, -near], [reach - 1.4, -far], [reach, 1.6 - far], [reach, far - 1.6], [reach - 1.4, far], [-1, near]]);
+	[-1, -near], [reach - 1.9, -far], [reach - 0.5, 0.8 - far], [reach, 2.2 - far],
+	[reach, far - 2.2], [reach - 0.5, far - 0.8], [reach - 1.9, far], [-1, near]]);
 
 // Four arms and the round seat of the core. `turns` and `reach` are one per arm, so no
 // two are quite the same.
