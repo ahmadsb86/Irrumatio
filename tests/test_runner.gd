@@ -123,6 +123,9 @@ func _initialize() -> void:
 	var buffer_tests := SwingBufferTests.new(self)
 	for t: String in SwingBufferTests.TESTS:
 		suites[t] = buffer_tests
+	var effects_tests := EffectsTests.new(self)
+	for t: String in EffectsTests.TESTS:
+		suites[t] = effects_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

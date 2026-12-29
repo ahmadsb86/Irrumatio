@@ -59,6 +59,8 @@ const STEP_HEARD := 0.3
 const HIT_SHIFT := 0.06
 const HIT_TURN := 0.3
 const HIT_HEAVY := 1.7
+## Of that turn, how much may tip the fist up or down: more, and it hangs from the wrist.
+const HIT_NOD := 0.35
 ## What is held is whipped after the hand by this much.
 const HIT_TIP := 0.42
 
@@ -140,7 +142,10 @@ func tick(delta: float) -> void:
 # Thrown against the way the hit sends the body: the arm is left behind.
 func _take_hit(way: Vector3) -> void:
 	var hard := HIT_HEAVY if _player.stun_heavy else 1.0
-	knock(-way * HIT_SHIFT * hard + Vector3(0.0, -0.02, 0.0), Vector3(-way.z, way.x * 0.5, way.x) * HIT_TURN * hard)
+	knock(
+		-way * HIT_SHIFT * hard + Vector3(0.0, -0.02, 0.0),
+		Vector3(-way.z * HIT_NOD, way.x * 0.5, way.x) * HIT_TURN * hard
+	)
 	_tip.kick(Vector3(-way.z, 0.0, way.x) * HIT_TIP * hard)
 
 

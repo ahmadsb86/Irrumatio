@@ -11,9 +11,9 @@ static func punch(second: bool) -> BodyClip:
 	var guard := _fist(-0.24, -0.1, 0.38, Vector3(0.3, 0.6, 0.7))
 	var ribs := _fist(-0.36, -0.28, 0.04, Vector3(0.1, 0.1, 1))
 	_blow(clip, second, 0.0, Vector3(0.05, -0.35, 0), 0.02, _fist(-0.34, -0.02, 0.28, Vector3(0.1, 0.1, 1)), guard)
-	_blow(clip, second, 0.035, Vector3(0.18, 0.85, 0), 0.17, _fist(-0.06, 0.04, 0.82, Vector3(0.15, 0.3, 1)), ribs)
-	_blow(clip, second, 0.08, Vector3(0.24, 1.15, 0), 0.22, _fist(0.02, 0.03, 0.9, Vector3(0.22, 0.3, 1)), ribs)
-	_blow(clip, second, 0.15, Vector3(0.2, 0.98, 0), 0.19, _fist(0.02, 0.0, 0.85, Vector3(0.22, 0.28, 1)), ribs)
+	_blow(clip, second, 0.035, Vector3(0.18, 0.85, 0), 0.17, _fist(-0.06, 0.04, 0.82, Vector3(0.15, 0.45, 1)), ribs)
+	_blow(clip, second, 0.08, Vector3(0.24, 1.15, 0), 0.22, _fist(0.02, 0.03, 0.9, Vector3(0.22, 0.5, 1)), ribs)
+	_blow(clip, second, 0.15, Vector3(0.2, 0.98, 0), 0.19, _fist(0.02, 0.0, 0.85, Vector3(0.22, 0.48, 1)), ribs)
 	_blow(clip, second, 0.27, Vector3(0.05, 0.25, 0), 0.05, _fist(-0.26, -0.16, 0.44, Vector3(0.2, 0.4, 0.9)), guard)
 	_blow(clip, second, BodyMoves.LIGHT_LENGTH, Vector3.ZERO, 0.0, guard, guard)
 	return clip
@@ -62,21 +62,21 @@ static func haymaker() -> BodyClip:
 		0.085,
 		Vector3(0.4, 1.15, -0.18),
 		Vector3(0.0, -0.11, 0.24),
-		BodyMoves.right(0.08, 0.02, 0.86, Vector3(0.75, 0.65, 0.0), Vector3(0.35, 0.2, 0.95)),
+		BodyMoves.right(0.08, 0.02, 0.86, Vector3(0.75, 0.65, 0.0), Vector3(0.35, 0.4, 0.95)),
 		back
 	)
 	clip.key(
 		0.16,
 		Vector3(0.42, 1.28, -0.2),
 		Vector3(0.02, -0.12, 0.22),
-		BodyMoves.right(0.18, -0.03, 0.82, Vector3(0.7, 0.7, -0.1), Vector3(0.5, 0.12, 0.85)),
+		BodyMoves.right(0.18, -0.03, 0.82, Vector3(0.7, 0.7, -0.1), Vector3(0.5, 0.32, 0.85)),
 		back
 	)
 	clip.key(
 		0.3,
 		Vector3(0.4, 1.32, -0.2),
 		Vector3(0.02, -0.12, 0.19),
-		BodyMoves.right(0.24, -0.1, 0.72, Vector3(0.65, 0.75, -0.15), Vector3(0.6, 0.05, 0.78)),
+		BodyMoves.right(0.24, -0.1, 0.72, Vector3(0.65, 0.75, -0.15), Vector3(0.6, 0.22, 0.78)),
 		back
 	)
 	clip.key(

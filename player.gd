@@ -96,6 +96,7 @@ func _ready() -> void:
 		_apply_loadout(true, SmokeThrow.PER_LIFE, ImpulseThrow.PER_LIFE)
 	if _runs_match():
 		MatchState.of(get_tree()).mint_paid.connect(_server_on_mint_paid)
+	add_child(PlayerDust.new())
 
 
 func _process(delta: float) -> void:

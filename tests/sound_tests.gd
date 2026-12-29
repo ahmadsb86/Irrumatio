@@ -134,11 +134,15 @@ func test_an_opponent_is_heard_walking() -> bool:
 	BuildWorld.of(t).apply_snapshot(line)
 	var other := _add_opponent(Vector3(3, -1, 0))
 	_listen()
+	other.animation.update_remote(STEP)
+	other.sync_velocity = Vector3(PlayerMovement.SPEED, 0, 0)
 	for i in 60:
 		_put_body(other, Vector3(3.0 + i * STEP * PlayerMovement.SPEED, -1, 0))
+		other.animation.body._process(STEP)  # its feet tell when they come down
 		_run(1)
+	other.sync_velocity = Vector3.ZERO
 	var steps := _count("step_clay")
-	t.check(steps >= 3 and steps <= 4, "a second of running is 3 or 4 steps, got %d" % steps)
+	t.check(steps >= 4 and steps <= 7, "a second of running is 4 to 7 steps, got %d" % steps)
 	_heard.clear()
 	_run(60)
 	t.check(_heard.is_empty(), "someone standing still is silent, got %s" % str(_heard))

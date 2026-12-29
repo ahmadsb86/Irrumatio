@@ -107,8 +107,8 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 		var points := Vector3(0.0, 0.4, 0.9)
 		if armed and not left:
 			# The bat well out of the face.
-			at += Vector3(0.1, -0.2, 0.05) * fall
-			points = points.lerp(Vector3(-0.8, 0.45, -0.3), fall)
+			at += Vector3(0.12, -0.2, 0.0)
+			points = Vector3(-0.75, 0.5, -0.25)
 		at.x *= out
 		reaches.x *= out
 		pose.hand(left, at, points, reaches, LEFT_ELBOW if left else RIGHT_ELBOW)
@@ -188,3 +188,9 @@ static func _swing_arm(pose: BodyPose, left: bool, forward: float) -> void:
 		points = BodyPose.mirrored(points)
 		elbow = BodyPose.mirrored(elbow)
 	pose.hand(left, at, points, reaches, elbow)
+
+
+## The hand down behind the hip, 0..1 of the way.
+static func put_away(pose: BodyPose, there: float) -> void:
+	pose.parts[PART.HAND_R] = pose.parts[PART.HAND_R].lerp(Vector3(-0.42, -0.6, -0.14), there)
+	pose.parts[PART.REACHES_R] = pose.parts[PART.REACHES_R].lerp(Vector3(0.0, -0.9, -0.35), there)

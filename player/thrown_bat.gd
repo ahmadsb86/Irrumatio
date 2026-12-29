@@ -34,6 +34,7 @@ const GRIP := Vector3(0.28, 0.03, -0.3)
 const GRIP_TILT := Vector3(-0.1, 0.0, 0.12)
 ## So close to the eye its shadow would streak over the floor: it comes with this age.
 const SHADOW_AGE := 0.08
+const TRAIL_COLOR := Color("#e2a56f")
 const LINGER_TIME := 0.1  # a stopped bat vanishes almost at once
 const MAX_FLIGHT_TIME := 6.0
 ## A player's body, from its origin: the axis of a vertical capsule (around
@@ -78,6 +79,7 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	_speed = velocity.length()
 	_join()
 	flying = true
+	ClayTrail.follow(self, TRAIL_COLOR, ClayBurst.Kind.SLIVER)
 
 
 func _physics_process(delta: float) -> void:

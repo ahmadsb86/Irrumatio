@@ -18,7 +18,7 @@ const STOP_DIP := 0.055
 const LEAN_MOST := 0.5
 const SQUASH_LAND := 0.055
 const SQUASH_MOST := 0.24
-const DIP_LAND := 0.035
+const DIP_LAND := 0.045
 const DIP_MOST := 0.16
 const STRETCH_JUMP := 0.13
 ## How a look up or down is shared out, and how much a look down moves the hand aside.
@@ -28,6 +28,8 @@ const LOOK_HIPS := 0.07
 const LOOK_HAND := Vector3(-0.1, -0.12, 0.0)
 const RISE_LEAN := 0.22
 const TRAIL_RATE := 6.0
+## On a ramp starting and stopping lean this much less.
+const SLOPE_CALM := 0.6
 
 ## How far up the player looks (radians).
 var look := 0.0
@@ -85,7 +87,7 @@ func add(pose: BodyPose, velocity: Vector3, air: float, slide: float, delta: flo
 	var push := Vector3(velocity.x, 0.0, velocity.z) * LEAN * (1.0 - air) * (1.0 - slide)
 	if push.z < 0.0:
 		push.z *= LEAN_BACKWARD
-	push += Vector3(gain.x, 0.0, gain.z) * LEAN_GAIN * (1.0 - slide)
+	push += Vector3(gain.x, 0.0, gain.z) * LEAN_GAIN * (1.0 - slide) * (1.0 - SLOPE_CALM * slope)
 	push = push.limit_length(LEAN_MOST)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	if _fast and speed < STOP_TO:

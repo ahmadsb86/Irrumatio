@@ -14,10 +14,6 @@ signal stepped(at: Vector3)
 enum Move { NONE, LIGHT, HEAVY, DRAW, THROW, PLACE }
 
 const PART := BodyPose.Part
-const GROUND_MASK := 8
-## The ground is looked for from this far above the feet to this far below (metres).
-const PROBE_UP := 0.2
-const PROBE_DOWN := 0.5
 ## Off the ground when it is this far below the feet (metres).
 const OFF_GROUND := 0.07
 ## Gone this soon after a hit (milliseconds), it was that hit that did it.
@@ -44,7 +40,7 @@ const SWAP_TIME := 0.24
 const STANCE_RATE_UP := 22.0
 ## On a ramp the body stays this share up out of the gap under it, on its lower leg.
 const SLOPE_RISE := 0.4
-## Swinging on the run the hips ride this much higher, clear of the knees.
+## Swinging or climbing on the run the hips ride this much higher, clear of the knees.
 const SWING_RISE := 0.1
 const BUSY_RATE := 25.0
 const DRAW_RATE := 4.5
@@ -60,6 +56,7 @@ var _items: BodyItems
 var _smear: BatSmear
 var weight: BodyWeight
 var _gait := BodyGait.new()
+var _ground: BodyGround
 var _node_rest: Transform3D
 var _clock := 0.0
 var _velocity := Vector3.ZERO
@@ -97,7 +94,8 @@ func _init(player: Player) -> void:
 	_smear.top_level = true
 	add_child(_smear)
 	weight = BodyWeight.new(player)
-	_gait.ground = _ground_under
+	_ground = BodyGround.new(player)
+	_gait.ground = _ground.under
 
 
 ## Shows `item` (HeldItems; "" for bare fists) in the hand from now on.
@@ -201,7 +199,7 @@ func _tick_news(delta: float, place: Transform3D) -> void:
 	var climbing := _player.sync_velocity.y
 	var jumping := _player.playback_path.begins_with("jump")
 	var rising := jumping and climbing > 0.5
-	var gap := feet.y - _ground_under(feet)
+	var gap := feet.y - _ground.under(feet)
 	var airborne := rising or (jumping and gap > OFF_GROUND)
 	var sink := 0.0 if airborne else clampf(gap, 0.0, SINK_MOST)
 	sink *= 1.0 - SLOPE_RISE
@@ -251,8 +249,9 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 	if _was_sliding and not sliding and not _airborne:
 		weight.rise()
 	_was_sliding = sliding
-	var swinging := 1.0 if _clip and _running > 0.0 else 0.0
-	_gait.busy = lerpf(_gait.busy, swinging, 1.0 - exp(-BUSY_RATE * delta))
+	var soon := 1.0 - exp(-BUSY_RATE * delta)
+	_gait.busy = lerpf(_gait.busy, 1.0 if _clip and _running > 0.0 else 0.0, soon)
+	_gait.climb = lerpf(_gait.climb, 0.0 if _airborne else _ground.climb(place.origin), soon)
 	var step := 1.0 - exp(-STANCE_RATE * delta)
 	_air = lerpf(_air, 1.0 if _airborne else 0.0, step)
 	_slide = lerpf(_slide, 1.0 if sliding else 0.0, step if sliding else 1.0 - exp(-STANCE_RATE_UP * delta))
@@ -287,12 +286,11 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 		pose.parts[PART.HAND_R] += Vector3(sin(_clock * 47.0), cos(_clock * 41.0), 0.0) * TREMBLE * far * far
 	elif _clip:
 		_clip.lay_over(pose, _time)
-	pose.parts[PART.HIPS].y += SWING_RISE * _gait.busy * _running
+	pose.parts[PART.HIPS].y += SWING_RISE * maxf(_gait.busy, _gait.climb) * _running
 	if _swap_left > 0.0:
 		# Down behind the hip, where one thing is swapped for the next, and up again.
 		var there := smoothstep(0.0, 1.0, 1.0 - absf(_swap_left / SWAP_TIME * 2.0 - 1.0))
-		pose.parts[PART.HAND_R] = pose.parts[PART.HAND_R].lerp(Vector3(-0.42, -0.6, -0.14), there)
-		pose.parts[PART.REACHES_R] = pose.parts[PART.REACHES_R].lerp(Vector3(0.0, -0.9, -0.35), there)
+		BodyStance.put_away(pose, there)
 	return pose
 
 
@@ -304,13 +302,3 @@ func _draw_smear(delta: float) -> void:
 		var held := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
 		_smear.mark(0.0, held * SMEAR_INNER, held * SMEAR_OUTER)
 	_smear.draw()
-
-
-# How high the ground under `spot` is; where there is none in reach, `spot` itself
-# less the reach, so nothing stands on air.
-func _ground_under(spot: Vector3) -> float:
-	var ray := PhysicsRayQueryParameters3D.create(
-		spot + Vector3.UP * PROBE_UP, spot + Vector3.DOWN * PROBE_DOWN, GROUND_MASK
-	)
-	var hit := _player.get_world_3d().direct_space_state.intersect_ray(ray)
-	return (hit["position"] as Vector3).y if not hit.is_empty() else spot.y - PROBE_DOWN
