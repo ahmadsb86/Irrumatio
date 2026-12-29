@@ -47,6 +47,9 @@ try {
     Invoke-Step "Compile check (typed)" {
         Invoke-Godot @("--headless", "--path", ".", "--script", "res://tools/check_scripts_compile.gd") `
             "BROKEN|Parse Error|scripts checked"
+        # The engine sometimes crashes while quitting after this, so go by what the check said.
+        $said = Get-Content (Join-Path $env:TEMP "irrumatio-verify.log") | Select-String "scripts checked: \d+, broken: 0$"
+        $global:LASTEXITCODE = if ($said) { 0 } else { 1 }
     }
     Invoke-Step "gdlint" { python -m gdtoolkit.linter . }
     Invoke-Step "gdformat --check" { python -m gdtoolkit.formatter --check --line-length 120 $gdFiles }
