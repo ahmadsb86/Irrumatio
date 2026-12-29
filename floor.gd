@@ -2,18 +2,23 @@ class_name Floor
 extends Node3D
 
 ## A buildable floor tile (1 x 0.1 x 1, top surface at the node's origin).
-## Spawn floors are tinted mint (visual only, every peer).
+## Spawn floors wear a mint and teal model of the same shape (visual only, every peer).
 
-## Mint, a touch lighter than the HUD accent so the grid lines still show.
-const SPAWN_TINT := Color(0.55, 0.95, 0.8)
-const SPAWN_TEXTURE: Texture2D = preload("res://addons/kenney_prototype_textures/light/texture_01.png")
+const SPAWN_MESH: ArrayMesh = preload("res://models/spawn_floor.obj")
+const CLAY: StandardMaterial3D = preload("res://models/clay.tres")
+## A little light of its own: the violet shade would turn plain mint slate blue.
+const SPAWN_GLOW := Color(0.05, 0.22, 0.15)
 const MESH_PATH := "CSGBakedMeshInstance3D"
 
+static var _spawn_material: StandardMaterial3D
 
-## Recolours this floor as a spawn floor.
+
+## Makes this floor look like a spawn floor.
 func mark_spawn() -> void:
+	if _spawn_material == null:
+		_spawn_material = CLAY.duplicate() as StandardMaterial3D
+		_spawn_material.emission_enabled = true
+		_spawn_material.emission = SPAWN_GLOW
 	var mesh := get_node(MESH_PATH) as MeshInstance3D
-	var mat := (mesh.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	mat.albedo_texture = SPAWN_TEXTURE
-	mat.albedo_color = SPAWN_TINT
-	mesh.material_override = mat
+	mesh.mesh = SPAWN_MESH
+	mesh.material_override = _spawn_material

@@ -6,19 +6,21 @@ extends RefCounted
 ## the registry), so gameplay is the same as without them.
 ##   pop_in:   a new piece's meshes grow in with a little overshoot and a mint
 ##             glow that fades.
-##   break_up: a copy of a removed piece's meshes shrinks, drops and spins away
-##             (the real piece is already gone).
-##   mark_damaged: a piece one light hit from breaking turns a pinker purple.
+##   break_up: a removed piece leaves a few clay chunks that fly apart and shrink
+##             (TileDebris; the real piece is already gone).
+##   mark_damaged: a piece one light hit from breaking turns pink and cracks.
 
 const POP_TIME := 0.17
 const POP_FROM := 0.35
 const GLOW_COLOR := Color(0.45, 0.88, 0.72, 0.6)
 const GLOW_TIME := 0.27
-const BREAK_TIME := 0.19
-const BREAK_DROP := 0.35
-const BREAK_SPIN := 0.6
-## Multiplies the purple texture of a damaged piece: a pinker, slightly darker purple.
+## Multiplies the purple clay of a damaged piece: a pinker, slightly darker purple.
 const DAMAGED_TINT := Color(1.0, 0.62, 0.78)
+const CRACKS_MESH: ArrayMesh = preload("res://models/tile_cracks.obj")
+const CRACKS_NAME := "Cracks"
+const CLAY: StandardMaterial3D = preload("res://models/clay.tres")
+## A ramp is a floor slanted down along +X (models/src/_tile.scad).
+const RAMP_SLANT := Transform3D(Vector3(1, -1, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, -0.5, 0))
 
 
 static func pop_in(piece: Node3D) -> void:
@@ -36,32 +38,26 @@ static func pop_in(piece: Node3D) -> void:
 	tween.chain().tween_callback(_clear_overlay.bind(piece))
 
 
-## Call before the piece is freed: leaves a short-lived copy that breaks away.
+## Call before the piece is freed: leaves its short-lived chunks.
 static func break_up(piece: Node3D) -> void:
 	var parent := piece.get_parent()
 	if parent == null:
 		return
-	var debris := Node3D.new()
-	debris.name = "Debris"
+	var material: Material = CLAY
+	for geometry in _meshes(piece):
+		if geometry is MeshInstance3D:
+			material = (geometry as MeshInstance3D).get_active_material(0)
+			break
+	var debris := TileDebris.make(_slant(piece), material)
 	parent.add_child(debris)
 	debris.global_transform = piece.global_transform
-	for mesh in _meshes(piece):
-		var copy := MeshInstance3D.new()
-		copy.mesh = mesh.mesh if mesh is MeshInstance3D else _csg_mesh(mesh)
-		if copy.mesh == null:
-			continue
-		copy.material_override = mesh.material_override
-		copy.transform = mesh.transform
-		debris.add_child(copy)
-	var tween := debris.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tween.tween_property(debris, "scale", Vector3.ONE * 0.05, BREAK_TIME)
-	tween.tween_property(debris, "position:y", debris.position.y - BREAK_DROP, BREAK_TIME)
-	tween.tween_property(debris, "rotation:y", debris.rotation.y + BREAK_SPIN, BREAK_TIME)
-	tween.chain().tween_callback(debris.queue_free)
 
 
-## The piece's meshes take a tinted copy of their material (spawn floors are never damaged).
+## The piece's meshes take a tinted copy of their material and it gets cracks
+## (spawn floors and mints are never damaged).
 static func mark_damaged(piece: Node3D) -> void:
+	if piece.has_node(CRACKS_NAME):
+		return
 	for geometry in _meshes(piece):
 		var mesh := geometry as MeshInstance3D
 		if mesh == null:
@@ -72,6 +68,17 @@ static func mark_damaged(piece: Node3D) -> void:
 		var tinted := mat.duplicate() as StandardMaterial3D
 		tinted.albedo_color = mat.albedo_color * DAMAGED_TINT
 		mesh.material_override = tinted
+	var cracks := MeshInstance3D.new()
+	cracks.name = CRACKS_NAME
+	cracks.mesh = CRACKS_MESH
+	cracks.material_override = CLAY
+	cracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cracks.transform = _slant(piece)
+	piece.add_child(cracks)
+
+
+static func _slant(piece: Node3D) -> Transform3D:
+	return RAMP_SLANT if piece is Ramp else Transform3D.IDENTITY
 
 
 static func _meshes(piece: Node3D) -> Array[GeometryInstance3D]:
@@ -81,14 +88,6 @@ static func _meshes(piece: Node3D) -> Array[GeometryInstance3D]:
 		if geometry and geometry.visible:
 			found.append(geometry)
 	return found
-
-
-static func _csg_mesh(node: GeometryInstance3D) -> Mesh:
-	var csg := node as CSGShape3D
-	if csg == null:
-		return null
-	var meshes := csg.get_meshes()
-	return meshes[1] as Mesh if meshes.size() > 1 else null
 
 
 static func _clear_overlay(piece: Node3D) -> void:
