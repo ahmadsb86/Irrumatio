@@ -16,7 +16,7 @@ is a few lines of text.
   (modes: `item`, `arena`, `play`, `menu`; see `studio/shot.gd`).
 
 - The player and the first-person arm are skinned: `python models/body.py`, from `src/_body.scad`.
-- The land below the arena is baked by `python scenery/make_landscape.py` (what grows on it: `scenery/plants.py`), its shadows
+- The land below the arena is baked by `python scenery/make_landscape.py`, its shadows
   too, so run it again if the sun moves.
 
 OpenSCAD: `winget install OpenSCAD.OpenSCAD`.

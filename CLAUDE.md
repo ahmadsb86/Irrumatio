@@ -227,6 +227,7 @@ feel/                          camera_moves.gd (all shake sizes), camera_feel.gd
 lighting/graphics.gd           Graphics: what each PC level (LOW, MEDIUM, HIGH) turns on; costly new effects check Graphics.level
 lighting/graphics_guard.gd     GraphicsGuard: lowers the level when the card is too slow
 lighting/clouds.gd             Clouds (with cloud_mesh.gd, cloud_clay.gdshader)
+scenery/far_clay.gdshader       The land's own quiet clay and haze; its haze numbers follow models/golden_hour.tres (LightingTests checks)
 menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
                                requests, respawns (restarted by a capture)
