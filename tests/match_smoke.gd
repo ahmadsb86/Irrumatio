@@ -216,13 +216,19 @@ func _hold_spot_until_dead() -> void:
 # --- Steps both peers watch -------------------------------------------------------
 
 
+func _is_buying_time() -> bool:
+	return me.movement.respawn_left > 0.0 and me.movement.respawn_left <= BUY_TIME
+
+
 # A new match: a clean arena, no captures, starting credits and time to buy.
 func _match_starts(label: String) -> void:
 	var clean := func() -> bool: return _world().registry.size() == SeedLayout.pieces().size()
 	await _until("the arena is clean", clean)
-	await _until("the buying time starts", func() -> bool: return me.movement.respawn_left > 0.0)
 	await _until("the captures are cleared", func() -> bool: return _client().points == 0)
-	_check("it is the buying time", me.movement.respawn_left <= BUY_TIME)
+	# The winner's longer countdown runs on until the new one arrives, the last of the
+	# messages that start a match: under load that can be a frame after the others.
+	await _until("the buying time starts", _is_buying_time)
+	_check("it is the buying time", _is_buying_time())
 	_check(
 		"the match starts with the starting credits",
 		_wallet(me) == "%d credits, bat false, pending []" % ShopRules.START_CREDITS
