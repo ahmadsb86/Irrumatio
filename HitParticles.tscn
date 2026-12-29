@@ -1,41 +1,51 @@
 [gd_scene format=3 uid="uid://djjfmhkksc4ru"]
 
 [ext_resource type="Script" uid="uid://ddv5b0456sbey" path="res://hit_particles.gd" id="1_voeqs"]
+[ext_resource type="ArrayMesh" path="res://models/crumb.obj" id="crumb"]
+[ext_resource type="Material" path="res://models/clay.tres" id="clay"]
 
 [sub_resource type="Curve" id="Curve_voeqs"]
-_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
-point_count = 2
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(0.45, 0.85), -0.6, -0.6, 0, 0, Vector2(1, 0), -2.4, 0.0, 0, 0]
+point_count = 3
 
 [sub_resource type="CurveTexture" id="CurveTexture_v317h"]
 curve = SubResource("Curve_voeqs")
 
+[sub_resource type="Gradient" id="Gradient_clay"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.5, 0.8)
+colors = PackedColorArray(1, 0.93, 0.82, 1, 1, 0.76, 0.42, 1, 0.92, 0.5, 0.38, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_clay"]
+gradient = SubResource("Gradient_clay")
+
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_opryo"]
+particle_flag_rotate_y = true
 emission_shape = 1
-emission_sphere_radius = 0.3
-angle_min = 1.0728835e-05
-angle_max = 180.00002
-direction = Vector3(0, 10, 0)
+emission_sphere_radius = 0.12
+angle_min = 0.0
+angle_max = 360.0
+direction = Vector3(0, 1, 0)
 spread = 180.0
-initial_velocity_min = 1.0
-initial_velocity_max = 2.0
-gravity = Vector3(0, -6.125, 0)
+initial_velocity_min = 1.6
+initial_velocity_max = 3.4
+gravity = Vector3(0, -8, 0)
+damping_min = 2.0
+damping_max = 4.0
+scale_min = 0.35
+scale_max = 0.95
 scale_curve = SubResource("CurveTexture_v317h")
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_voeqs"]
-transparency = 1
-vertex_color_use_as_albedo = true
-
-[sub_resource type="BoxMesh" id="BoxMesh_voeqs"]
-material = SubResource("StandardMaterial3D_voeqs")
-size = Vector3(0.025, 0.025, 0.025)
+color_initial_ramp = SubResource("GradientTexture1D_clay")
 
 [node name="HitParticles" type="GPUParticles3D" unique_id=1677963263]
+material_override = ExtResource("clay")
+cast_shadow = 0
 emitting = false
-amount = 60
-lifetime = 0.3
+amount = 18
+lifetime = 0.38
 one_shot = true
 explosiveness = 1.0
 fixed_fps = 120
 process_material = SubResource("ParticleProcessMaterial_opryo")
-draw_pass_1 = SubResource("BoxMesh_voeqs")
+draw_pass_1 = ExtResource("crumb")
 script = ExtResource("1_voeqs")
