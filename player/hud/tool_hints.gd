@@ -6,11 +6,11 @@ extends RefCounted
 ## Must say what PlayerInput does: change both together. Owning peer only; pure
 ## data, no scene access.
 
-const TELEPORT_LINE := "Link two. Step on one to jump to the other."
-const REACH: Dictionary[String, HintDiagram.Kind] = {
-	TeleportPiece.CROSS: HintDiagram.Kind.REACH_CROSS,
-	TeleportPiece.ORTHO: HintDiagram.Kind.REACH_ORTHO,
-	TeleportPiece.ZONE: HintDiagram.Kind.REACH_ZONE,
+## Teleport kind -> what it connects to (TeleportRules.reaches).
+const TELEPORT_LINES: Dictionary[String, String] = {
+	TeleportPiece.CROSS: "Teleporter - connects to teleporters on the same diagonal",
+	TeleportPiece.ORTHO: "Teleporter - connects to teleporters in a straight line",
+	TeleportPiece.ZONE: "Teleporter - connects to teleporters in the zone around it",
 }
 
 
@@ -31,19 +31,15 @@ static func for_items(items: HeldItems) -> Array[Hint]:
 	var other := _mouse(PlayerInput.HEAVY_BUTTON)
 	if HeldItems.is_teleport(held):
 		return [
-			_hint(use, REACH[held], false, items.count(held) > 0),
+			_hint(use, HintDiagram.Kind.PLACE, false, items.count(held) > 0),
 			_hint(other, HintDiagram.Kind.LIFT),
 		]
 	match held:
 		HeldItems.BUILD:
 			return [_hint(use, HintDiagram.Kind.FLOOR), _hint(other, HintDiagram.Kind.RAMP)]
-		HeldItems.SMOKE:
-			return [
-				_hint(use, HintDiagram.Kind.SMOKE_THROW, true),
-				_hint(other, HintDiagram.Kind.SMOKE_DROP),
-			]
-		HeldItems.IMPULSE:
-			return [_hint(use, HintDiagram.Kind.IMPULSE, true)]
+		HeldItems.SMOKE, HeldItems.IMPULSE:
+			# Only the throw, to keep it simple: the smoke's drop works but isn't shown.
+			return [_hint(use, HintDiagram.Kind.THROW)]
 	var out: Array[Hint] = [
 		_hint(use, HintDiagram.Kind.LIGHT),
 		_hint(other, HintDiagram.Kind.HEAVY),
@@ -55,7 +51,7 @@ static func for_items(items: HeldItems) -> Array[Hint]:
 
 ## The one line of text over the hints, empty for most tools.
 static func line_for(items: HeldItems) -> String:
-	return TELEPORT_LINE if HeldItems.is_teleport(items.equipped) else ""
+	return TELEPORT_LINES.get(items.equipped, "")
 
 
 static func _hint(press: InputEvent, diagram: HintDiagram.Kind, hold: bool = false, ready: bool = true) -> Hint:

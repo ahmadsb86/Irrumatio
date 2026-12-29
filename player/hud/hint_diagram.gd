@@ -5,9 +5,7 @@ extends RefCounted
 ## makes or moves is mint, everything around it dim white. Drawn with canvas
 ## calls, no text and no textures. Owning peer only.
 
-enum Kind {
-	LIGHT, HEAVY, BAT_THROW, FLOOR, RAMP, SMOKE_THROW, SMOKE_DROP, IMPULSE, REACH_CROSS, REACH_ORTHO, REACH_ZONE, LIFT
-}
+enum Kind { LIGHT, HEAVY, BAT_THROW, FLOOR, RAMP, THROW, PLACE, LIFT }
 
 ## Every drawing is made in this box and fits inside it.
 const SIZE := Vector2(64, 40)
@@ -21,6 +19,7 @@ const BAT_GRIP_HALF := 0.9
 const BAT_TIP_HALF := 2.8
 const ARROW_HEAD := 4.5
 const ARROW_SPREAD := 0.65
+const BALL_RADIUS := 5.0
 const DASH_STEPS := 15
 const CIRCLE_POINTS := 20
 
@@ -29,24 +28,16 @@ const TILE_AWAY := Vector2(16, -8)
 const TILE_NEAR := Vector2(16, 8)
 const RAMP_RISE := Vector2(0, -11)
 
-const FIGURE_HEAD := 2.6
-const GRID_CELLS := 5
-const GRID_PITCH := 7
-const GRID_CELL := Vector2(6, 6)
-const GRID_CENTRE := Vector2i(2, 2)
-
 
 ## Draws `kind` with its top left corner at `at`. Call from the canvas item's _draw.
 static func draw(canvas: CanvasItem, kind: Kind, at: Vector2) -> void:
 	match kind:
 		Kind.LIGHT, Kind.HEAVY, Kind.BAT_THROW:
 			_draw_swing(canvas, kind, at)
-		Kind.FLOOR, Kind.RAMP, Kind.LIFT:
+		Kind.FLOOR, Kind.RAMP, Kind.PLACE, Kind.LIFT:
 			_draw_build(canvas, kind, at)
-		Kind.SMOKE_THROW, Kind.SMOKE_DROP, Kind.IMPULSE:
-			_draw_grenade(canvas, kind, at)
-		Kind.REACH_CROSS, Kind.REACH_ORTHO, Kind.REACH_ZONE:
-			_draw_reach(canvas, kind, at)
+		Kind.THROW:
+			_draw_throw(canvas, at)
 
 
 static func _draw_swing(canvas: CanvasItem, kind: Kind, at: Vector2) -> void:
@@ -83,46 +74,22 @@ static func _draw_build(canvas: CanvasItem, kind: Kind, at: Vector2) -> void:
 	else:
 		_tile(canvas, at + Vector2(6, 30), TILE_AWAY, false)
 		_tile(canvas, at + Vector2(6, 12), TILE_AWAY, true)
-		_arrow(canvas, at + Vector2(51, 32), at + Vector2(51, 8), HudStyle.ACCENT)
+		var top := at + Vector2(51, 8)
+		var bottom := at + Vector2(51, 32)
+		if kind == Kind.LIFT:
+			_arrow(canvas, bottom, top, HudStyle.ACCENT)
+		else:
+			_arrow(canvas, top, bottom, HudStyle.ACCENT)
 
 
-static func _draw_grenade(canvas: CanvasItem, kind: Kind, at: Vector2) -> void:
-	if kind == Kind.SMOKE_THROW:
-		_dashed_arc(canvas, at + Vector2(3, 33), at + Vector2(16, -8), at + Vector2(34, 20))
-		_cloud(canvas, at + Vector2(47, 26), 0.62)
-	elif kind == Kind.SMOKE_DROP:
-		_cloud(canvas, at + Vector2(32, 20), 1.0)
-		_figure(canvas, at + Vector2(32, 20), 0.0, HudStyle.TEXT)
-	else:
-		var hit := at + Vector2(24, 35)
-		_line(canvas, [at + Vector2(6, 37), at + Vector2(58, 37)], HudStyle.TEXT_DIM)
-		_dashed_arc(canvas, at + Vector2(3, 16), at + Vector2(15, 4), hit + Vector2(-3, -7))
-		for degrees: int in [-165, -125, -90, -15]:
-			var ray := Vector2.from_angle(deg_to_rad(degrees))
-			_line(canvas, [hit + ray * 4.0, hit + ray * 10.0], HudStyle.ACCENT)
-		_figure(canvas, at + Vector2(39, 18), 0.7, HudStyle.TEXT)
-		_arrow(canvas, at + Vector2(48, 20), at + Vector2(60, 8), HudStyle.ACCENT)
+## Any grenade: a ball on its way.
+static func _draw_throw(canvas: CanvasItem, at: Vector2) -> void:
+	var ball := at + Vector2(52, 20)
+	_dashed_arc(canvas, at + Vector2(6, 35), at + Vector2(26, -10), ball + Vector2(-5, -6))
+	canvas.draw_circle(ball, BALL_RADIUS, FILL)
+	_outline(canvas, _arc_points(ball, BALL_RADIUS, 0.0, TAU), HudStyle.ACCENT, LINE)
 
 
-## Top-down grid: the piece in the middle, and the cells it connects to.
-static func _draw_reach(canvas: CanvasItem, kind: Kind, at: Vector2) -> void:
-	var side := GRID_CELLS * GRID_PITCH - (GRID_PITCH - GRID_CELL.x)
-	var corner := at + ((SIZE - Vector2(side, side)) * 0.5).floor()
-	for y in GRID_CELLS:
-		for x in GRID_CELLS:
-			var off := (Vector2i(x, y) - GRID_CENTRE).abs()
-			var lit := off.x == off.y
-			if kind == Kind.REACH_ORTHO:
-				lit = off.x == 0 or off.y == 0
-			elif kind == Kind.REACH_ZONE:
-				lit = maxi(off.x, off.y) == 1
-			var color := Color(HudStyle.ACCENT, 0.45) if lit else DIM_FILL
-			if off == Vector2i.ZERO:
-				color = HudStyle.ACCENT
-			canvas.draw_rect(Rect2(corner + Vector2(x, y) * GRID_PITCH, GRID_CELL), color)
-
-
-## The three mint kinds in a row, with an arrow looping from the last back to the first.
 ## A tapered bat with a knob at the grip.
 static func _bat(canvas: CanvasItem, grip: Vector2, tip: Vector2) -> void:
 	var along := grip.direction_to(tip)
@@ -149,33 +116,6 @@ static func _tile(canvas: CanvasItem, left: Vector2, away: Vector2, is_new: bool
 	var corners: PackedVector2Array = [left, left + away, left + away + TILE_NEAR, left + TILE_NEAR]
 	canvas.draw_colored_polygon(corners, FILL if is_new else DIM_FILL)
 	_outline(canvas, corners, HudStyle.ACCENT if is_new else HudStyle.TEXT_DIM, LINE)
-
-
-## A stick person centred on `centre`, tipped over by `lean` radians.
-static func _figure(canvas: CanvasItem, centre: Vector2, lean: float, color: Color) -> void:
-	var pose := Transform2D(lean, centre)
-	canvas.draw_circle(pose * Vector2(0, -7), FIGURE_HEAD, color, true, -1.0, true)
-	_line(canvas, pose * PackedVector2Array([Vector2(0, -4), Vector2(0, 3)]), color)
-	_line(canvas, pose * PackedVector2Array([Vector2(-4, 1), Vector2(0, -3), Vector2(4, 1)]), color)
-	_line(canvas, pose * PackedVector2Array([Vector2(-3, 9), Vector2(0, 3), Vector2(3, 9)]), color)
-
-
-## A puffy cloud, about 46 x 34 px at `scale` 1. The puffs are merged so only the outer edge is drawn.
-static func _cloud(canvas: CanvasItem, centre: Vector2, scale: float) -> void:
-	var shape := _arc_points(centre, 12.0 * scale, 0.0, TAU)
-	var puffs: Array[Vector3] = [
-		Vector3(-13, 6, 9),
-		Vector3(-10, -6, 8),
-		Vector3(1, -9, 8),
-		Vector3(11, -5, 8),
-		Vector3(14, 6, 9),
-		Vector3(0, 8, 9)
-	]
-	for puff in puffs:
-		var circle := _arc_points(centre + Vector2(puff.x, puff.y) * scale, puff.z * scale, 0.0, TAU)
-		shape = Geometry2D.merge_polygons(shape, circle)[0]
-	canvas.draw_colored_polygon(shape, FILL)
-	_outline(canvas, shape, HudStyle.ACCENT, LINE)
 
 
 ## A dashed flight path; `bend` pulls the curve towards it (a quadratic curve is a parabola).
