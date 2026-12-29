@@ -12,11 +12,12 @@ extends Control
 const SLOT_SIZE := Vector2(58, 58)
 const ICON_SIZE := 128
 const ICON_RECT := Rect2(5, 9, 48, 46)
-const BUILD_ICON_RECT := Rect2(9, 14, 40, 38)
+const BUILD_ICON_RECT := Rect2(6, 11, 46, 44)
 ## The build tool is seen as it is in the hand (degrees), so the two match.
 const BUILD_YAW := -149.8
 const BUILD_PITCH := -57.8
 const BUILD_ROLL := -16.9
+const BUILD_ZOOM_OUT := 1.25
 ## The grenades are small and round: drawn smaller still.
 const GRENADE_ICON_RECT := Rect2(12, 16, 34, 34)
 const TELEPORT_ICON_RECT := Rect2(9, 13, 40, 40)
@@ -143,7 +144,9 @@ func _icon_of(item: String) -> Texture2D:
 		return IconRenderer.render(self, TeleportModel.scene(item), ICON_SIZE, 0.0, -10.0)
 	match item:
 		HeldItems.BUILD:
-			return IconRenderer.render(self, BUILD_TOOL_MODEL, ICON_SIZE, BUILD_YAW, BUILD_PITCH, 1.0, BUILD_ROLL)
+			return IconRenderer.render(
+				self, BUILD_TOOL_MODEL, ICON_SIZE, BUILD_YAW, BUILD_PITCH, 1.0, BUILD_ROLL, BUILD_ZOOM_OUT
+			)
 		HeldItems.SMOKE:
 			return IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0)
 		HeldItems.IMPULSE:
