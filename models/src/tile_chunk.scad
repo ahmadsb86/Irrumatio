@@ -1,6 +1,10 @@
 // A piece of a broken floor or ramp, about a quarter by a quarter of it.
 // shade: 0.2
-// facets: 0.06
+// facets: 0.04
+// smooth: 50
+// weighted: 1
+// wear: 0.5
+// worn: 1.6
 include <clay.scad>
 
 part("build_edge") hull() {
