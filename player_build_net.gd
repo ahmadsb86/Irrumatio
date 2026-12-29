@@ -37,6 +37,21 @@ func _server_take_heavy() -> bool:
 	return true
 
 
+## Server: takes the price of one build, or returns false when it can't be paid (PlayerShopNet).
+func _server_pay_for_build() -> bool:
+	return true
+
+
+## Server: this player broke a piece (PlayerShopNet pays for it).
+func _server_piece_broken() -> void:
+	pass
+
+
+## A match starts, on every peer (PlayerMatchNet).
+func _on_match_started() -> void:
+	pass
+
+
 func is_buildable_at_location(target_pos: Vector3) -> bool:
 	return BuildWorld.of(get_tree()).has_piece(target_pos)
 
@@ -60,7 +75,9 @@ func request_floor(pos: Vector3) -> void:
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
-	if in_reach and PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry):
+	if not in_reach or not PlacementRules.is_allowed(PlacementRules.FLOOR, pos, Vector3.ZERO, building_registry):
+		return
+	if _server_pay_for_build():
 		spawn_floor.rpc(pos)
 
 
@@ -72,7 +89,9 @@ func request_ramp(pos: Vector3, dir: Vector3) -> void:
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
 	if TeleportWorld.of(get_tree()).would_bury(pos):
 		return
-	if in_reach and PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
+	if not in_reach or not PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
+		return
+	if _server_pay_for_build():
 		spawn_ramp.rpc(pos, dir.round())
 
 
@@ -116,6 +135,7 @@ func _server_hit_piece(cell: Vector3, heavy: bool) -> void:
 		return
 	if heavy or world.is_damaged(cell):
 		delete_piece.rpc(cell)
+		_server_piece_broken()
 	else:
 		damage_piece.rpc(cell)
 
@@ -160,3 +180,5 @@ func _server_welcome(_peer_id: int) -> void:
 @rpc("authority", "reliable")
 func receive_world_state(pieces: Dictionary, builders: Dictionary) -> void:
 	BuildWorld.of(get_tree()).apply_snapshot(pieces, builders)
+	if str(name).to_int() == SeedLayout.HOST_PEER:
+		_on_match_started()  # a joiner's snapshot comes through its own node, a new match through the host's

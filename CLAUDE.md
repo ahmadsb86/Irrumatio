@@ -254,6 +254,7 @@ player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; no all 
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: a slot per item (HeldItems.ORDER, 8) with key, count and icon + toast [owner only]
 player/hud/slide_chip.gd       SlideChip: slides left, their key and the cooldown      [owner only]
+player/hud/price_tag.gd        PriceTag: coin + current price on the build slots       [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
@@ -292,6 +293,7 @@ tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. cro
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, no slam damage, death + respawn
 tests/build_limit_tests.gd     Height limit, building never runs out
+tests/build_cost_tests.gd      Build prices: the climb, paying, payback, what the client asks for
 tests/match_tests.gd           Flags, mints, match end, the server's side of the shop
 tests/match_view_tests.gd      MatchView, builds the same purple for both teams
 tests/shop_tests.gd            ShopRules, buy screen, C / countdown wiring
@@ -356,7 +358,16 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
   `PlacementRules.is_allowed` (cell free + original connection rules), then
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
-- Building is free and unlimited, only the height is limited
+- Every floor and ramp costs credits: `MatchRules.BUILD_PRICES`, one price a minute
+  from 1 up to 100, the same for both teams (`MatchState.match_time`, which each peer
+  counts for itself from the match's start). Breaking a piece pays the breaker the
+  price of that moment (`PlayerShopNet._server_pay_for_build` / `_server_piece_broken`,
+  told through `set_wallet`). The last price is meant to be out of reach of mints, so
+  one broken pays for one built and the number of builds holds. The client asks only
+  for what its credits cover, counting pieces the server hasn't answered yet
+  (`BuildController.can_pay`); the outline is red when they don't. Free with
+  `PlayerShopNet.free_items`.
+- There is no limit on how many, only the height is limited
   (`PlacementRules.in_height_limit`, on client and server): from the spawn
   floors' level up to `BUILD_LEVELS` (4) above it. `BuildWorld.owners` keeps who
   built each piece (also in the join snapshot): it decides mints and
@@ -516,8 +527,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   dev smoke/replay runs) gives the old full loadout every life.
 - Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to its
   spawn floor. The first team to connect keeps it until its path is cut. Each
-  pays every player of its team `MINT_PAY` (1) every `MINT_PAY_TIME` (5 s), the
-  only income there is.
+  pays every player of its team `MINT_PAY` (1) every `MINT_PAY_TIME` (5 s). The only
+  other income is breaking builds.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
@@ -578,7 +589,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   at full health until their next change. A client could fake a fall to heal,
   since it owns its own position (like any movement cheat).
 - Match gaps: when a player leaves, its flag goes home but its teleport pieces stay
-  until the next match; a third player shares the client's spawn end.
+  until the next match; a third player shares the client's spawn end. Someone joining a
+  running match sees the starting build price until the next one (the server still charges
+  the real price): sending them the clock needs a networking change.
 - The bots (`ai/`), `sim/` and `rl/` still play the old rules (race to the
   other spawn, build points, full loadout). Haiqa, 2026-12-26: leave them, retrain later.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke

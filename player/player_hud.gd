@@ -92,6 +92,7 @@ func update(delta: float) -> void:
 	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
 	var items := player.held_items
 	hotbar.update(items)
+	hotbar.update_price(player.build_price(), player.credits >= player.build_price())
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	slide_chip.update(player.movement.slide)
 	combat_watcher.update(player, player.player_input.last_attack_ms)

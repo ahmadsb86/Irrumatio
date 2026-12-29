@@ -1,10 +1,11 @@
 class_name BuildPreview
 extends Node3D
 
-## White outline of the piece the build tool would place. Owning peer only;
+## White outline of the piece the build tool would place, red while it can't be paid. Owning peer only;
 ## it has no collision, so it never blocks the build ray.
 
 const COLOR := Color(1.0, 1.0, 1.0)
+const TOO_DEAR_COLOR := Color(1.0, 0.25, 0.25)
 const EDGE_ALPHA := 0.9
 const FILL_ALPHA := 0.12
 const EDGE_THICKNESS := 0.018
@@ -43,7 +44,10 @@ func _process(delta: float) -> void:
 
 
 ## kind: "floor" or "ramp". yaw: the rotation.y the real piece would get.
-func show_piece(kind: String, pos: Vector3, yaw: float) -> void:
+func show_piece(kind: String, pos: Vector3, yaw: float, payable := true) -> void:
+	var color := COLOR if payable else TOO_DEAR_COLOR
+	_line_mat.albedo_color = Color(color, _line_mat.albedo_color.a)
+	_fill_mat.albedo_color = Color(color, FILL_ALPHA)
 	shown_kind = kind
 	visible = true
 	_floor_shape.visible = kind == PlacementRules.FLOOR

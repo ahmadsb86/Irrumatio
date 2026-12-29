@@ -71,6 +71,7 @@ func _server_start_match() -> void:
 	_win_left = 0.0
 	BuildWorld.of(get_tree()).apply_snapshot(SeedLayout.pieces())
 	receive_world_state.rpc(SeedLayout.pieces(), {})
+	_on_match_started()
 	set_teleports.rpc([])
 	for team in MatchRules.TEAMS:
 		_server_send_flag_home(team)
@@ -80,6 +81,10 @@ func _server_start_match() -> void:
 		p.set_points.rpc(0)
 		p._server_reset_wallet()
 		p._server_respawn(true, MatchRules.buy_time)
+
+
+func _on_match_started() -> void:
+	MatchState.of(get_tree()).start_clock()
 
 
 # --- Server: the match ------------------------------------------------------------

@@ -45,6 +45,8 @@ const KO_SPOT := Vector3(20, -1, 0)
 const HIT_FROM := Vector3(21, -1, 0)
 ## What is left after buying a bat and an impulse.
 const AFTER_SHOP := ShopRules.START_CREDITS - ShopRules.BAT_PRICE - ShopRules.IMPULSE_PRICE
+## What is left once PATH is built, all within the first price step.
+const AFTER_PATH := AFTER_SHOP - 9
 const HIT_PAUSE := 0.45
 const MAX_SWINGS := 30
 
@@ -93,7 +95,9 @@ func _play_host() -> void:
 
 	await _path_pays()
 	await _stand_on(CUT_FROM)
+	var before := me.credits
 	me.request_deletion.rpc_id(1, CUT, true)
+	_check("breaking a floor pays its price of now", me.credits == before + me.build_price() and me.build_price() > 0)
 	await _mint_is_lost()
 
 	await _until("the client takes the flag", _flag_is.bind(MatchState.Flag.CARRIED))
@@ -228,8 +232,11 @@ func _match_starts(label: String) -> void:
 
 func _path_pays() -> void:
 	await _until("the mint is taken", func() -> bool: return _mint_holder() == CLIENT_TEAM)
+	_check("its builds are paid for", _client().credits >= AFTER_PATH and _client().credits < AFTER_SHOP)
+	_check("the match clock runs", MatchState.of(get_tree()).match_time > BUY_TIME)
+	_tell("build_price", str(me.build_price()))
 	_tell("mint_taken", "%s; %s" % [_mints_text(), _world_text()])
-	await _until("the mint pays", func() -> bool: return _client().credits == AFTER_SHOP + MatchRules.MINT_PAY)
+	await _until("the mint pays", func() -> bool: return _client().credits == AFTER_PATH + MatchRules.MINT_PAY)
 	_tell("wallet_after_pay", _wallet(_client()))
 
 

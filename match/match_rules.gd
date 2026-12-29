@@ -2,7 +2,7 @@ class_name MatchRules
 extends RefCounted
 
 ## The match's numbers and pure rules: capturing, how flags are touched and
-## where a dropped one comes to rest, and what mints pay. No scene access and no
+## where a dropped one comes to rest, what mints pay and what a build costs. No scene access and no
 ## networking; the server applies them (PlayerMatchNet), the HUD reads them.
 
 ## Captures that win a match.
@@ -16,6 +16,11 @@ const FLAG_RETURN_TIME := 15.0
 ## Each held mint pays every player of its team this much, this often.
 const MINT_PAY := 1
 const MINT_PAY_TIME := 5.0
+## Credits one floor or ramp costs in each BUILD_PRICE_STEP seconds of a match, and
+## what breaking one pays then. The last price stays: more than mints pay in
+## minutes, so from there on a new build is paid for by breaking one.
+const BUILD_PRICES: Array[int] = [1, 1, 1, 2, 3, 4, 6, 10, 16, 30, 60, 100]
+const BUILD_PRICE_STEP := 60.0
 ## A player this close (metres, flat) to a flag or its home floor touches it...
 const TOUCH_RADIUS := 0.6
 ## ...with its body's centre between these heights over the ground there.
@@ -26,6 +31,11 @@ const NO_TEAM := -1
 
 ## The buying time in force (dev runs shorten it).
 static var buy_time := BUY_TIME
+
+
+## What a build costs, and breaking one pays, this many seconds into a match.
+static func build_price(seconds: float) -> int:
+	return BUILD_PRICES[clampi(int(seconds / BUILD_PRICE_STEP), 0, BUILD_PRICES.size() - 1)]
 
 
 static func other_team(team: int) -> int:

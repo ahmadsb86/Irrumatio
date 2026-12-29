@@ -57,6 +57,9 @@ func _initialize() -> void:
 	var limit_tests := BuildLimitTests.new(self)
 	for t: String in BuildLimitTests.TESTS:
 		suites[t] = limit_tests
+	var cost_tests := BuildCostTests.new(self)
+	for t: String in BuildCostTests.TESTS:
+		suites[t] = cost_tests
 	var throw_tests := ThrowTests.new(self)
 	for t: String in ThrowTests.TESTS:
 		suites[t] = throw_tests
@@ -346,7 +349,9 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 func test_held_build_keeps_up_with_hops() -> bool:
 	var m := player.movement
 	m.keys.scripted = true
+	PlayerShopNet.free_items = false  # each floor is paid for on the way
 	for run: Array in [[0.0, 0.0], [-0.3, 0.4], [-0.5, PI / 4], [-1.0, 0.0]]:
+		player.credits = 40
 		BuildWorld.of(self).apply_snapshot({Vector3(0, -1, 0): "floor"})
 		player.velocity = Vector3.ZERO
 		player.global_position = Vector3(0, -1.0 + GridBody.FEET_BELOW_ORIGIN, 0)
@@ -367,6 +372,7 @@ func test_held_build_keeps_up_with_hops() -> bool:
 		check_eq(ticks, 330, "two seconds of flight without a gap (pitch %.1f, yaw %.1f)" % run)
 		var path := ceili(ticks / 165.0 * AirMomentum.MAX_SPEED * 1.5) + 3
 		check(_count_buildables() <= path, "and only on its path (%d floors)" % _count_buildables())
+		check_eq(player.credits, 41 - player.building_registry.size(), "each paid once")
 	m.keys.held_keys = {}
 	m.keys.held_actions = {}
 	return true

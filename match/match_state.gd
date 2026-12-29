@@ -27,6 +27,10 @@ var flag_return_left: Array[float] = [0.0, 0.0]
 var mint_owner: Dictionary[Vector3, int] = {}
 ## Mint cell -> seconds since it was taken or last paid.
 var mint_clock: Dictionary[Vector3, float] = {}
+## Seconds since the match started, which sets the build price. Each peer counts
+## for itself; it stands still until a match starts.
+var match_time := 0.0
+var match_running := false
 
 
 ## This machine's MatchState, created on first use.
@@ -48,6 +52,8 @@ func _init() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if match_running:
+		match_time += delta
 	for team in MatchRules.TEAMS:
 		if flag_state[team] == Flag.DROPPED:
 			flag_return_left[team] = maxf(flag_return_left[team] - delta, 0.0)
@@ -58,6 +64,16 @@ func _physics_process(delta: float) -> void:
 		if mint_clock[cell] >= MatchRules.MINT_PAY_TIME:
 			mint_clock[cell] -= MatchRules.MINT_PAY_TIME
 			mint_paid.emit(cell)
+
+
+func start_clock() -> void:
+	match_time = 0.0
+	match_running = true
+
+
+## Credits a build costs now, and breaking one pays.
+func build_price() -> int:
+	return MatchRules.build_price(match_time)
 
 
 func set_flag(team: int, state: int, carrier: int, position: Vector3, return_left: float) -> void:

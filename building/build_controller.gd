@@ -62,6 +62,8 @@ func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
 func placement_to_build(kind: String, dragging := false) -> Dictionary:
 	last_build = kind
 	var p := current if dragging else placement_for(kind)
+	if not can_pay():
+		p = {}
 	_sent_cell = p.get("pos")
 	_sent_eye = build_ray.global_transform
 	if not p.is_empty():
@@ -91,18 +93,28 @@ func placement_for(kind: String) -> Dictionary:
 	return p
 
 
+## True while the credits cover one more piece, on top of those the server hasn't answered yet.
+func can_pay() -> bool:
+	_forget_answered()
+	return player.credits >= player.build_price() * (_pending.size() + 1)
+
+
 ## The registry as it will be once the server has answered what was asked of it.
 func pieces() -> Dictionary:
 	var built := player.building_registry
-	for cell: Vector3 in _pending.keys():
-		if built.has(cell) or Time.get_ticks_msec() > _pending[cell][1]:
-			_pending.erase(cell)
+	_forget_answered()
 	if _pending.is_empty():
 		return built
 	var out := built.duplicate()
 	for cell in _pending:
 		out[cell] = _pending[cell][0]
 	return out
+
+
+func _forget_answered() -> void:
+	for cell: Vector3 in _pending.keys():
+		if player.building_registry.has(cell) or Time.get_ticks_msec() > _pending[cell][1]:
+			_pending.erase(cell)
 
 
 ## The grid axis the player's body faces (yaw only, so pitch never flips it).
@@ -117,6 +129,7 @@ func tick(delta: float) -> void:
 
 ## Call every physics frame: outline the last piece while the build tool is held.
 ## Once a held button has built, only what it would build next is outlined.
+## In red, and never built, while the credits don't cover it.
 func update_preview(build_tool_held: bool) -> void:
 	current = {}
 	if not build_tool_held:
@@ -130,12 +143,13 @@ func update_preview(build_tool_held: bool) -> void:
 	elif dragging and not player.movement.on_floor():
 		var under := _path_placement()  # in a hop the next landing comes before the crosshair
 		p = p if under.is_empty() else under
-	current = p
+	var payable := can_pay()
+	current = p if payable else {}
 	if p.is_empty() or (dragging and not _ready_for_next()):
 		preview.hide_piece()
 		return
 	var yaw := PlacementRules.ramp_yaw(p.dir) if last_build == RAMP else 0.0
-	preview.show_piece(last_build, p.pos, yaw)
+	preview.show_piece(last_build, p.pos, yaw, payable)
 
 
 ## Call every physics frame, after update_preview: the piece to build now

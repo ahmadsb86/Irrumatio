@@ -1,7 +1,7 @@
 class_name BuildLimitTests
 extends RefCounted
 
-## Building is free and only limited in height: from the spawn floors' level up
+## Building (free in these runs) is limited in height: from the spawn floors' level up
 ## to PlacementRules.BUILD_LEVELS above it. Run by tests/test_runner.gd. The
 ## test player "1" is also the server.
 

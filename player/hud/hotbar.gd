@@ -42,6 +42,8 @@ var _icons: Array[TextureRect] = []
 var _names: Array[Label] = []
 ## Item -> its "xN" label, for what runs out.
 var _counts: Dictionary[String, Label] = {}
+## On every slot that builds: what one piece costs now.
+var _prices: Array[PriceTag] = []
 var _toast: Label
 var _toast_tween: Tween
 var _selected := -1
@@ -93,6 +95,12 @@ func update(items: HeldItems) -> void:
 		_show_toast(_names[selected].text)
 
 
+## Call once per frame with what a build costs (0 = free) and whether it can be paid.
+func update_price(price: int, payable: bool) -> void:
+	for tag in _prices:
+		tag.update(price, payable)
+
+
 func _add_slot(item: String) -> void:
 	var slot := Panel.new()
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,6 +129,11 @@ func _add_slot(item: String) -> void:
 	_slots.append(slot)
 	_icons.append(icon)
 	_names.append(item_name)
+	if HeldItems.is_build(item):
+		var tag := PriceTag.new()
+		tag.position = Vector2(SLOT_SIZE.x - 5, 11)
+		slot.add_child(tag)
+		_prices.append(tag)
 	if HeldItems.runs_out(item):
 		var count := HudStyle.label(11, HudStyle.TEXT, HudStyle.SEMIBOLD)
 		count.position = Vector2(SLOT_SIZE.x - 19, 3)

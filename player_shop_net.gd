@@ -58,10 +58,31 @@ func _set_slides_left(_count: int) -> void:
 	pass
 
 
-## Server only: a mint paid out.
+## Server only: a mint paid out, or a build was paid for or broken.
 func _server_pay(amount: int) -> void:
 	credits += amount
 	_share_wallet()
+
+
+## What a floor or ramp costs now, and breaking one pays. Free in dev and test runs.
+func build_price() -> int:
+	return 0 if free_items else MatchState.of(get_tree()).build_price()
+
+
+## The wallet goes out before the piece does, so its builder never counts on credits already spent.
+func _server_pay_for_build() -> bool:
+	var price := build_price()
+	if credits < price:
+		return false
+	if price > 0:
+		_server_pay(-price)
+	return true
+
+
+## Whoever breaks a piece gets today's price, whoever built it.
+func _server_piece_broken() -> void:
+	if build_price() > 0:
+		_server_pay(build_price())
 
 
 ## Server only: a new match, everyone back to the starting credits.
