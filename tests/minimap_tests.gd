@@ -113,6 +113,11 @@ func test_minimap_follows_builds_and_links() -> bool:
 	teleports.lift(Vector3(4, GROUND, 0))
 	map.update(t.player, 0.0)
 	t.check_eq(map.links.size(), 0, "and goes when it is broken")
+	t.check_eq(map.pieces.size(), 1, "a teleporter shows without any connection")
+	var cell_size := map.to_panel(Vector2(1, 0)).x - map.to_panel(Vector2.ZERO).x
+	var sign_size := map.sign_rect(map.pieces[0]).size
+	t.check(maxf(sign_size.x, sign_size.y) <= ceilf(cell_size), "its sign is no bigger than a tile")
+	t.check(minf(sign_size.x, sign_size.y) >= cell_size - 2.0, "and about as big")
 	teleports.set_all([] as Array[TeleportPiece])
 	return true
 
