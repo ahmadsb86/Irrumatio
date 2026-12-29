@@ -236,6 +236,9 @@ player/debug_hud.gd            DebugHud: top-left FPS / ping / player count     
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: 5 item slots (bat/fists, build tool, smoke, impulse, teleport) with keys + toast [owner only]
+player/hud/tool_hint_panel.gd  ToolHintPanel: the held tool's buttons over its slot       [owner only]
+player/hud/tool_hints.gd       ToolHints: which buttons and words, as data (update it with any control change);
+                               hint_diagram.gd draws the tiny pictures, key_glyph.gd the mouse buttons and keys
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
@@ -285,6 +288,7 @@ tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, 
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
 tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
+tests/tool_hint_tests.gd       ToolHints: every tool has hints, and they match what the buttons do
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
                                players in one offline process (owns both), per-tick state recording
