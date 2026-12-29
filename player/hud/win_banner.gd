@@ -1,12 +1,12 @@
 class_name WinBanner
 extends Control
 
-## VICTORY (mint) or DEFEAT (red) across the middle of the screen from the
+## Victory (mint) or Defeat (red) across the middle of the screen from the
 ## moment a team wins until the next match clears it. Drawn over the black
 ## respawn wipe. Owning peer only; it only shows what it is told.
 
-const WIN_TEXT := "VICTORY"
-const LOSE_TEXT := "DEFEAT"
+const WIN_TEXT := "Victory"
+const LOSE_TEXT := "Defeat"
 ## Font size as a share of the window's height.
 const TEXT_SHARE := 0.2
 const OUTLINE_SHARE := 0.05

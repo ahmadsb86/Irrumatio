@@ -37,7 +37,7 @@ buildable=""
 
 [gui]
 
-theme/custom_font="res://fonts/Oxanium.ttf"
+theme/custom_font="res://fonts/Exo2.ttf"
 
 [input]
 

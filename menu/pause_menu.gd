@@ -87,13 +87,13 @@ func _build() -> void:
 	if addresses:
 		for row in addresses.rows():
 			_add_address(column, row[0], row[1], unit)
-	column.add_child(MenuKit.label("SENSITIVITY", unit))
+	column.add_child(MenuKit.label("Sensitivity", unit))
 	var slider := MenuKit.slider(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, Settings.sensitivity, unit)
 	slider.value_changed.connect(func(value: float) -> void: Settings.sensitivity = value)
 	column.add_child(slider)
-	_add_button(column, "FULLSCREEN", unit, func() -> void: Settings.toggle_fullscreen(get_window()))
-	_add_button(column, "RESUME", unit, _resume)
-	_add_button(column, "LEAVE", unit, leave_pressed.emit)
+	_add_button(column, "Fullscreen", unit, func() -> void: Settings.toggle_fullscreen(get_window()))
+	_add_button(column, "Resume", unit, _resume)
+	_add_button(column, "Leave", unit, leave_pressed.emit)
 
 
 func _resume() -> void:
@@ -108,7 +108,7 @@ func _add_address(column: VBoxContainer, kind: String, address: String, unit: fl
 	column.add_child(MenuKit.label(kind, unit))
 	var shown := address
 	if address.is_empty():
-		shown = "···" if addresses.internet == HostAddress.Internet.ASKING else "UNAVAILABLE"
+		shown = "···" if addresses.internet == HostAddress.Internet.ASKING else "Unavailable"
 	var button := MenuKit.button(shown, unit)
 	button.disabled = address.is_empty()
 	button.pressed.connect(_copy.bind(button, address))
@@ -117,7 +117,7 @@ func _add_address(column: VBoxContainer, kind: String, address: String, unit: fl
 
 func _copy(button: Button, address: String) -> void:
 	DisplayServer.clipboard_set(address)
-	button.text = "COPIED"
+	button.text = "Copied"
 	await get_tree().create_timer(COPIED_TIME).timeout
 	if is_instance_valid(button):
 		button.text = address

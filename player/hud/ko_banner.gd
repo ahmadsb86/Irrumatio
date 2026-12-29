@@ -12,7 +12,7 @@ const CENTRE_Y := 0.19
 const RADIUS := 38.0
 const BORDER_WIDTH := 1.5
 const KO_SIZE := 26
-const NAME_SIZE := 12
+const NAME_SIZE := 14
 const NAME_GAP := 22.0
 const RIPPLE_SCALE := 1.7
 const POP_TIME := 0.3
@@ -42,7 +42,7 @@ func _init() -> void:
 
 
 func show_ko(target_name: String) -> void:
-	_target_name = target_name.to_upper()
+	_target_name = target_name
 	if _tween:
 		_tween.kill()
 	_scale = 0.6
@@ -87,28 +87,12 @@ func _draw() -> void:
 	if ripple_share < 1.0:
 		_outline(centre, RADIUS * _ripple, Color(HudStyle.ACCENT, _alpha * (1.0 - ripple_share) * 0.7), 1.0)
 	var ko_size := roundi(KO_SIZE * _scale)
-	var ko_font := HudStyle.font(HudStyle.SEMIBOLD, HudStyle.CAPS_SPACING)
+	var ko_font := HudStyle.font(HudStyle.SEMIBOLD)
 	var ko_baseline := centre.y + ko_font.get_ascent(ko_size) * 0.5 - ko_font.get_descent(ko_size) * 0.25
-	HudStyle.draw_text(
-		self,
-		"KO",
-		centre.x + HudStyle.CAPS_SPACING * 0.5,
-		ko_baseline,
-		ko_size,
-		Color(HudStyle.TEXT, _alpha),
-		HudStyle.SEMIBOLD,
-		HudStyle.CAPS_SPACING
-	)
+	HudStyle.draw_text(self, "KO", centre.x, ko_baseline, ko_size, Color(HudStyle.TEXT, _alpha), HudStyle.SEMIBOLD)
 	var name_baseline := centre.y + RADIUS + NAME_GAP
 	HudStyle.draw_text(
-		self,
-		_target_name,
-		centre.x,
-		name_baseline,
-		NAME_SIZE,
-		Color(HudStyle.TEXT, _alpha * 0.85),
-		HudStyle.SEMIBOLD,
-		HudStyle.CAPS_SPACING
+		self, _target_name, centre.x, name_baseline, NAME_SIZE, Color(HudStyle.TEXT, _alpha * 0.85), HudStyle.SEMIBOLD
 	)
 
 

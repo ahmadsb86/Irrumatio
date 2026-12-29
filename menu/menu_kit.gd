@@ -5,8 +5,8 @@ extends RefCounted
 ## (HudStyle): labels only. `unit` is how many pixels one design unit is.
 
 const DESIGN_HEIGHT := 720.0
-const TEXT_SIZE := 17.0
-const SMALL_SIZE := 12.0
+const TEXT_SIZE := 18.0
+const SMALL_SIZE := 14.0
 const ROW := 44.0
 const PAD := 14.0
 const FIELD_BG := Color(0.0, 0.0, 0.0, 0.32)
@@ -32,7 +32,7 @@ static func button(text: String, unit: float) -> Button:
 	out.text = text
 	out.focus_mode = Control.FOCUS_NONE
 	out.custom_minimum_size.y = roundf(ROW * unit)
-	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD, HudStyle.CAPS_SPACING))
+	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD))
 	out.add_theme_font_size_override("font_size", roundi(TEXT_SIZE * unit))
 	for state: String in ["font_color", "font_disabled_color"]:
 		out.add_theme_color_override(state, HudStyle.TEXT if state == "font_color" else HudStyle.TEXT_DIM)
@@ -53,7 +53,7 @@ static func field(text: String, placeholder: String, unit: float) -> LineEdit:
 	out.placeholder_text = placeholder
 	out.custom_minimum_size.y = roundf(ROW * unit)
 	out.context_menu_enabled = false
-	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD, 1))
+	out.add_theme_font_override("font", HudStyle.font(HudStyle.SEMIBOLD))
 	out.add_theme_font_size_override("font_size", roundi(TEXT_SIZE * unit))
 	out.add_theme_color_override("font_color", HudStyle.TEXT)
 	out.add_theme_color_override("font_placeholder_color", Color(HudStyle.TEXT, 0.35))
@@ -65,7 +65,7 @@ static func field(text: String, placeholder: String, unit: float) -> LineEdit:
 
 
 static func label(text: String, unit: float, color := HudStyle.TEXT_DIM) -> Label:
-	var out := HudStyle.caps(roundi(SMALL_SIZE * unit), color)
+	var out := HudStyle.small(roundi(SMALL_SIZE * unit), color)
 	out.text = text
 	return out
 

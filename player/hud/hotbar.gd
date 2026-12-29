@@ -57,7 +57,7 @@ func _init() -> void:
 func _ready() -> void:
 	for item in HeldItems.ORDER:
 		_add_slot(item)
-	_toast = HudStyle.caps(12, HudStyle.TEXT)
+	_toast = HudStyle.small(14, HudStyle.TEXT)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
 	add_child(_toast)
@@ -77,7 +77,7 @@ func update(items: HeldItems) -> void:
 		return
 	var first := _shown_key.is_empty()
 	_shown_key = key
-	_names[0].text = "BAT" if items.has_bat else "FISTS"
+	_names[0].text = "Bat" if items.has_bat else "Fists"
 	for i in _slots.size():
 		_icons[i].modulate = Color.WHITE if usable[i] else FISTS_TINT
 		if counts[i] >= 0:
@@ -114,8 +114,8 @@ func _add_slot(item: String) -> void:
 	number.text = OS.get_keycode_string(HeldItems.KEYS[item])
 	number.position = Vector2(5, 3)
 	slot.add_child(number)
-	var item_name := HudStyle.caps(9)
-	item_name.text = item.to_upper()
+	var item_name := HudStyle.small(11)
+	item_name.text = item.capitalize()
 	item_name.position = Vector2(5, SLOT_SIZE.y - 15)
 	slot.add_child(item_name)
 	_slots.append(slot)

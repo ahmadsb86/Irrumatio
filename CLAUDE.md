@@ -241,16 +241,16 @@ player/hud/flag_hud.gd         FlagHud: both flags' state beside the score, carr
 player/hud/credits_chip.gd     CreditsChip: credits, bottom right; draws the coin      [owner only]
 player/hud/buy_screen.gd       BuyScreen (+ buy_card.gd, buy_header.gd): the shop      [owner only]
 player/hud/buy_control.gd      BuyControl: opens/closes it (C, countdowns), the mouse  [owner only]
-player/hud/win_banner.gd       WinBanner: VICTORY / DEFEAT                             [owner only]
+player/hud/win_banner.gd       WinBanner: Victory / Defeat                             [owner only]
 player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purple heavy, fades in/out [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
-player/health_bar.gd           HealthBar: health number, segmented bar + knockback x  [owner only]
+player/health_bar.gd           HealthBar: health number, segmented bar                [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: FPS / ping / player count, under the minimap [owner only]
 player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links [owner only]
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
-player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
+player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; no all caps  [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: a slot per item (HeldItems.ORDER, 8) with key, count and icon + toast [owner only]
 player/hud/slide_chip.gd       SlideChip: slides left, their key and the cooldown      [owner only]

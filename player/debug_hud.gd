@@ -1,8 +1,8 @@
 class_name DebugHud
 extends RefCounted
 
-## Stats under the minimap, top left, in small spaced capitals, no panel: FPS with the 1% low,
-## ping to the host (or HOST when this peer is the server) and how many
+## Stats under the minimap, top left, in small text, no panel: FPS with the 1% low,
+## ping to the host (or Host when this peer is the server) and how many
 ## players are in; a value turns amber or red only when it is poor. Local only: created
 ## for the player this peer controls; it only reads, never sends anything.
 
@@ -10,7 +10,7 @@ const FRAME_BUFFER_SIZE := 1000
 const REFRESH_EVERY_FRAMES := 30
 ## Below the minimap.
 const GAP := 6.0
-const FONT_SIZE := 10
+const FONT_SIZE := 12
 const GOOD_FPS := 100
 const OK_FPS := 50
 const GOOD_PING_MS := 60
@@ -30,9 +30,9 @@ func _init(hud: CanvasLayer) -> void:
 	rows.position = Minimap.MARGIN + Vector2(0, Minimap.PANEL_SIZE.y + GAP)
 	rows.add_theme_constant_override("separation", 2)
 	hud.add_child(rows)
-	fps_label = HudStyle.caps(FONT_SIZE)
+	fps_label = HudStyle.small(FONT_SIZE)
 	rows.add_child(fps_label)
-	net_label = HudStyle.caps(FONT_SIZE)
+	net_label = HudStyle.small(FONT_SIZE)
 	rows.add_child(net_label)
 
 
@@ -55,13 +55,13 @@ func update(delta: float, tree: SceneTree) -> void:
 		sum_1pct += sorted[i]
 	var fps := roundi(1.0 / delta)
 	var low := roundi(count_1pct / sum_1pct)
-	fps_label.text = "%d FPS   1%% LOW %d" % [fps, low]
+	fps_label.text = "%d fps   1%% low %d" % [fps, low]
 	fps_label.add_theme_color_override("font_color", _grade(fps, GOOD_FPS, OK_FPS, true))
 
 	var players := tree.get_nodes_in_group("players").size()
 	var ping := _ping_ms(tree)
-	var ping_text := "HOST" if ping < 0 else "PING %d MS" % ping
-	net_label.text = "%s   %d PLAYER%s" % [ping_text, players, "" if players == 1 else "S"]
+	var ping_text := "Host" if ping < 0 else "%d ms" % ping
+	net_label.text = "%s   %d player%s" % [ping_text, players, "" if players == 1 else "s"]
 	var ping_color := HudStyle.TEXT_DIM if ping < 0 else _grade(ping, GOOD_PING_MS, OK_PING_MS, false)
 	net_label.add_theme_color_override("font_color", ping_color)
 

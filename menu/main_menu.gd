@@ -9,7 +9,7 @@ signal join_pressed(address: String)
 signal cancel_pressed
 
 const WIDTH := 340.0
-const TITLE := "IRRUMATIO"
+const TITLE := "Irrumatio"
 const TITLE_SIZE := 58.0
 const BACKGROUND := Color(0.07, 0.08, 0.08)
 
@@ -65,11 +65,11 @@ func _build() -> void:
 	column.add_child(title)
 	column.add_child(_gap(14.0 * unit))
 	if _busy:
-		_add_button(column, "CANCEL", unit, cancel_pressed.emit)
+		_add_button(column, "Cancel", unit, cancel_pressed.emit)
 	else:
-		_add_button(column, "HOST", unit, host_pressed.emit)
+		_add_button(column, "Host", unit, host_pressed.emit)
 		_add_join(column, unit)
-		_add_button(column, "QUIT", unit, get_tree().quit)
+		_add_button(column, "Quit", unit, get_tree().quit)
 	var status := MenuKit.label(_status, unit, HudStyle.DANGER if _bad else HudStyle.TEXT)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.custom_minimum_size.y = roundf(20.0 * unit)
@@ -80,12 +80,12 @@ func _add_join(column: VBoxContainer, unit: float) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", roundi(10.0 * unit))
 	column.add_child(row)
-	_field = MenuKit.field(_address, "ADDRESS", unit)
+	_field = MenuKit.field(_address, "Address", unit)
 	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_field.text_changed.connect(func(text: String) -> void: _address = text)
 	_field.text_submitted.connect(func(_text: String) -> void: _join())
 	row.add_child(_field)
-	var button := MenuKit.button("JOIN", unit)
+	var button := MenuKit.button("Join", unit)
 	button.pressed.connect(_join)
 	row.add_child(button)
 

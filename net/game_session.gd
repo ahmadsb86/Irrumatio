@@ -14,10 +14,10 @@ const LEFTOVERS: Array[String] = [
 	MatchState.NODE_NAME,
 	BuildWorld.NODE_NAME,
 ]
-const CONNECTING := "CONNECTING"
-const FAILED := "FAILED"
-const PORT_TAKEN := "PORT IN USE"
-const DISCONNECTED := "DISCONNECTED"
+const CONNECTING := "Connecting"
+const FAILED := "Failed"
+const PORT_TAKEN := "Port in use"
+const DISCONNECTED := "Disconnected"
 
 ## Shown by the next menu: why the last game ended.
 static var _parting_word := ""

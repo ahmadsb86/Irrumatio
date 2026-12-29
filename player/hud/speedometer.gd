@@ -37,15 +37,15 @@ func _init() -> void:
 
 func _ready() -> void:
 	material = HudStyle.glass_material()
-	_title = HudStyle.caps(10)
-	_title.text = "SPEED"
+	_title = HudStyle.small(12)
+	_title.text = "Speed"
 	add_child(_title)
 	_number = HudStyle.label(24, HudStyle.TEXT, HudStyle.SEMIBOLD)
 	add_child(_number)
-	_unit = HudStyle.caps(9)
-	_unit.text = "M/S"
+	_unit = HudStyle.small(11)
+	_unit.text = "m/s"
 	add_child(_unit)
-	_streak = HudStyle.caps(10, HudStyle.ACCENT)
+	_streak = HudStyle.small(12, HudStyle.ACCENT)
 	_streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_streak.size = Vector2(80, 14)
 	add_child(_streak)
@@ -66,7 +66,7 @@ func update(delta: float, measured_speed: float, bhop_count: int) -> void:
 	_number.position = origin + Vector2(12, 16)
 	_unit.position = origin + Vector2(12 + _number.size.x + 4, 30)
 	_streak.visible = _bhops > 0
-	_streak.text = "BHOP ×%d" % _bhops
+	_streak.text = "Bhop ×%d" % _bhops
 	_streak.modulate = Color.WHITE.lerp(Color(2.0, 2.0, 2.0), _flash / FLASH_TIME)
 	_streak.position = origin + Vector2(PANEL_SIZE.x - _streak.size.x - 12, 6)
 	queue_redraw()

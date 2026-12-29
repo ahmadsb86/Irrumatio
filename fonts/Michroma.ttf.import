@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://da0xf07farj8r"
-path="res://.godot/imported/Oxanium.ttf-2d545c80fc2e7a42f5542871eb4a2dbd.fontdata"
+uid="uid://bwatp5b7ptg3a"
+path="res://.godot/imported/Michroma.ttf-f6ea4707f12da5f181eaf7929c9c9384.fontdata"
 
 [deps]
 
-source_file="res://fonts/Oxanium.ttf"
-dest_files=["res://.godot/imported/Oxanium.ttf-2d545c80fc2e7a42f5542871eb4a2dbd.fontdata"]
+source_file="res://fonts/Michroma.ttf"
+dest_files=["res://.godot/imported/Michroma.ttf-f6ea4707f12da5f181eaf7929c9c9384.fontdata"]
 
 [params]
 

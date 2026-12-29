@@ -2,8 +2,8 @@ class_name HudStyle
 extends RefCounted
 
 ## Shared look of the HUD, in the spirit of tactical shooters: square frosted
-## glass panels, 1 px lines, a mint accent, a squared-off futuristic font with
-## spaced-out capitals for labels, soft shadows instead of outlines. Owning peer only
+## glass panels, 1 px lines, a mint accent, normal upper and lower case text
+## (no all caps, no spaced-out letters), soft shadows instead of outlines. Owning peer only
 ## (it only builds Control nodes and draws text).
 
 const ACCENT := Color(0.45, 0.88, 0.72)
@@ -23,18 +23,16 @@ const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.22)
 const GLASS_TINT := Color(0.86, 0.95, 0.92)
 const GLASS_TINT_SHARE := 0.1
 const ACCENT_TINT_SHARE := 0.22
-## Big words and numbers (title, winner, respawn countdown).
-const DISPLAY_WEIGHT := 700
 const SHADOW := Color(0.0, 0.0, 0.0, 0.55)
-## The one font of the game, shipped with it so it looks the same on every PC
-## (weights 200 to 800; license in fonts/Oxanium-OFL.txt). Also the project's
-## default font, so text that skips HudStyle still matches.
-const TYPEFACE: FontFile = preload("res://fonts/Oxanium.ttf")
+## The game's text font, shipped with it so it looks the same on every PC
+## (weights 100 to 900). Also the project's default font, so text that skips
+## HudStyle still matches. Licenses are next to the fonts.
+const TYPEFACE: FontFile = preload("res://fonts/Exo2.ttf")
+## Only for a few big words and numbers: wide, one weight.
+const DISPLAY_FACE: FontFile = preload("res://fonts/Michroma.ttf")
 const REGULAR := 400
 const SEMIBOLD := 600
 const LIGHT := 300
-## Extra pixels between letters of small capital labels.
-const CAPS_SPACING := 2
 const HOST_PEER := 1
 
 const ICON_SHADER := """
@@ -81,7 +79,10 @@ static func font(weight: int = REGULAR, spacing: int = 0) -> Font:
 	if not _fonts.has(key):
 		var variation := FontVariation.new()
 		variation.base_font = TYPEFACE
-		variation.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): weight}
+		var server := TextServerManager.get_primary_interface()
+		variation.variation_opentype = {server.name_to_tag("weight"): weight}
+		# Digits of one width, so changing numbers don't jitter.
+		variation.opentype_features = {server.name_to_tag("tnum"): 1}
 		variation.spacing_glyph = spacing
 		_fonts[key] = variation
 	return _fonts[key]
@@ -100,9 +101,9 @@ static func label(font_size: int, color: Color = TEXT, weight: int = REGULAR, sp
 	return l
 
 
-## A small, spaced-out capital label ("HEALTH", "SPEED").
-static func caps(font_size: int, color: Color = TEXT_DIM) -> Label:
-	return label(font_size, color, SEMIBOLD, CAPS_SPACING)
+## A small, quiet label ("Speed"). Write it in normal case, never all caps.
+static func small(font_size: int, color: Color = TEXT_DIM) -> Label:
+	return label(font_size, color, SEMIBOLD)
 
 
 ## Flat, square, translucent box used behind HUD groups.
@@ -139,9 +140,9 @@ static func glass_material(accent: bool = false) -> ShaderMaterial:
 	return _glass_materials[accent]
 
 
-## Bold font for big words and numbers.
+## Wide font for big words and numbers (title, winner, countdowns).
 static func display_font() -> Font:
-	return font(DISPLAY_WEIGHT)
+	return DISPLAY_FACE
 
 
 ## Material that turns a rendered model icon into a flat grey silhouette.

@@ -10,7 +10,7 @@ extends Control
 signal buy_pressed(item: String)
 signal refund_pressed(item: String)
 
-const SOON := "COMING SOON"
+const SOON := "Coming soon"
 const COLUMNS := 4
 ## Layout in design units; _unit turns them into pixels (the HUD isn't stretched
 ## with the window, so text is drawn at its real size and stays sharp).
@@ -23,8 +23,8 @@ const GUTTER := 118.0
 const GAP := 10.0
 const ROW_GAP := 12.0
 const ROW_HEIGHTS: Array[float] = [126.0, 126.0, 126.0, 126.0]
-const ROW_LABELS: Array[String] = ["BAT", "GRENADES", "TELEPORTS", "MOVEMENT"]
-const LABEL_SIZE := 12.0
+const ROW_LABELS: Array[String] = ["Bat", "Grenades", "Teleports", "Movement"]
+const LABEL_SIZE := 15.0
 
 ## Share of the window the board may take: about half its area.
 const MAX_SHARE := Vector2(0.71, 0.71)
@@ -160,16 +160,16 @@ func _set_cards_live(on: bool) -> void:
 
 func _add_cards() -> void:
 	var bat_price := ShopRules.price(HeldItems.BAT)
-	var bat := BuyCard.for_item(HeldItems.BAT, "BAT", bat_price, BAT_ICON_SHARE, BAT_ICON_TURN)
+	var bat := BuyCard.for_item(HeldItems.BAT, "Bat", bat_price, BAT_ICON_SHARE, BAT_ICON_TURN)
 	bat.endless = true
 	var impulse_price := ShopRules.price(HeldItems.IMPULSE)
-	var impulse := BuyCard.for_item(HeldItems.IMPULSE, "IMPULSE", impulse_price, GRENADE_ICON_SHARE)
+	var impulse := BuyCard.for_item(HeldItems.IMPULSE, "Impulse", impulse_price, GRENADE_ICON_SHARE)
 	var smoke_price := ShopRules.price(HeldItems.SMOKE)
-	var smoke := BuyCard.for_item(HeldItems.SMOKE, "SMOKE", smoke_price, GRENADE_ICON_SHARE)
-	var slide := BuyCard.for_item(ShopRules.SLIDE, "SLIDE", ShopRules.price(ShopRules.SLIDE), SLIDE_ICON_SHARE)
+	var smoke := BuyCard.for_item(HeldItems.SMOKE, "Smoke", smoke_price, GRENADE_ICON_SHARE)
+	var slide := BuyCard.for_item(ShopRules.SLIDE, "Slide", ShopRules.price(ShopRules.SLIDE), SLIDE_ICON_SHARE)
 	var teleports: Array[BuyCard] = []
 	for kind in TeleportPiece.KINDS:
-		teleports.append(BuyCard.for_item(kind, kind.to_upper(), ShopRules.price(kind), TELEPORT_ICON_SHARE))
+		teleports.append(BuyCard.for_item(kind, kind.capitalize(), ShopRules.price(kind), TELEPORT_ICON_SHARE))
 	_rows = [
 		[bat, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
 		[impulse, smoke, BuyCard.coming_soon(SOON), BuyCard.coming_soon(SOON)],
@@ -254,7 +254,7 @@ func _render_icons() -> void:
 
 
 func _draw_labels() -> void:
-	var font := HudStyle.font(HudStyle.SEMIBOLD, HudStyle.CAPS_SPACING)
+	var font := HudStyle.font(HudStyle.SEMIBOLD)
 	var font_size := roundi(LABEL_SIZE * _unit)
 	var y := HEADER
 	for i in ROW_LABELS.size():

@@ -13,10 +13,10 @@ enum State { SOON, AVAILABLE, TOO_EXPENSIVE, MAXED, OWNED }
 ## Sizes below are in design units; `unit` turns them into pixels.
 const PAD := 12.0
 const FOOTER := 29.0
-const NAME_SIZE := 14.0
+const NAME_SIZE := 16.0
 const PRICE_SIZE := 16.0
 const COUNT_SIZE := 24.0
-const SOON_SIZE := 11.5
+const SOON_SIZE := 13.0
 const COIN_RADIUS := 6.5
 const TOP_LINE := 2.0
 const ENDLESS_SIZE := Vector2(30, 13)
@@ -194,9 +194,7 @@ func _draw() -> void:
 		if not title.is_empty():
 			var font_size := roundi(SOON_SIZE * _unit)
 			var baseline := roundf((size.y + font_size * HALF_CAPITAL * 2.0) * 0.5)
-			HudStyle.draw_text(
-				self, title, size.x * 0.5, baseline, font_size, TEXT_SOON, HudStyle.SEMIBOLD, HudStyle.CAPS_SPACING
-			)
+			HudStyle.draw_text(self, title, size.x * 0.5, baseline, font_size, TEXT_SOON, HudStyle.SEMIBOLD)
 		return
 	var lit := count > 0 or state == State.OWNED
 	draw_rect(whole, FILL_QUEUED if lit else FILL)
@@ -220,7 +218,7 @@ func _draw_footer(footer: float, lit: bool) -> void:
 	var name_color := HudStyle.ACCENT if lit else HudStyle.TEXT
 	if state == State.TOO_EXPENSIVE and not lit:
 		name_color = HudStyle.TEXT_DIM
-	var name_font := HudStyle.font(HudStyle.SEMIBOLD, HudStyle.CAPS_SPACING)
+	var name_font := HudStyle.font(HudStyle.SEMIBOLD)
 	_draw_line(name_font, title, Vector2(pad, middle), name_size, name_color)
 	if state == State.OWNED:
 		return  # nothing left to pay

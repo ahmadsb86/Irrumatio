@@ -37,8 +37,8 @@ func test_address_kinds() -> bool:
 		"192.168.1.5": "LAN",
 		"10.0.0.2": "LAN",
 		"172.16.0.1": "LAN",
-		"172.32.0.1": "INTERNET",
-		"8.8.8.8": "INTERNET",
+		"172.32.0.1": "Internet",
+		"8.8.8.8": "Internet",
 		"127.0.0.1": "",
 		"169.254.3.3": "",
 		"fe80::1": "",
@@ -55,7 +55,7 @@ func test_host_address_rows() -> bool:
 		t.check(row[0] == "VPN" or row[0] == "LAN", "only this PC's own addresses before the router is asked")
 		t.check(not row[1].is_empty(), "and each of them is known")
 	addresses.internet = HostAddress.Internet.FAILED
-	t.check_eq(addresses.rows()[0], PackedStringArray(["INTERNET", ""]), "a refusal leaves the internet address empty")
+	t.check_eq(addresses.rows()[0], PackedStringArray(["Internet", ""]), "a refusal leaves the internet address empty")
 	addresses.free()
 	return true
 

@@ -40,7 +40,7 @@ func open_to_internet() -> void:
 func rows() -> Array[PackedStringArray]:
 	var out: Array[PackedStringArray] = []
 	if internet != Internet.OFF:
-		out.append(PackedStringArray(["INTERNET", Connection.text(_internet_ip, port) if _internet_ip else ""]))
+		out.append(PackedStringArray(["Internet", Connection.text(_internet_ip, port) if _internet_ip else ""]))
 	for ip in IP.get_local_addresses():
 		var label := kind(ip)
 		if label == "VPN" or label == "LAN":
@@ -48,7 +48,7 @@ func rows() -> Array[PackedStringArray]:
 	return out
 
 
-## What an IPv4 address is good for: "VPN", "LAN", "INTERNET", or "" for none.
+## What an IPv4 address is good for: "VPN", "LAN", "Internet", or "" for none.
 static func kind(ip: String) -> String:
 	if not ip.is_valid_ip_address() or ip.contains(":"):
 		return ""
@@ -62,7 +62,7 @@ static func kind(ip: String) -> String:
 		return "VPN"
 	if a == 10 or (a == 192 and b == 168) or (a == 172 and b >= 16 and b < 32):
 		return "LAN"
-	return "INTERNET"
+	return "Internet"
 
 
 ## On the thread: [UPNP, public address], or [] when it can't be opened.
@@ -73,7 +73,7 @@ func _ask_router() -> Array:
 		if upnp.get_gateway().is_valid_gateway():
 			ip = upnp.query_external_address()
 	# Behind a provider's shared address the open port would lead nowhere.
-	var open := kind(ip) == "INTERNET"
+	var open := kind(ip) == "Internet"
 	if open:
 		open = false
 		for lease: int in [LEASE, 0]:  # some routers only know 0, "until told otherwise"
