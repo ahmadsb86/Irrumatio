@@ -1,26 +1,29 @@
 class_name FlagModel
 extends Node3D
 
-## A flag on a pole, made in code: a pale pole with a knob and a swallowtail
-## cloth that waves in a vertex shader. The origin is the pole's foot and the
-## cloth flies toward +X. Used by FlagStand (home, dropped) and CarrierMarker
-## (on the carrier's back). Every peer shows its own; purely visual, never
-## sends RPCs. GLYPH_* is the same flag as a flat icon, shared by the icon over
-## a carrier and the HUD chips so the three always match.
+## A flag on a pole: a crooked clay pole with a knob (models/src/flag_pole.scad)
+## and a thick swallowtail cloth of a few big facets, made here, that waves in a
+## vertex shader. The origin is the pole's foot and the cloth flies toward +X.
+## Used by FlagStand (home, dropped) and CarrierMarker (on the carrier's back).
+## Every peer shows its own; purely visual, never sends RPCs. GLYPH_* is the same
+## flag as a flat icon, shared by the icon over a carrier and the HUD chips so
+## the three always match.
 
 const WORLD_RENDER_LAYER := 1
 const POLE_HEIGHT := 0.95
-const POLE_RADIUS := 0.013
-const KNOB_RADIUS := 0.024
-const POLE_COLOR := Color(0.9, 0.92, 0.9)
+## Cream, like the knob. The teleport markers' poles use it too.
+const POLE_COLOR := Color(0.95, 0.875, 0.77)
+const POLE_MESH: Mesh = preload("res://models/flag_pole.obj")
+const POLE_MATERIAL: Material = preload("res://models/clay.tres")
 ## Cloth length along X and height, and how deep the swallowtail cuts in (metres).
-const CLOTH_SIZE := Vector2(0.46, 0.3)
-const CLOTH_NOTCH := 0.11
+const CLOTH_SIZE := Vector2(0.52, 0.34)
+const CLOTH_NOTCH := 0.14
+const CLOTH_THICKNESS := 0.028
 ## Gap between the top of the cloth and the top of the pole.
-const CLOTH_DROP := 0.03
-## Few enough triangles to be free, enough for a smooth wave.
-const COLUMNS := 14
-const ROWS := 4
+const CLOTH_DROP := 0.075
+## Few on purpose: every fold is a big flat facet. ROWS is even, for the notch.
+const COLUMNS := 6
+const ROWS := 2
 
 ## The flat icon, in a unit square centred on 0 with y up.
 const GLYPH_CLOTH: PackedVector2Array = [
@@ -31,65 +34,50 @@ const GLYPH_POLE_FOOT := Vector2(-0.24, -0.4)
 
 const CLOTH_SHADER := """
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+render_mode diffuse_lambert_wrap, specular_disabled;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float phase = 0.0;
-uniform float cloth_length = 0.46;
-const float AMPLITUDE = 0.045;
-const float WAVES = 7.0;
-const float SPEED = 4.2;
-varying float fold;
+const float AMPLITUDE = 0.06;
+const float WAVES = 6.5;
+const float SPEED = 3.4;
 void vertex() {
 	// Still at the pole, freer toward the end; lower rows lag a little.
 	float reach = UV.x;
-	float angle = reach * WAVES - TIME * SPEED + phase + UV.y * 0.9;
-	float swing = AMPLITUDE * sqrt(reach);
-	VERTEX.z += sin(angle) * swing;
-	VERTEX.y -= 0.03 * reach * reach;
-	float slope = cos(angle) * swing * WAVES / cloth_length;
-	NORMAL = normalize(vec3(-slope, 0.0, 1.0));
-	fold = sin(angle) * reach;
+	float angle = reach * WAVES - TIME * SPEED + phase + UV.y * 1.3;
+	VERTEX.z += sin(angle) * AMPLITUDE * sqrt(reach);
+	VERTEX.y -= 0.035 * reach * reach;
 }
 void fragment() {
-	// Mostly its own light, so the team colour reads from the unlit side too,
-	// with drawn folds in place of the shading that loses.
-	vec3 dyed = color * (0.86 + 0.2 * fold);
-	ALBEDO = dyed * 0.4;
-	EMISSION = dyed * 0.8;
+	// One flat normal a triangle, wherever the wave has put it.
+	vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	facet = dot(facet, VIEW) < 0.0 ? -facet : facet;
+	NORMAL = facet;
+	// Mostly its own light, so the team colour reads from the unlit side too, with
+	// the folds drawn in: facets turned up and to one side are lighter.
+	vec3 world = (INV_VIEW_MATRIX * vec4(facet, 0.0)).xyz;
+	vec3 dyed = color * (0.86 + 0.3 * dot(world, normalize(vec3(0.6, 0.5, 0.6))));
+	ALBEDO = dyed * 0.45;
+	EMISSION = dyed * 0.7;
 	ROUGHNESS = 1.0;
 }
 """
 
 static var _cloth_mesh: ArrayMesh
 static var _cloth_shader: Shader
-static var _pole_material: StandardMaterial3D
 
 var _cloth_material: ShaderMaterial
 
 
 func _init() -> void:
 	name = "FlagModel"
-	var pole := CylinderMesh.new()
-	pole.top_radius = POLE_RADIUS
-	pole.bottom_radius = POLE_RADIUS
-	pole.height = POLE_HEIGHT
-	pole.radial_segments = 10
-	pole.rings = 1
-	_add_part(pole, _shared_pole_material()).position.y = POLE_HEIGHT * 0.5
-	var knob := SphereMesh.new()
-	knob.radius = KNOB_RADIUS
-	knob.height = KNOB_RADIUS * 2.0
-	knob.radial_segments = 12
-	knob.rings = 6
-	_add_part(knob, _shared_pole_material()).position.y = POLE_HEIGHT
+	_add_part(POLE_MESH, POLE_MATERIAL)
 	_cloth_material = ShaderMaterial.new()
 	_cloth_material.shader = _shared_cloth_shader()
-	_cloth_material.set_shader_parameter("cloth_length", CLOTH_SIZE.x)
 	_cloth_material.set_shader_parameter("phase", randf() * TAU)  # two flags never wave in step
 	_add_part(_shared_cloth_mesh(), _cloth_material).position.y = POLE_HEIGHT - CLOTH_DROP
 
 
-## The cloth's colour (the pole stays pale).
+## The cloth's colour (the pole keeps its own).
 func set_color(c: Color) -> void:
 	_cloth_material.set_shader_parameter("color", c)
 
@@ -103,14 +91,6 @@ func _add_part(mesh: Mesh, material: Material) -> MeshInstance3D:
 	return part
 
 
-static func _shared_pole_material() -> StandardMaterial3D:
-	if _pole_material == null:
-		_pole_material = StandardMaterial3D.new()
-		_pole_material.albedo_color = POLE_COLOR
-		_pole_material.roughness = 0.6
-	return _pole_material
-
-
 static func _shared_cloth_shader() -> Shader:
 	if _cloth_shader == null:
 		_cloth_shader = Shader.new()
@@ -118,27 +98,54 @@ static func _shared_cloth_shader() -> Shader:
 	return _cloth_shader
 
 
-# A grid from the pole outward, hanging down from y 0. Rows near the middle are
-# shorter, which cuts the swallowtail; UV.x is the share of the way to the free
-# end, which is all the wave needs.
+# A slab from the pole outward, hanging down from y 0: a front, a back and the rim
+# between them. The wave moves both faces alike, so it keeps its thickness. The
+# middle row is shorter, which cuts the swallowtail; UV.x is the share of the way
+# to the free end, which is all the wave needs.
 static func _shared_cloth_mesh() -> ArrayMesh:
 	if _cloth_mesh != null:
 		return _cloth_mesh
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for row in ROWS + 1:
-		var v := float(row) / ROWS
-		var length := CLOTH_SIZE.x - CLOTH_NOTCH * (1.0 - absf(v * 2.0 - 1.0))
-		for column in COLUMNS + 1:
-			var u := float(column) / COLUMNS
-			st.set_normal(Vector3.BACK)
-			st.set_uv(Vector2(u, v))
-			st.add_vertex(Vector3(u * length, -v * CLOTH_SIZE.y, 0.0))
 	for row in ROWS:
 		for column in COLUMNS:
-			var a := row * (COLUMNS + 1) + column
-			var b := a + COLUMNS + 1
-			for index: int in [a, a + 1, b, a + 1, b + 1, b]:
-				st.add_index(index)
+			var a := Vector2i(column, row)
+			var b := Vector2i(column + 1, row)
+			var c := Vector2i(column + 1, row + 1)
+			var d := Vector2i(column, row + 1)
+			# Diagonals toward the middle row's free end, like creases from the notch.
+			var corners: Array[Vector2i] = [a, b, c, a, c, d] if row < ROWS / 2.0 else [a, b, d, b, c, d]
+			for i in 6:
+				_add_corner(st, corners[i], 1.0)
+			for i in 6:
+				_add_corner(st, corners[5 - i], -1.0)
+	var rim: Array[Vector2i] = []
+	for column in COLUMNS:
+		rim.append(Vector2i(column, 0))
+	for row in ROWS:
+		rim.append(Vector2i(COLUMNS, row))
+	for column in COLUMNS:
+		rim.append(Vector2i(COLUMNS - column, ROWS))
+	for row in ROWS:
+		rim.append(Vector2i(0, ROWS - row))
+	for i in rim.size():
+		var from := rim[i]
+		var to := rim[(i + 1) % rim.size()]
+		_add_corner(st, from, -1.0)
+		_add_corner(st, to, -1.0)
+		_add_corner(st, to, 1.0)
+		_add_corner(st, from, -1.0)
+		_add_corner(st, to, 1.0)
+		_add_corner(st, from, 1.0)
 	_cloth_mesh = st.commit()
 	return _cloth_mesh
+
+
+# One corner of the slab: `at` counts columns and rows, `side` is 1 on the front, -1 on the back.
+static func _add_corner(st: SurfaceTool, at: Vector2i, side: float) -> void:
+	var u := float(at.x) / COLUMNS
+	var v := float(at.y) / ROWS
+	var length := CLOTH_SIZE.x - CLOTH_NOTCH * (1.0 - absf(v * 2.0 - 1.0))
+	st.set_normal(Vector3.BACK * side)
+	st.set_uv(Vector2(u, v))
+	st.add_vertex(Vector3(u * length, -v * CLOTH_SIZE.y, side * CLOTH_THICKNESS * 0.5))

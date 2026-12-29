@@ -1,9 +1,9 @@
 class_name FlagStand
 extends Node3D
 
-## A team's flag when nobody carries it: standing on a small base at its home
-## spawn floor, or stuck askew in the floor where it was dropped, inside a thin
-## ring that drains until it returns. It pops with a ring flash whenever it changes
+## A team's flag when nobody carries it: standing in a mound of stones
+## (models/src/flag_base.scad) at its home spawn floor, or stuck askew in the
+## floor where it was dropped, inside a chunky ring that drains until it returns. It pops with a ring flash whenever it changes
 ## state. The owner calls show_home / show_dropped / hide_flag (calling again
 ## with the same state and place does nothing); `pos` is the point on the
 ## floor's top surface. Every peer shows its own; purely visual, never sends RPCs.
@@ -15,12 +15,11 @@ const WORLD_RENDER_LAYER := 1
 const FLY_YAW := deg_to_rad(65.0)
 const DROPPED_TILT := deg_to_rad(28.0)
 const DROPPED_SCALE := 0.9
-const BASE_COLOR := Color(0.16, 0.19, 0.2)
-const BASE_RADIUS := 0.12
-const BASE_HEIGHT := 0.04
+const BASE_MESH: Mesh = preload("res://models/flag_base.obj")
+const BASE_MATERIAL: Material = preload("res://models/clay.tres")
 ## Rings lie this far above the floor, so they don't flicker into it.
 const RING_LIFT := 0.012
-const HOME_RING_SIZE := 0.46
+const HOME_RING_SIZE := 0.6
 const RETURN_RING_SIZE := 0.84
 const BURST_SIZE := 1.5
 const POP_TIME := 0.32
@@ -33,18 +32,30 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float share = 1.0;
 uniform float alpha = 1.0;
-uniform float width = 0.07;
-const vec3 TRACK = vec3(0.05, 0.07, 0.07);
+uniform float width = 0.09;
+const vec3 TRACK = vec3(0.13, 0.08, 0.17);
+const float SIDES = 14.0;
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
-	float r = length(p);
-	float soft = fwidth(r);
-	float middle = 1.0 - width - 0.02;
-	float band = 1.0 - smoothstep(width - soft, width + soft, abs(r - middle));
-	// Clockwise from the top; the track stays faintly visible where it drained.
+	// Clockwise from the top, 0..1.
 	float turn = fract(atan(p.x, -p.y) / TAU);
-	float left = share >= 0.999 ? 1.0 : 1.0 - smoothstep(share - 0.004, share + 0.004, turn);
-	ALBEDO = mix(TRACK, color, left);
+	// Distance to the middle of a ring with flat sides, like one cut from clay.
+	float corner = (fract(turn * SIDES) - 0.5) * TAU / SIDES;
+	float r = length(p) * cos(corner);
+	float soft = fwidth(length(p));
+	float middle = 1.0 - width - 0.04;
+	float off = abs(r - middle);
+	float band = 1.0 - smoothstep(width - soft, width + soft, off);
+	// What is left of the time ends round; the track stays faintly visible where it drained.
+	float past = max(turn - share, 0.0) * TAU * middle;
+	float ahead = (1.0 - turn) * TAU * middle;
+	float beyond = min(length(vec2(past, off)), length(vec2(ahead, off)));
+	float left = share >= 0.999 || turn <= share ? 1.0 : 1.0 - smoothstep(width - soft, width + soft, beyond);
+	left *= step(0.001, share);
+	// Its inner half lies in shade, each side a touch different: a raised band.
+	float tone = r < middle ? 0.82 : 1.0;
+	tone *= 0.96 + 0.08 * fract(floor(turn * SIDES) * 0.618);
+	ALBEDO = mix(TRACK, color * tone, left);
 	ALPHA = band * alpha * mix(0.4, 1.0, left);
 }
 """
@@ -67,19 +78,10 @@ func _init() -> void:
 	visible = false
 	_flag = FlagModel.new()
 	add_child(_flag)
-	var disc := CylinderMesh.new()
-	disc.top_radius = BASE_RADIUS * 0.8
-	disc.bottom_radius = BASE_RADIUS
-	disc.height = BASE_HEIGHT
-	disc.radial_segments = 24
-	disc.rings = 1
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = BASE_COLOR
 	_base = MeshInstance3D.new()
-	_base.mesh = disc
-	_base.material_override = dark
+	_base.mesh = BASE_MESH
+	_base.material_override = BASE_MATERIAL
 	_base.layers = WORLD_RENDER_LAYER
-	_base.position.y = BASE_HEIGHT * 0.5
 	add_child(_base)
 	_ring = _add_ring()
 	_burst = _add_ring()
@@ -132,8 +134,8 @@ func _show(state: Shown, pos: Vector3) -> void:
 	var ring_size := RETURN_RING_SIZE if dropped else HOME_RING_SIZE
 	_ring.scale = Vector3(ring_size, 1.0, ring_size)
 	_material_of(_ring).set_shader_parameter("share", 1.0)
-	_material_of(_ring).set_shader_parameter("width", 0.045 if dropped else 0.05)
-	_material_of(_ring).set_shader_parameter("alpha", 1.0 if dropped else 0.8)
+	_material_of(_ring).set_shader_parameter("width", 0.075 if dropped else 0.085)
+	_material_of(_ring).set_shader_parameter("alpha", 1.0 if dropped else 0.9)
 	_play_pop(DROPPED_SCALE if dropped else 1.0)
 
 
