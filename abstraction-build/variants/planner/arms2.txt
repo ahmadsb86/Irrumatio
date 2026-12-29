@@ -1,0 +1,47 @@
+== two, 400 visits, 20.6 min
+refit: A wins 90% +-13 of 20, points 37-13
+  unfinished 0%, blue (first) wins 50%, whoever starts a point gets it 40%
+  turns a game 44, turns a point 17.7, points by walk 88%, light 6%, clock 6%
+  per point: beam 10.0, run 8.1, step 9.6, end 9.3, break 3.3, floor 1.3, rampUp 3.7, leap 1.1, rampDown 0.2
+  per point: duels 0.02, falls 1.34; points with a duel 2%, last duel winner got 0% of those
+  duel odds taken by the attacker: 0% certain, 0% good, 100% even or worse
+  highest level reached 1.6, pieces standing at the end 33, choices 9.2 an action, looks ahead 6 actions
+  biggest structure in a point, winner / loser: pieces 16.1 / 14.8, columns 6.8 / 7.1, % outside the middle 36.0 / 40.7, loops 0.4 / 1.4, arms 4.0 / 3.1
+  events per game: lampTurns 39.1, farBreak 2.9
+midOld: A wins 100% +-16 of 6, points 12-0
+  unfinished 0%, blue (first) wins 50%, whoever starts a point gets it 25%
+  turns a game 52, turns a point 26.0, points by walk 83%, light 8%, clock 8%
+  per point: step 19.5, beam 14.8, run 15.2, rampUp 6.2, end 11.3, break 6.3, floor 3.1, leap 0.8, rampDown 0.2
+  per point: duels 0.00, falls 2.00; points with a duel 0%, last duel winner got - of those
+  duel odds taken by the attacker: - certain, - good, - even or worse
+  highest level reached 1.3, pieces standing at the end 43, choices 9.6 an action, looks ahead 6 actions
+  biggest structure in a point, winner / loser: pieces 20.5 / 25.8, columns 6.8 / 8.6, % outside the middle 46.4 / 36.9, loops 0.7 / 1.2, arms 5.8 / 4.9
+  events per game: lampTurns 19.0, farBreak 3.2
+bigOld: A wins 50% +-40 of 6, points 9-7
+  unfinished 0%, blue (first) wins 67%, whoever starts a point gets it 63%
+  turns a game 99, turns a point 36.9, points by clock 19%, walk 81%
+  per point: step 22.6, beam 18.4, floor 3.8, rampUp 6.8, end 18.7, break 7.5, run 18.3, leap 2.0, rampDown 0.6
+  per point: duels 0.06, falls 1.38; points with a duel 6%, last duel winner got 0% of those
+  duel odds taken by the attacker: 100% certain, 0% good, 0% even or worse
+  highest level reached 1.3, pieces standing at the end 54, choices 9.9 an action, looks ahead 6 actions
+  biggest structure in a point, winner / loser: pieces 28.5 / 28.8, columns 7.4 / 8.8, % outside the middle 45.8 / 50.9, loops 0.8 / 0.6, arms 6.7 / 7.1
+  events per game: lampTurns 7.8, clock 0.5, farBreak 3.3
+narrow: A wins 25% +-25 of 12, points 7-18
+  unfinished 0%, blue (first) wins 58%, whoever starts a point gets it 36%
+  turns a game 34, turns a point 16.2, points by light 28%, walk 72%
+  per point: beam 10.8, run 7.6, step 11.2, break 5.8, rampUp 5.1, end 5.7, floor 1.4, leap 1.2, rampDown 0.0
+  per point: duels 0.08, falls 1.88; points with a duel 8%, last duel winner got 100% of those
+  duel odds taken by the attacker: 50% certain, 0% good, 50% even or worse
+  highest level reached 1.1, pieces standing at the end 30, choices 8.9 an action, looks ahead 6 actions
+  biggest structure in a point, winner / loser: pieces 17.0 / 15.4, columns 7.1 / 7.0, % outside the middle 33.2 / 44.1, loops 0.5 / 1.6, arms 4.4 / 4.4
+  events per game: lampTurns 32.7, farBreak 2.9
+noprune: A wins 69% +-23 of 16, points 23-10
+  unfinished 0%, blue (first) wins 44%, whoever starts a point gets it 27%
+  turns a game 30, turns a point 14.3, points by light 18%, walk 82%
+  per point: beam 11.3, run 8.7, step 9.7, rampUp 4.5, end 4.4, break 4.1, leap 1.4, floor 1.5, rampDown 0.2
+  per point: duels 0.06, falls 1.64; points with a duel 6%, last duel winner got 50% of those
+  duel odds taken by the attacker: 50% certain, 0% good, 50% even or worse
+  highest level reached 1.2, pieces standing at the end 32, choices 9.7 an action, looks ahead 6 actions
+  biggest structure in a point, winner / loser: pieces 18.8 / 16.0, columns 7.3 / 7.2, % outside the middle 44.7 / 43.3, loops 1.0 / 1.5, arms 4.3 / 4.2
+  events per game: lampTurns 28.6, farBreak 1.6
+

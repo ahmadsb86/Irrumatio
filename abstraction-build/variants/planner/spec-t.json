@@ -1,0 +1,1 @@
+{"Tdeep25":{"games":20,"rules":{"idle":0},"a":{"v":1200},"b":{"v":300},"engine":"tengine.js"},"Tdeep04":{"games":20,"rules":{"idle":0},"a":{"v":1200,"o":{"explore":0.04}},"b":{"v":300,"o":{"explore":0.04}}},"T04":{"engine":"tengine.js","games":20,"rules":{"idle":0},"a":{"v":300,"o":{"explore":0.04}},"b":{"v":300}}}
