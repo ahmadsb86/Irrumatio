@@ -9,6 +9,12 @@ const CLAY := "res://models/clay.tres"
 const BODY := "res://models/player_body.res"
 const ARM := "res://models/player_arm.res"
 const ARM_LIMBS: Array[String] = ["upperarm.r", "lowerarm.r", "hand.r"]
+## The first-person sleeve reaches as far as the hand goes: the shoulder's half of the
+## upper arm hangs on a bone of its own, so only the stretch between the two gives.
+const SLEEVE := "upperarm.r"
+const SLEEVE_ROOT_BONE := "chest"
+## Halfway from the shoulder to the elbow, in the figure's own frame (X points to its left).
+const SLEEVE_MIDDLE := -0.33
 
 
 func _initialize() -> void:
@@ -30,7 +36,8 @@ func _save(
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for limb in chosen:
-		_add(tool, limbs[limb] as Dictionary, skeleton.find_bone(limb), false)
+		var root_bone := skeleton.find_bone(SLEEVE_ROOT_BONE) if limb == SLEEVE and not both_sides else -1
+		_add(tool, limbs[limb] as Dictionary, skeleton.find_bone(limb), false, root_bone)
 		if both_sides and limb.ends_with(".r"):
 			_add(tool, limbs[limb] as Dictionary, skeleton.find_bone(limb.trim_suffix("r") + "l"), true)
 	tool.index()
@@ -42,8 +49,9 @@ func _save(
 
 
 # Adds a limb. The engine winds triangles the other way round than OpenSCAD, and a
-# mirrored limb (the left side) turns them once more.
-func _add(tool: SurfaceTool, limb: Dictionary, bone: int, mirrored: bool) -> void:
+# mirrored limb (the left side) turns them once more. With a `root_bone`, corners on the
+# body's side of SLEEVE_MIDDLE hang on that instead.
+func _add(tool: SurfaceTool, limb: Dictionary, bone: int, mirrored: bool, root_bone := -1) -> void:
 	var points := limb["points"] as Array
 	var normals := limb["normals"] as Array
 	var colours := limb["colours"] as Array
@@ -52,7 +60,8 @@ func _add(tool: SurfaceTool, limb: Dictionary, bone: int, mirrored: bool) -> voi
 		var at := i * 3
 		if not mirrored:
 			at = (i - i % 3 + 2 - i % 3) * 3
-		tool.set_bones(PackedInt32Array([bone, 0, 0, 0]))
+		var at_root := root_bone >= 0 and float(points[at]) > SLEEVE_MIDDLE
+		tool.set_bones(PackedInt32Array([root_bone if at_root else bone, 0, 0, 0]))
 		tool.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
 		tool.set_color(Color(colours[at] as float, colours[at + 1] as float, colours[at + 2] as float))
 		tool.set_normal(_vector(normals, at) * side)

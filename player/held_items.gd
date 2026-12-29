@@ -12,8 +12,7 @@ extends RefCounted
 ##   holds runs out: then it goes back to what it held before.
 ## A teleport kind can be held while any of it is owned, placed ones too, since
 ## holding one is how placed ones are picked up; what is picked up comes to hand.
-## Switching raises the arm into view (ViewmodelMotion); ArmWindup draws it back
-## while a throw charges.
+## ViewmodelMotion plays the hand: switching, swings, and drawing back while a throw charges.
 
 const BAT := "bat"
 ## One tool, a button for each piece (PlayerInput).
@@ -66,14 +65,15 @@ var _impulse: Node3D
 var _teleports: Dictionary[String, Node3D] = {}
 var _teleport_stock: Dictionary[String, int] = {}
 var _teleports_owned: Dictionary[String, int] = {}
+## What the hand was last given to hold.
+var _shown: Node3D
+var _shown_item := ""
 ## What was held before, the last one first: where the hand goes back to.
 var _before: Array[String] = []
 
 
 func _init(skeleton: Skeleton3D) -> void:
 	windup = ArmWindup.new()
-	windup.name = "ArmWindup"
-	skeleton.add_child(windup)
 	var slot := BoneAttachment3D.new()
 	slot.name = "HandSlot"
 	slot.bone_name = "handslot.r"
@@ -90,16 +90,19 @@ func _init(skeleton: Skeleton3D) -> void:
 		var plate := TeleportModel.scene(kind).instantiate() as Node3D
 		plate.rotation = TELEPORT_TURN
 		plate.position = plate.basis.y * TELEPORT_LIFT
-		_teleports[kind] = Node3D.new()  # ViewmodelMotion turns this one itself
+		_teleports[kind] = Node3D.new()  # ViewmodelMotion moves this one itself
+		_teleports[kind].visible = false
 		_teleports[kind].add_child(plate)
 		_teleport_stock[kind] = 0
 		_teleports_owned[kind] = 0
 		slot.add_child(_teleports[kind])
+	for model: Node3D in [_bat, _build_tool, _smoke, _impulse]:
+		model.visible = false
+	motion = ViewmodelMotion.new(skeleton, windup)
 	_show(equipped)
-	motion = ViewmodelMotion.new(skeleton)
 
 
-## Inside a node of its own, because ViewmodelMotion turns that one itself.
+## Inside a node of its own, because ViewmodelMotion moves that one itself.
 func _posed_grenade(scene: PackedScene) -> Node3D:
 	var holder := Node3D.new()
 	var grenade := scene.instantiate() as Node3D
@@ -163,13 +166,13 @@ static func is_teleport(item: String) -> bool:
 func set_has_bat(value: bool) -> void:
 	var regained := value and not has_bat
 	has_bat = value
-	_show(equipped)
-	if regained and equipped == BAT:
-		_play_equip()  # the bat comes back on respawn
+	_show(equipped, regained and equipped == BAT)  # the bat comes back on respawn
 
 
 ## Sets the smoke grenades left (a throw, or a respawn refilling them).
 func set_smoke_left(value: int) -> void:
+	if value < smoke_left and not motion.is_throwing():
+		motion.play_drop()  # let fall on the spot
 	smoke_left = value
 	_leave_if_out()
 
@@ -187,10 +190,13 @@ func set_teleports(stock: Dictionary[String, int], owned: Dictionary[String, int
 		if stock[kind] > _teleport_stock[kind] and owned[kind] == _teleports_owned[kind]:
 			picked_up = kind
 	var ran_out := is_teleport(equipped) and _teleport_stock[equipped] > 0 and stock[equipped] == 0
+	var placed := is_teleport(equipped) and stock[equipped] < _teleport_stock[equipped]
 	_teleport_stock = stock
 	_teleports_owned = owned
 	if not picked_up.is_empty() and is_teleport(equipped):
 		equip(picked_up)
+	if placed:
+		motion.play_place()
 	if ran_out or not has(equipped):
 		_go_back()
 	_show(equipped)
@@ -221,30 +227,28 @@ func _go_back() -> void:
 
 
 func _switch_to(item: String) -> void:
-	_show(item)
-	_play_equip()
+	_show(item, true)
 
 
-func _show(item: String) -> void:
+# `raised`: the hand goes down for it and comes back up with it.
+func _show(item: String, raised := false) -> void:
 	equipped = item
-	_bat.visible = item == BAT and has_bat
-	_build_tool.visible = item == BUILD
-	_smoke.visible = item == SMOKE
-	_impulse.visible = item == IMPULSE
-	for kind in _teleports:
-		_teleports[kind].visible = item == kind and count(kind) > 0
+	var model := _model_of(item)
+	if raised or model != _shown or item != _shown_item:
+		_shown = model
+		_shown_item = item
+		motion.take(model, item, has_bat, raised)
 
 
-func _play_equip() -> void:
-	if _bat.visible:
-		motion.play_equip(_bat, true)
-	elif _build_tool.visible:
-		motion.play_equip(_build_tool, false)
-	elif _smoke.visible:
-		motion.play_equip(_smoke, false)
-	elif _impulse.visible:
-		motion.play_equip(_impulse, false)
-	elif is_teleport(equipped) and _teleports[equipped].visible:
-		motion.play_equip(_teleports[equipped], false)
-	else:
-		motion.play_equip(null, false)  # nothing in it: just the rise
+# What the hand holds for this item now, or null for an empty hand.
+func _model_of(item: String) -> Node3D:
+	match item:
+		BAT:
+			return _bat if has_bat else null
+		BUILD:
+			return _build_tool
+		SMOKE:
+			return _smoke
+		IMPULSE:
+			return _impulse
+	return _teleports[item] if count(item) > 0 else null

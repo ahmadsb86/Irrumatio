@@ -1,0 +1,72 @@
+class_name HandArm
+extends RefCounted
+
+## Draws the first-person arm to wherever the hand is (HandPose): the hand holds the
+## grip, the forearm follows the wrist, and the sleeve reaches back to a shoulder that
+## stays out of sight, as far as it takes (models/body_skin.gd hangs its two ends on two
+## bones). The bones are cut loose from each other so each can be put straight where it
+## belongs. Owning peer only.
+
+const UPPER := "upperarm.r"
+const FORE := "lowerarm.r"
+const HAND := "hand.r"
+const SLOT := "handslot.r"
+## Carries the shoulder's end of the sleeve.
+const ROOT := "chest"
+## The rig's size in the view.
+const SIZE := 0.3
+## Bone lengths and the grip's place in the hand, from the rig (view metres).
+const UPPER_LENGTH := 0.2419 * SIZE
+const FORE_LENGTH := 0.26 * SIZE
+const WRIST_TO_HAND := 0.0738 * SIZE
+const HAND_TO_GRIP := Vector3(0.0961, 0.0, -0.0575) * SIZE
+## Where the arm comes from: past the lower right corner.
+const SHOULDER := Vector3(0.36, -0.42, -0.14)
+## How much the forearm goes on in the hand's own line instead of toward the shoulder.
+const WRIST_STIFFNESS := 0.45
+
+var _skeleton: Skeleton3D
+var _bones: Dictionary[String, int] = {}
+## From the sleeve's own frame to the one ROOT was modelled in.
+var _root_offset: Transform3D
+
+
+func _init(skeleton: Skeleton3D) -> void:
+	_skeleton = skeleton
+	for bone_name: String in [UPPER, FORE, HAND, SLOT, ROOT]:
+		_bones[bone_name] = skeleton.find_bone(bone_name)
+		skeleton.set_bone_parent(_bones[bone_name], -1)
+	var skin := (skeleton.get_node("Dummy_ArmRight") as MeshInstance3D).skin
+	_root_offset = skin.get_bind_pose(_bones[UPPER]) * skin.get_bind_pose(_bones[ROOT]).affine_inverse()
+
+
+func draw(pose: HandPose) -> void:
+	var camera := _skeleton.get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var grip := Basis(pose.turn)
+	var hand_at := pose.at - grip * HAND_TO_GRIP
+	var wrist := hand_at - grip.x * WRIST_TO_HAND
+	var from_shoulder := wrist - SHOULDER
+	var along := (from_shoulder.normalized() * (1.0 - WRIST_STIFFNESS) + grip.x * WRIST_STIFFNESS).normalized()
+	var elbow := wrist - along * FORE_LENGTH
+	var sleeve := _limb((elbow - SHOULDER).normalized(), grip.z)
+	var to_skeleton := _skeleton.global_transform.affine_inverse() * camera.global_transform
+	# The hand bone's own axes: along the hand is Y, the grip's -Y is its X.
+	_put(HAND, to_skeleton, Basis(-grip.y, grip.x, grip.z).scaled(Vector3.ONE * SIZE), hand_at)
+	_put(SLOT, to_skeleton, grip.scaled(Vector3.ONE * SIZE), pose.at)
+	_put(FORE, to_skeleton, _limb(along, grip.z), elbow)
+	_put(UPPER, to_skeleton, sleeve, elbow - sleeve.y * UPPER_LENGTH / SIZE)
+	var root := Transform3D(sleeve, SHOULDER) * _root_offset
+	_put(ROOT, to_skeleton, root.basis, root.origin)
+
+
+# A limb's axes: Y along it, rolled with the hand.
+func _limb(along: Vector3, roll: Vector3) -> Basis:
+	var x := along.cross(roll)
+	x = x.normalized() if x.length() > 0.01 else along.cross(Vector3.UP).normalized()
+	return Basis(x * SIZE, along * SIZE, x.cross(along) * SIZE)
+
+
+func _put(bone_name: String, to_skeleton: Transform3D, axes: Basis, at: Vector3) -> void:
+	_skeleton.set_bone_pose(_bones[bone_name], to_skeleton * Transform3D(axes, at))

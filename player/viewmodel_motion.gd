@@ -1,210 +1,363 @@
 class_name ViewmodelMotion
 extends RefCounted
 
-## First-person viewmodel moves played by code on top of the hand's
-## AnimationTree (the light swing is a clip, ViewmodelClips):
-## - the stab (the light swing): the arm drives forward and up with the bat pointed ahead.
-##   It reaches full extension almost at once (the hit lands on the click),
-##   curving out to the right and back on the way,
-##   overshoots a little for punch, then eases back slowly over the rest of
-##   the light cooldown, so it is home exactly when you can swing again;
-## - the equip rise when switching items: the arm comes up from below the
-##   screen. The build tool flips one turn about its own axis in the hand.
-##   The bat is tossed: partway up the hand lets go, the bat flies up and
-##   falls back on a gravity arc while turning once about the view's
-##   left-right axis (seen from the left: clockwise, so it goes down, then
-##   forward, then up) around its middle, and the hand dips as it catches it.
+## Plays the first-person hand: which move is on (HandMoves), how one runs into the
+## next, and what the hand holds while it does. Every frame the pose of the current move,
+## or the hand's rest, gets the life of HandSway on top and is drawn by HandArm.
+##
+## A new move never waits for the last one and never jumps: whatever the hand was doing
+## when it began, place and speed both, is carried along and fades within a few
+## hundredths of a second. Swings that meet something stop there for a blink and
+## make the time up in the follow-through, so no cooldown changes.
 ## Visual only and not synced. Owning peer only; never sends RPCs.
 
-const EQUIP_TIME := 0.42
-## The arm's rise when taking out the bat (quicker, so the toss stays snappy).
-const BAT_RISE_TIME := 0.34
-## Camera-space metres the arm starts below its rest, and how far it starts
-## pitched down (radians), so it swings up into view rather than sliding.
-const EQUIP_DROP := 0.3
-const EQUIP_TILT := 0.45
-## The build tool's own axis it flips about while equipping.
-const FLIP_AXIS := Vector3.RIGHT
-## Bat toss (seconds): the hand lets go this far into the rise, the bat is in
-## the air for TOSS_FLIGHT, and it peaks TOSS_HEIGHT camera-space metres up,
-## TOSS_APEX of the way through the flight. The fall is shorter than the rise
-## (stronger pull down), so it drops back into the hand snappily.
-const TOSS_START := 0.05
-const TOSS_FLIGHT := 0.2
-const TOSS_HEIGHT := 0.22
-const TOSS_APEX := 0.58
-## Power of the fall's curve: above 2 it keeps speeding up into the catch.
-const TOSS_FALL_POWER := 4.5
-## The whole bat equip, release to catch.
-const BAT_EQUIP_TIME := TOSS_START + TOSS_FLIGHT
-## The point on the bat (its own frame) it spins around in the air: about its
-## balance point, up the barrel from the grip.
+enum Move { REST, STAB, HEAVY, THROW, RISE, TOSS, LOWER, SMALL }
+
+## Seconds the hand takes out of sight to swap things, and to bring the new one up.
+const LOWER_TIME := 0.06
+const RISE_TIME := 0.3
+## A throw's follow-through this long is seen before the next thing comes up.
+const THROW_SHOWN := 0.22
+## The bat's flight in a toss, in seconds of the move (HandMoves.toss), how high it goes,
+## how far through it is highest, and how hard it drops back.
+const TOSS_FROM := 0.085
+const TOSS_UNTIL := 0.285
+const TOSS_HEIGHT := 0.2
+const TOSS_APEX := 0.55
+const TOSS_FALL_POWER := 2.6
+## The bat turns about this point of itself, above the grip.
 const TOSS_PIVOT := Vector3(0.0, 0.35, 0.0)
-## How far (camera-space metres) the hand gives under the catch, and for how long.
-const CATCH_DIP := 0.035
-const CATCH_TIME := 0.1
+## How fast the last move's leftovers fade: into a swing, and otherwise (radians a second).
+const CARRY_SWING := 75.0
+const CARRY_SOFT := 24.0
+## Seconds a swing sticks where it hits.
+const STOP_LIGHT := 0.035
+const STOP_HEAVY := 0.07
+## The slowest frame drawn as one step.
+const LONGEST_STEP := 1.0 / 30.0
+## Two stabs closer together than this (seconds) are one run.
+const RUN_GAP := 0.75
+const SMEAR_STEPS := 4
+## Where on the bat the smear starts and ends (its own metres).
+const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
+const SMEAR_OUTER := Vector3(0.0, 0.78, 0.0)
+const TREMBLE := 0.0022
 
-## Stab timing (seconds): out to full reach, a short hold, then a slow ease
-## back that ends just as the heavy cooldown does.
-const STAB_OUT := 0.08
-const STAB_HOLD := 0.05
-const STAB_BACK := AttackRules.LIGHT_COOLDOWN - STAB_OUT - STAB_HOLD
-## On the way out the bat curves right and back (a banana-shaped path): the
-## most it turns right, in radians, halfway out.
-const STAB_BEND := 0.5
-## How far the thrust overshoots full reach before settling (ease-out-back).
-const STAB_OVERSHOOT := 2.2
-## Camera-space thrust of the whole arm at full reach: forward and up.
-const STAB_REACH := Vector3(-0.02, 0.1, -0.13)
-## Where the bat points at full reach (view space): ahead and well up, in
-## toward the crosshair. Tuned by eye.
-const STAB_AIM := Vector3(-0.1, 0.9, -1.0)
+var sway: HandSway
+var _player: Player
+var _arm: HandArm
+var _smear: HandSmear
+var _windup: ArmWindup
+var _move := Move.REST
+var _clip: HandClip
+var _time := 0.0
+var _item := HeldItems.BAT
+var _has_bat := false
+var _model: Node3D
+## What comes up next: [model, item, has_bat, toss], and seconds until it does.
+var _next: Array = []
+var _next_in := 0.0
+var _second := false
+var _since_stab := INF
+var _stop_left := 0.0
+var _stopped := 0.0
+var _contact := 0.0
+var _hits := false
+var _seen_attack := -1
+var _seen_cell: Variant = null
+var _was_drawn := 0.0
+## The hand before its sway, last frame, and how fast it went.
+var _out: HandPose
+var _speed := Vector3.ZERO
+var _spin := Vector3.ZERO
+## What is left of the move before.
+var _left_at := AnimSpring.new(CARRY_SOFT)
+var _left_turn := AnimSpring.new(CARRY_SOFT)
+## Those leftovers as they were last frame, for the smear between the two.
+var _was_left_at := Vector3.ZERO
+var _was_left_turn := Vector3.ZERO
+var _clock := 0.0
 
-var stab_pose: BatAim
-var _rig: Node3D
-var _rest: Transform3D
-## Seconds into the current equip / stab; negative when none is playing.
-var _equip_time := -1.0
-var _stab_time := -1.0
-var _spin_item: Node3D
-## True: _spin_item is tossed and turns about the view's left-right axis;
-## false: it flips in the hand about FLIP_AXIS.
-var _spin_on_view_axis := false
+
+func _init(skeleton: Skeleton3D, windup: ArmWindup) -> void:
+	_player = skeleton.owner as Player
+	_windup = windup
+	_arm = HandArm.new(skeleton)
+	sway = HandSway.new(_player)
+	_smear = HandSmear.new()
+	var camera := skeleton.get_parent().get_parent()
+	camera.add_child(_smear)
+	# The arm is placed by code alone; the clips it used to play would only cost time.
+	(camera.get_node("AnimationTree") as AnimationTree).active = false
+	_out = HandMoves.rest(_item, _has_bat)
 
 
-func _init(skeleton: Skeleton3D) -> void:
-	_rig = skeleton.get_parent() as Node3D
-	_rest = _rig.transform
-	stab_pose = BatAim.new()
-	stab_pose.name = "StabPose"
-	stab_pose.aim = STAB_AIM
-	skeleton.add_child(stab_pose)
-
-
-## Raise the arm into view while `spin_item` turns a full turn: tossed and
-## caught, about the view's left-right axis (`on_view_axis`), or flipped in
-## the hand about its own FLIP_AXIS.
-func play_equip(spin_item: Node3D, on_view_axis: bool) -> void:
-	_reset_spin()
-	_spin_item = spin_item
-	_spin_on_view_axis = on_view_axis
-	_equip_time = 0.0
+## Holds `model` (null: nothing) from now on. `raised`: the hand goes down for it and
+## comes back up with it; the bat is tossed and caught on the way.
+func take(model: Node3D, item: String, has_bat: bool, raised: bool) -> void:
+	_next = [model, item, has_bat, model != null and item == HeldItems.BAT]
+	if not raised:
+		var toss := _move == Move.TOSS and model == _model
+		_swap()
+		if not toss and _move != Move.THROW:
+			_start(Move.REST, null, CARRY_SOFT)
+		return
+	if _move == Move.THROW:
+		_next_in = maxf(THROW_SHOWN - _time, 0.0)
+		return
+	_next_in = LOWER_TIME
+	var home := _home()
+	var clip := HandClip.new().key(0.0, _out).key(LOWER_TIME, HandMoves.below(home))
+	_start(Move.LOWER, clip, CARRY_SOFT)
 
 
 func play_stab() -> void:
-	_stab_time = 0.0
+	_swap()
+	_second = not _second if _since_stab < RUN_GAP else false
+	_since_stab = 0.0
+	var clip := HandMoves.stab(_home(), _second) if _has_bat else HandMoves.punch(_home(), _second)
+	_strike(Move.STAB, clip, HandMoves.LIGHT_CONTACT, STOP_LIGHT)
+
+
+func play_heavy() -> void:
+	_swap()
+	var clip := HandMoves.cut(_home()) if _has_bat else HandMoves.haymaker(_home())
+	_strike(Move.HEAVY, clip, HandMoves.HEAVY_CONTACT, STOP_HEAVY)
+
+
+## What was held has just left the hand.
+func play_throw() -> void:
+	_swap()
+	if _model:
+		_model.visible = false
+	_start(Move.THROW, HandMoves.throw(_home()), CARRY_SWING)
+
+
+func play_drop() -> void:
+	_start(Move.SMALL, HandMoves.drop(_home()), CARRY_SWING)
+
+
+func play_place() -> void:
+	_start(Move.SMALL, HandMoves.place(_home()), CARRY_SWING)
 
 
 func is_equipping() -> bool:
-	return _equip_time >= 0.0
-
-
-## Seconds the current equip lasts.
-func equip_length() -> float:
-	return maxf(BAT_EQUIP_TIME + CATCH_TIME * 0.5, BAT_RISE_TIME) if _spin_on_view_axis else EQUIP_TIME
+	return _move in [Move.LOWER, Move.RISE, Move.TOSS]
 
 
 func is_stabbing() -> bool:
-	return _stab_time >= 0.0
+	return _move == Move.STAB
+
+
+func is_throwing() -> bool:
+	return _move == Move.THROW
 
 
 ## Call once per rendered frame.
 func tick(delta: float) -> void:
-	var rise := 1.0  # 0 = below the screen, 1 = at rest
-	var dip := 0.0
-	if is_equipping():
-		_equip_time += delta
-		rise = 1.0 - _drop(_equip_time)  # fast out of the bottom, settling at rest
-		if _spin_item and _spin_on_view_axis and _equip_time >= BAT_EQUIP_TIME:
-			_reset_spin()  # caught: back in the hand
-			dip = _catch_dip(_equip_time)
-		elif _spin_item and _spin_on_view_axis:
-			dip = _toss(_equip_time)
-		elif _spin_on_view_axis:
-			dip = _catch_dip(_equip_time)
-		elif _spin_item:
-			_spin_item.basis = Basis(FLIP_AXIS, TAU * rise)
-		if _equip_time >= equip_length():
-			_equip_time = -1.0
-			_reset_spin()
-	var reach := 0.0
-	if is_stabbing():
-		_stab_time += delta
-		reach = _stab_reach(_stab_time)
-		stab_pose.bend = STAB_BEND * sin(PI * minf(_stab_time / STAB_OUT, 1.0))
-		if _stab_time >= STAB_OUT + STAB_HOLD + STAB_BACK:
-			_stab_time = -1.0
-			reach = 0.0
-		stab_pose.amount = minf(reach, 1.0)  # only the thrust overshoots, not the aim
-	var drop := 1.0 - rise
-	var shift := Vector3(0.0, -EQUIP_DROP * drop - CATCH_DIP * dip, 0.0) + STAB_REACH * reach
-	var offset := Transform3D(Basis(Vector3.RIGHT, -EQUIP_TILT * drop), shift)
-	_rig.transform = offset * _rest
+	_watch()
+	var left := delta
+	while left > 0.0:
+		var step := minf(left, LONGEST_STEP)
+		_step(step)
+		left -= step
+	_draw(delta)
 
 
-# 0..1 reach `time` seconds into the stab.
-static func _stab_reach(time: float) -> float:
-	if time < STAB_OUT:
-		var u := time / STAB_OUT - 1.0
-		return 1.0 + (STAB_OVERSHOOT + 1.0) * u * u * u + STAB_OVERSHOOT * u * u
-	if time < STAB_OUT + STAB_HOLD:
-		return 1.0
-	var back := clampf((time - STAB_OUT - STAB_HOLD) / STAB_BACK, 0.0, 1.0)
-	return (1.0 - back) * (1.0 - back)  # leaves at once, settles gently
+# Heavy swings, throws and builds are told by what the player's other parts show.
+func _watch() -> void:
+	if _player == null or _player.player_input == null:
+		return
+	var attack := _player.player_input.last_attack_ms
+	if attack != _seen_attack:
+		_seen_attack = attack
+		if _was_drawn > 0.0 or _item in [HeldItems.SMOKE, HeldItems.IMPULSE]:
+			play_throw()
+		elif _since_stab > 0.0:
+			play_heavy()
+	_was_drawn = _windup.amount
+	var cell: Variant = _player.build_controller._sent_cell
+	if cell != _seen_cell:
+		_seen_cell = cell
+		if cell != null and _item == HeldItems.BUILD and not is_equipping():
+			play_place()
 
 
-# Places the tossed bat `time` seconds into its equip; returns how far (0..1)
-# the hand is giving under the catch. Before TOSS_START it sits in the hand.
-# In the air its height rises on a parabola and falls on a steeper curve that
-# keeps accelerating into the catch, measured from where the hand let
-# go, so the hand still rising under it doesn't carry it; it turns at a
-# steady rate.
-func _toss(time: float) -> float:
-	var camera := _spin_item.get_viewport().get_camera_3d()
-	var parent := _spin_item.get_parent() as Node3D
-	if camera == null or parent == null:
-		return 0.0
-	var air := clampf((time - TOSS_START) / TOSS_FLIGHT, 0.0, 1.0)
-	# View axes in the hand slot's frame, which moves with the hand.
-	var to_local := parent.global_basis.inverse()
-	var axis := (to_local * camera.global_basis.x).normalized()
-	var up := to_local * camera.global_basis.y
-	var spin := Basis(axis, TAU * air)
-	# The hand rises `lift` while the bat is up; the bat's own path (a parabola
-	# plus a steady climb, so still one gravity arc) ends back in the hand.
-	var lift := EQUIP_DROP * (_drop(TOSS_START) - _drop(BAT_EQUIP_TIME))
-	var hand_rise := EQUIP_DROP * (_drop(TOSS_START) - _drop(time))
-	var height := _toss_height(air) + lift * air - hand_rise
-	_spin_item.basis = spin
-	_spin_item.position = up * height + TOSS_PIVOT - spin * TOSS_PIVOT
-	return _catch_dip(time)
+func _step(delta: float) -> void:
+	_clock += delta
+	_since_stab += delta
+	sway.tick(delta)
+	if not _next.is_empty():
+		_next_in -= delta
+		if _next_in <= 0.0:
+			var toss := bool(_next[3])
+			_swap()
+			var home := _home()
+			var clip := HandMoves.toss(home) if toss else HandMoves.rise(home, RISE_TIME)
+			_start(Move.TOSS if toss else Move.RISE, clip, CARRY_SOFT)
+	if _move != Move.REST:
+		_time += _clip_time(delta)
+		if _time >= _clip.length:
+			_finish()
+	_left_at.tick(Vector3.ZERO, delta)
+	_left_turn.tick(Vector3.ZERO, delta)
+	var before := _out
+	_out = _carried(_raw(_time))
+	_speed = (_out.at - before.at) / delta
+	_spin = _turn_between(before.turn, _out.turn) / delta
 
 
-# 0..1 the hand gives under the catch `time` seconds into a bat equip: a
-# short dip centred on the moment the bat lands.
-static func _catch_dip(time: float) -> float:
-	var since := time - BAT_EQUIP_TIME + CATCH_TIME * 0.5
-	if since <= 0.0 or since >= CATCH_TIME:
-		return 0.0
-	return sin(PI * since / CATCH_TIME)
+# A swing that hits something stands still for a moment, then hurries to end on time.
+func _clip_time(delta: float) -> float:
+	if not _hits or _time + delta < _contact:
+		return delta
+	if _stop_left > 0.0:
+		if _stop_left == _stopped:
+			var hard := 1.0 if _move == Move.HEAVY else 0.55
+			sway.knock(Vector3(0.012, 0.006, 0.034) * hard, Vector3(0.09, -0.05, 0.06) * hard)
+		_stop_left -= delta
+		return maxf(_contact - _time, 0.0)
+	var rest := _clip.length - _contact
+	return delta * rest / (rest - _stopped)
 
 
-# 0..1 the bat has risen at `air` (0..1) through its flight.
+func _finish() -> void:
+	var was := _move
+	_start(Move.REST, null, CARRY_SOFT)
+	if was == Move.THROW and _model and not _model.visible:
+		if _next.is_empty():
+			take(_model, _item, _has_bat, false)
+			_start(Move.RISE, HandMoves.rise(_home(), RISE_TIME), CARRY_SOFT)
+
+
+func _strike(move: Move, clip: HandClip, contact: float, stop: float) -> void:
+	_start(move, clip, CARRY_SWING)
+	_contact = contact
+	_stopped = stop
+	_stop_left = stop
+	_hits = _player != null and _player.is_inside_tree() and _reaches_something()
+
+
+func _reaches_something() -> bool:
+	return MeleeHitArea.find_target(_player) != null or MeleeHitArea.find_piece_cell(_player) != null
+
+
+# Starts a move, or the rest, from however the hand is now.
+func _start(move: Move, clip: HandClip, fade: float) -> void:
+	if _model and _move == Move.TOSS:
+		_model.transform = Transform3D.IDENTITY
+	_move = move
+	_clip = clip
+	_time = 0.0
+	_hits = false
+	var raw := _raw(0.0)
+	var soon := _raw(LONGEST_STEP * 0.25)
+	_left_at.speed = fade
+	_left_turn.speed = fade
+	_left_at.value = _out.at - raw.at
+	_left_turn.value = _turn_between(raw.turn, _out.turn)
+	_left_at.velocity = _speed - (soon.at - raw.at) / (LONGEST_STEP * 0.25)
+	_left_turn.velocity = _spin - _turn_between(raw.turn, soon.turn) / (LONGEST_STEP * 0.25)
+	if fade == CARRY_SWING:
+		# Into a swing only the place is carried: old speed would bend its path.
+		_left_at.velocity = Vector3.ZERO
+		_left_turn.velocity = Vector3.ZERO
+	_was_left_at = _left_at.value
+	_was_left_turn = _left_turn.value
+
+
+# Puts what was asked for in the hand now, if anything is waiting.
+func _swap() -> void:
+	if _next.is_empty():
+		return
+	if _model:
+		_model.transform = Transform3D.IDENTITY
+		_model.visible = false
+	_model = _next[0] as Node3D
+	_item = _next[1] as String
+	_has_bat = bool(_next[2])
+	_next = []
+	if _model:
+		_model.visible = true
+
+
+func _home() -> HandPose:
+	return HandMoves.rest(_item, _has_bat)
+
+
+# The current move's own pose, `time` seconds in.
+func _raw(time: float) -> HandPose:
+	if _move != Move.REST:
+		return _clip.at(time)
+	var drawn := _windup.amount
+	if drawn <= 0.0:
+		return _home()
+	var pose := HandMoves.drawn(_home(), drawn)
+	pose.at += Vector3(sin(_clock * 47.0), cos(_clock * 39.0), 0.0) * TREMBLE * drawn * drawn
+	return pose
+
+
+# `ago` 0..1: how far back toward last frame's leftovers.
+func _carried(raw: HandPose, ago := 0.0) -> HandPose:
+	var pose := HandPose.new()
+	pose.at = raw.at + _left_at.value.lerp(_was_left_at, ago)
+	pose.turn = (HandSway._turn(_left_turn.value.lerp(_was_left_turn, ago)) * raw.turn).normalized()
+	return pose
+
+
+func _calm() -> float:
+	return 0.85 if _move in [Move.STAB, Move.HEAVY, Move.THROW] else _windup.amount * 0.6
+
+
+func _draw(delta: float) -> void:
+	var calm := _calm()
+	_arm.draw(sway.on(_out, calm))
+	if _move == Move.TOSS and _model:
+		_model.transform = _tossed()
+	_smear.tick(delta)
+	var smearing := _clip != null and _has_bat and _model and _time > _clip.smear_from and _time < _clip.smear_to
+	if smearing and _move in [Move.STAB, Move.HEAVY]:
+		for i in range(SMEAR_STEPS - 1, -1, -1):
+			var ago := minf(delta, _time) * i / SMEAR_STEPS
+			if _time - ago < _clip.smear_from:
+				continue
+			var pose := sway.on(_carried(_clip.at(_time - ago), float(i) / SMEAR_STEPS), calm)
+			var held := Transform3D(Basis(pose.turn) * HandArm.SIZE, pose.at)
+			_smear.mark(ago, held * SMEAR_INNER, held * SMEAR_OUTER)
+	_smear.draw()
+	_was_left_at = _left_at.value
+	_was_left_turn = _left_turn.value
+
+
+# The tossed bat's place in the hand's own frame: up and down on its own arc while it
+# turns once (seen from the left: down, forward, up) about its middle.
+func _tossed() -> Transform3D:
+	var air := clampf((_time - TOSS_FROM) / (TOSS_UNTIL - TOSS_FROM), 0.0, 1.0)
+	if air <= 0.0 or air >= 1.0:
+		return Transform3D.IDENTITY
+	var let_go := _clip.at(TOSS_FROM)
+	var caught := _clip.at(TOSS_UNTIL)
+	var turn := Quaternion(Vector3.RIGHT, TAU * air) * let_go.turn.slerp(caught.turn, air)
+	var pivot := let_go.transform() * (TOSS_PIVOT * HandArm.SIZE)
+	pivot = pivot.lerp(caught.transform() * (TOSS_PIVOT * HandArm.SIZE), air)
+	pivot += Vector3.UP * _toss_height(air)
+	var grip := pivot - turn * (TOSS_PIVOT * HandArm.SIZE)
+	var hand := _clip.at(_time)
+	var back := hand.turn.inverse()
+	return Transform3D(Basis(back * turn), back * (grip - hand.at) / HandArm.SIZE)
+
+
 static func _toss_height(air: float) -> float:
 	if air < TOSS_APEX:
 		var up := 1.0 - air / TOSS_APEX
 		return TOSS_HEIGHT * (1.0 - up * up)
-	var down := (air - TOSS_APEX) / (1.0 - TOSS_APEX)
-	return TOSS_HEIGHT * (1.0 - pow(down, TOSS_FALL_POWER))
+	return TOSS_HEIGHT * (1.0 - pow((air - TOSS_APEX) / (1.0 - TOSS_APEX), TOSS_FALL_POWER))
 
 
-# How far (0..1) below rest the rising arm is `time` seconds into an equip.
-func _drop(time: float) -> float:
-	var length := BAT_RISE_TIME if _spin_on_view_axis else EQUIP_TIME
-	return pow(1.0 - minf(time / length, 1.0), 3.0)
-
-
-func _reset_spin() -> void:
-	if _spin_item:
-		_spin_item.transform = Transform3D.IDENTITY
-	_spin_item = null
+# The turn from `a` to `b` the short way, as an axis scaled by its angle.
+static func _turn_between(a: Quaternion, b: Quaternion) -> Vector3:
+	var turn := (b * a.inverse()).normalized()
+	if turn.w < 0.0:
+		turn = -turn
+	var angle := turn.get_angle()
+	return turn.get_axis() * angle if angle > 0.00001 else Vector3.ZERO
