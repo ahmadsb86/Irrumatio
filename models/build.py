@@ -13,6 +13,10 @@ material. Centimetres, Z up -> metres, Y up.
 Files starting with _ are only for including. First lines of a .scad file may set:  // shade: 0.6   (0 = none, 1 = strongest)
                                       // facets: 0.03 (how much facets differ)
                                       // smooth: 30   (blend facets under this angle)
+                                      // weighted: 1  (blend by whole facets, so big ones
+                                      //              stay flat and bevels look round)
+                                      // wear: 0.5    (how rubbed the edges are, 0 to 1)
+                                      // worn: 0.8    (cm; bevels about this wide or less count)
                                       // colour: moss #5a8a4a   (one only it uses)
 """
 
@@ -125,6 +129,100 @@ def smoothed(tris: np.ndarray, normals: np.ndarray, angle: float) -> np.ndarray:
     return out.reshape(-1, 3, 3)
 
 
+def across_edges(tris: np.ndarray, normals: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Triangle pairs that share an edge, the edges' lengths, and how far each one bends
+    (radians, + where it sticks out, - in a hollow)."""
+    _, at = np.unique(np.round(tris.reshape(-1, 3), 5), axis=0, return_inverse=True)
+    at = at.reshape(-1, 3)
+    starts, ends = at.reshape(-1), np.roll(at, -1, axis=1).reshape(-1)
+    of = np.repeat(np.arange(len(tris)), 3)
+    there = {(a, b): t for a, b, t in zip(starts.tolist(), ends.tolist(), of.tolist())}
+    found = [
+        (t, there[b, a], i)
+        for i, (a, b, t) in enumerate(zip(starts.tolist(), ends.tolist(), of.tolist()))
+        if a < b and (b, a) in there
+    ]
+    if not found:
+        return np.zeros((0, 2), int), np.zeros(0), np.zeros(0)
+    one, two, corner = np.array(found).T
+    along = (np.roll(tris, -1, axis=1) - tris).reshape(-1, 3)[corner]
+    long = np.linalg.norm(along, axis=1)
+    turn = np.einsum("ij,ij->i", np.cross(normals[one], normals[two]), along / np.maximum(long, 1e-12)[:, None])
+    return np.stack([one, two], axis=1), long, np.arctan2(turn, np.einsum("ij,ij->i", normals[one], normals[two]))
+
+
+def facets_of(count: int, pairs: np.ndarray, bend: np.ndarray) -> np.ndarray:
+    """A number for each triangle, the same for neighbours lying in one plane."""
+    label = np.arange(count)
+    flat = pairs[np.abs(bend) < 0.01]
+    while True:
+        low = np.minimum(label[flat[:, 0]], label[flat[:, 1]])
+        after = label.copy()
+        np.minimum.at(after, flat[:, 0], low)
+        np.minimum.at(after, flat[:, 1], low)
+        if (after == label).all():
+            return label
+        label = after
+
+
+def patches(points: np.ndarray, size: float) -> np.ndarray:
+    """Soft random blotches about `size` across, 0 to 1: nothing is rubbed evenly."""
+    cell = np.floor(points / size).astype(int)
+    f = points / size - cell
+    f = f * f * (3 - 2 * f)
+    total = np.zeros(len(points))
+    for corner in np.ndindex(2, 2, 2):
+        c = cell + corner
+        dice = np.modf(np.sin(c @ np.array([127.1, 311.7, 74.7])) * 43758.5453)[0] % 1.0
+        total += dice * np.prod(np.where(np.array(corner), f, 1 - f), axis=1)
+    return total
+
+
+def wear_of(tris: np.ndarray, normals: np.ndarray, width: float) -> np.ndarray:
+    """How rubbed each corner is, 1 = a worn bevel, -1 = the bottom of a crease.
+
+    A facet's bend per area is large on a narrow bevel and next to nothing on a broad
+    side, so sides keep their colour right up to the edge and bevels catch the light."""
+    pairs, long, bend = across_edges(tris, normals)
+    facet = facets_of(len(tris), pairs, bend)
+    area = np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1) / 2
+    curved = np.zeros(len(tris))
+    for side in (0, 1):
+        np.add.at(curved, facet[pairs[:, side]], bend * long / 2)
+    density = (curved / np.maximum(np.bincount(facet, area, len(tris)), 1e-12))[facet] * width
+    amount = np.sign(density) * np.clip((np.abs(density) - 0.25) / 0.55, 0, 1)
+    return amount[:, None] * (0.45 + 0.75 * patches(tris.reshape(-1, 3), 0.045)).reshape(-1, 3)
+
+
+def rubbed(colours: np.ndarray, wear: np.ndarray, strength: float) -> np.ndarray:
+    """Lighter and warmer where hands and falls rubbed it, deeper in the creases."""
+    out = (np.maximum(wear, 0) * strength)[..., None]
+    into = (np.maximum(-wear, 0) * strength)[..., None]
+    light = 1 - (1 - colours) * (1 - np.array([0.5, 0.42, 0.3]))
+    return (colours + (light - colours) * out) * (1 - into * np.array([0.3, 0.38, 0.36]))
+
+
+def weighted(tris: np.ndarray, normals: np.ndarray, angle: float) -> np.ndarray:
+    """Like `smoothed`, but every facet pulls with its whole area and its angle at the
+    corner, however OpenSCAD cut it into triangles."""
+    pairs, _, bend = across_edges(tris, normals)
+    facet = facets_of(len(tris), pairs, bend)
+    e = [np.roll(tris, -k, axis=1) - tris for k in (1, 2)]
+    e = [x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12) for x in e]
+    opening = np.arccos(np.clip((e[0] * e[1]).sum(-1), -1, 1)).reshape(-1)
+    area = np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1)
+    pull = opening * np.bincount(facet, area, len(tris))[facet].repeat(3)
+    _, at = np.unique(np.round(tris.reshape(-1, 3), 5), axis=0, return_inverse=True)
+    at = at.reshape(-1)
+    flat, out = np.repeat(normals, 3, axis=0), np.empty((len(at), 3))
+    order = np.argsort(at)
+    for group in np.split(order, np.flatnonzero(np.diff(at[order])) + 1):
+        close = flat[group] @ flat[group].T > np.cos(np.radians(angle))
+        summed = close @ (flat[group] * pull[group, None])
+        out[group] = summed / np.maximum(np.linalg.norm(summed, axis=1, keepdims=True), 1e-20)
+    return out.reshape(-1, 3, 3)
+
+
 def option(text: str, name: str, default: float) -> float:
     found = re.search(rf"^//\s*{name}:\s*([\d.]+)", text, re.M)
     return float(found[1]) if found else default
@@ -181,7 +279,12 @@ def build(scad: Path) -> None:
             _, facet = np.unique(plane, axis=0, return_inverse=True)
             wobble = np.random.default_rng(7).uniform(-1, 1, facet.max() + 1)[facet.reshape(-1)]
             colours = colours * (1 - deep) * (1 + wobble * option(text, "facets", 0.03))[:, None, None]
-        write(path, tris, smoothed(tris, normals, option(text, "smooth", 0)), np.clip(colours, 0, 1))
+            wear = option(text, "wear", 0)
+            if wear > 0:
+                rub = wear_of(tris, normals, option(text, "worn", 0.8) * SCALE)
+                colours = rubbed(np.clip(colours, 0, 1), rub, wear)
+        blend = weighted if option(text, "weighted", 0) else smoothed
+        write(path, tris, blend(tris, normals, option(text, "smooth", 0)), np.clip(colours, 0, 1))
 
 
 def main() -> None:
