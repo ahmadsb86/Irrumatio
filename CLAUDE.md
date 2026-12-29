@@ -5,8 +5,8 @@ Guidance for AI agents (and humans) working in this repository. Read the
 
 ## What this project is
 
-A multiplayer, first-person **melee combat + building** game (internal name
-`Attemp01`, repo `Irrumatio`). It runs on **Summer Engine** (a Godot 4.7 fork) and
+A multiplayer, first-person **melee combat + building** game (repo
+`Irrumatio`). It runs on **Summer Engine** (a Godot 4.7 fork) and
 still opens in stock Godot 4.6+.
 
 **Vision:** two players or teams spawn at opposite ends of an arena and play
@@ -138,11 +138,15 @@ expensive kind of bug in this project, so:
 ## How to run
 
 - Open the project in Summer Engine (or Godot). The main scene is `Main.tscn`.
-- In the menu, enter a port (default `9999`) and click **HOST** or **JOIN**
-  (Join connects to `localhost`).
-- Local multiplayer: run two instances. One hosts and the other joins.
+- Menu: **HOST**, or an address (`1.2.3.4` or `1.2.3.4:PORT`, default port 9999) and
+  **JOIN**. Escape in a game: the host's addresses to copy, sensitivity, leave.
+- Local multiplayer: run two instances. One hosts, the other joins `localhost`.
+- A friend far away joins the host's INTERNET address, if the host's router opens
+  the port when asked (UPnP), or else its VPN address (Radmin VPN on both PCs).
+- A build to send them: `tools/export.ps1` makes `build/Irrumatio.zip`
+  (`export_presets.cfg`). Both sides need the same build.
 - Host + client together: `tools/run_host_client.ps1` (main.gd accepts dev flags
-  `--host`, `--join`, `--port=N`, `--smoke-seconds=N` after `--`).
+  `--host`, `--join`, `--join=ADDRESS`, `--port=N`, `--smoke-seconds=N` after `--`).
 - Compiled sim (C++, `sim/cpp/`, loaded by `sim/native.py`; builds itself with MSYS2 g++):
   the game's exact rules, used for training. `python -m sim.bench --native` measures it. The
   bot's planner, walk graph, pilot and observation are compiled too (`sim/cpp/rl/`,
@@ -157,7 +161,7 @@ expensive kind of bug in this project, so:
   See rule 6 before using one.
 - Agent playtest recipe (Summer MCP):
   1. `summer_play {mode: offscreen, instance: tN}`.
-  2. `summer_runtime_call /root/Main _on_host_pressed`.
+  2. `summer_runtime_call /root/Main/GameSession host`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
      ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / E / Q
@@ -169,9 +173,12 @@ expensive kind of bug in this project, so:
 ## Architecture
 
 ### Networking and authority
-- `main.gd` owns the `ENetMultiplayerPeer` and the host/join menu. It spawns one
-  `player.tscn` per peer via `add_player_character(id)`; the node is **named after
-  the peer id**.
+- `GameSession` (`/root/Main/GameSession`) hosts, joins and leaves. The peer itself
+  is made only in `net/connection.gd`, so a Steam peer can replace ENet there (goal:
+  peer to peer, no server costs). Leaving frees the `/root` singletons and reloads
+  `Main.tscn`; a new singleton must be added to `GameSession.LEFTOVERS`.
+- `main.gd` spawns one `player.tscn` per peer via `add_player_character(id)` and frees
+  it when that peer leaves; the node is **named after the peer id**.
 - `Main.tscn` has a `MultiplayerSpawner` for `player.tscn`.
 - Each player's `MultiplayerSynchronizer` authority is set from its node name in
   `player.gd::_ready()`. The owning peer drives input and physics, and everyone else
@@ -183,7 +190,11 @@ expensive kind of bug in this project, so:
 ### Files
 
 ```
-Main.tscn / main.gd            Entry scene: menu, ENet host/join, player spawning   [NETWORK]
+Main.tscn / main.gd            Entry scene: dev launch flags, player spawning        [NETWORK]
+net/game_session.gd            GameSession: host, join, leave back to the menu       [NETWORK]
+net/connection.gd              Connection: makes the network peer, reads addresses   [NETWORK]
+net/host_address.gd            HostAddress: the host's addresses, asks the router for its port (UPnP) [host only]
+menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
                                requests, respawns (restarted by a capture)
 player_combat_net.gd           PlayerCombatNet, Player's base class: applying hits     [NETWORK]
@@ -205,7 +216,7 @@ match/match_rules.gd           MatchRules: the match's numbers, flag touch and d
 match/match_state.gd           MatchState: flags and mint holders, one per machine (/root/MatchState), no RPCs
 match/match_view.gd            MatchView: shows MatchState in the world (every peer, no RPCs)
 teleport/teleport_piece.gd     TeleportPiece: one piece, plain data; teleport_link.gd: a connection
-teleport/teleport_rules.gd     TeleportRules: which pieces connect, block and cut (pure maths, the 2D game's rules)
+teleport/teleport_rules.gd     TeleportRules: which pieces connect (pure maths)
 teleport/teleport_world.gd     TeleportWorld: placed pieces and live links, one per machine (/root/TeleportWorld), no RPCs
 teleport/teleport_view.gd      TeleportView + teleport_tile_fx / _beam: marks and beams (every peer, no RPCs)
 teleport/teleport_ghost.gd     TeleportGhost: preview of a piece and its links; teleport_model.gd: plate in the hand [owner only]
@@ -213,7 +224,8 @@ player/teleport_step.gd        TeleportStep: moves the player through a link    
 player/teleport_aim.gd         TeleportAim: the floor the teleport tool points at      [owner only]
 player/shop_rules.gd           ShopRules: prices, limits, what can be bought or refunded
 player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
-player/player_movement.gd      PlayerMovement: walk, slide, bhop, drift, jump, FOV, measured speed [owner only]
+player/player_movement.gd      PlayerMovement: walk, bhop, drift, jump, FOV, measured speed [owner only]
+player/slide_move.gd           SlideMove: the bought slide (Ctrl)                     [owner only]
 player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
 player/speed_fov.gd            SpeedFov: the view widens smoothly with speed           [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
@@ -236,6 +248,7 @@ player/debug_hud.gd            DebugHud: top-left FPS / ping / player count     
 player/hud/hud_style.gd        HudStyle: shared HUD font, colours, panels, labels    [owner only]
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: 5 item slots (bat/fists, build tool, smoke, impulse, teleport) with keys + toast [owner only]
+player/hud/slide_chip.gd       SlideChip: slide key and cooldown, once bought          [owner only]
 player/hud/speedometer.gd      Speedometer: real (measured) horizontal speed + bhop streak [owner only]
 player/hud/combat_watcher.gd   CombatWatcher: hits/knockouts/falls/joins from synced health [owner only]
 player/hud/hit_feedback.gd     HitFeedback: hit markers, damage numbers, hit direction [owner only]
@@ -278,8 +291,8 @@ tests/build_limit_tests.gd     Height limit, building never runs out
 tests/match_tests.gd           Flags, mints, match end, the server's side of the shop
 tests/match_view_tests.gd      MatchView, TeamTint
 tests/shop_tests.gd            ShopRules, buy screen, C / countdown wiring
-tests/teleport_tests.gd        Teleports: links against the 2D engine's answers (teleport_cases.json, made by
-                               make_teleport_cases.js), server checks, stepping through; teleport_smoke.gd: two processes
+tests/teleport_tests.gd        Teleports: links, server checks, stepping through; teleport_smoke.gd: two processes
+tests/connection_tests.gd      Join addresses, the host's addresses, pause menu
 tests/throw_tests.gd           Bat throw (F), thrown-bat hits, fists, fall respawn, charge reset
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
@@ -325,8 +338,11 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   surface, the nearest one wins (build on the crosshair); otherwise the surface
   closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking
   ahead still builds the floor ahead; such a placement is `inferred`). While a
-  build button is held, only the hold's first piece may be inferred; later ones
-  must be on the crosshair. The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
+  build button is held, later pieces come from the crosshair or, in the air, from
+  the path: `PlacementRules.floor_on_path` fills the first gap in the floor ahead on
+  the run, so holding keeps up with any bhop. The outline then shows only what will be
+  built. A requested piece counts as built until the server answers
+  (`BuildController.PENDING_TIME`), so ping doesn't slow a run. The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
   the grid). Nothing valid on the ray = nothing built. On top of the rules, a
   separate client check (`PlacementRules.ramp_behind`, in `BuildController.placement_for`)
   refuses a ramp whose centre is behind the player's feet, so holding the ramp
@@ -475,8 +491,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   out what was bought and `respawn_rpc` goes to the owner. The server ignores
   hits on a player waiting to respawn.
 - Shop (`ShopRules`, `PlayerShopNet`): everyone starts a match with
-  `START_CREDITS` (100), fists and the build tool. Bat 20, impulse 10, smoke 5, at
-  most 2 of each grenade. Teleports: cross 25, ortho 25, zone 15, at most 2 of
+  `START_CREDITS` (100), fists and the build tool. Bat 20, impulse 25, smoke 3, at
+  most 2 of each grenade. Slide 20, kept for the match like the bat. Teleports: cross 25, ortho 25, zone 15, at most 2 of
   each, kept through deaths until the match ends. Purchases are `pending` until the next spawn and can be
   refunded till then. A bought bat returns every life; unused grenades are lost.
   Only the owner is told its wallet. `PlayerShopNet.free_items` (tests and the
@@ -496,11 +512,9 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 ### Teleports
 - Three pieces (`TeleportPiece`): a cross links along diagonals, an ortho along
   its row and column, a zone to the 8 cells around it. Two pieces of a TEAM link
-  when either reaches the other. Links, blocking (any piece of either team on the
-  line) and cutting (where opposing links cross, the newer cuts the older, which
-  returns when the cutter goes) are copied from `abstraction/engine.js`. Don't
-  change them without regenerating `tests/teleport_cases.json`. The arena is
-  seen from above: height makes no difference.
+  when either reaches the other. Nothing blocks or cuts a link (Haiqa removed those
+  rules); of several pieces in one direction the nearest is the destination. The arena
+  is seen from above: height makes no difference.
 - With the tool out (key 3), left click places the piece on a floor YOU built
   and right click picks up your own. The server checks the sender, stun, reach,
   stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
@@ -511,6 +525,7 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   peer moves its own player, and the others snap it instead of gliding.
 
 ### Movement
+- Slide (`SlideMove`, bought): Ctrl on the ground, 2.5 m at 10 m/s, 2 s cooldown.
 - The view widens with speed on a spring (`SpeedFov`), never in a jump. In an
   impulse flight steering turns the speed and never lowers it. Losing that speed
   (a wall, a bat hit, staying on the ground) also ends the hop streak.
@@ -545,8 +560,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   loses damage it would have taken); a client joining late sees other players
   at full health until their next change. A client could fake a fall to heal,
   since it owns its own position (like any movement cheat).
-- Match gaps: a player who leaves keeps its node on the server (its flag goes
-  home, its teleport pieces stay until the next match); a third player shares the client's spawn end.
+- Match gaps: when a player leaves, its flag goes home but its teleport pieces stay
+  until the next match; a third player shares the client's spawn end.
 - The bots (`ai/`), `sim/` and `rl/` still play the old rules (race to the
   other spawn, build points, full loadout). Haiqa, 2026-12-26: leave them, retrain later.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
