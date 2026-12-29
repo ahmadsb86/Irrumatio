@@ -8,6 +8,7 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_price_climbs_to_the_last_one",
 	"test_sixty_builds_are_comfortable",
+	"test_the_two_monies_stay_apart",
 	"test_clock_starts_with_the_match",
 	"test_server_charges_and_pays_back",
 	"test_builds_are_conserved_at_the_last_price",
@@ -28,11 +29,11 @@ func _init(runner: TestRunner) -> void:
 
 
 # One floor under the player and nothing else, with builds to pay for.
-func _start(credits: int, seconds := 0.0) -> void:
+func _start(bricks: int, seconds := 0.0) -> void:
 	PlayerShopNet.free_items = false
 	BuildWorld.of(t).apply_snapshot({Vector3(0, -1, 0): "floor"})
 	MatchState.of(t).match_time = seconds
-	t.player.credits = credits
+	t.player.bricks = bricks
 
 
 func test_price_climbs_to_the_last_one() -> bool:
@@ -46,17 +47,42 @@ func test_price_climbs_to_the_last_one() -> bool:
 	return true
 
 
-# Ten builds a minute from the start, holding one mint after the first minute.
+# Sixty builds, evenly spread: in six minutes with one mint held after the first,
+# and in five without any.
 func test_sixty_builds_are_comfortable() -> bool:
-	var purse := float(ShopRules.START_CREDITS - ShopRules.BAT_PRICE)
-	var lowest := purse
-	for i in 60:
-		var seconds := i * 6.0
-		purse -= MatchRules.build_price(seconds)
-		if seconds >= 60.0:
-			purse += 6.0 / MatchRules.MINT_PAY_TIME * MatchRules.MINT_PAY
-		lowest = minf(lowest, purse)
-	t.check(lowest >= ShopRules.IMPULSE_PRICE, "sixty builds and a bat leave credits over (%.0f)" % lowest)
+	for run: Array in [[6.0, 1, 20], [5.0, 0, 0]]:
+		var gap: float = run[0]
+		var purse := float(MatchRules.START_BRICKS)
+		var lowest := purse
+		for i in 60:
+			purse -= MatchRules.build_price(i * gap)
+			if i * gap >= 60.0:
+				purse += gap / MatchRules.MINT_PAY_TIME * MatchRules.MINT_BRICKS * int(run[1])
+			lowest = minf(lowest, purse)
+		t.check(lowest >= int(run[2]), "sixty builds with %d mints (lowest %.0f)" % [run[1], lowest])
+	return true
+
+
+func test_the_two_monies_stay_apart() -> bool:
+	_start(10, LATE)
+	var me := t.player
+	me.credits = 1000
+	me.request_floor.rpc_id(1, NEXT)
+	t.check(not me.is_buildable_at_location(NEXT), "credits don't pay for builds")
+	BuildWorld.of(t).add_piece(NEXT, PlacementRules.FLOOR, 2)
+	t.break_piece(me, NEXT)
+	t.check_eq([me.credits, me.bricks], [1000, 10 + MatchRules.BUILD_PRICES[-1]], "breaking pays bricks only")
+	me.credits = 0
+	me.buy(HeldItems.SMOKE)
+	t.check_eq(ShopRules.pending_count(me.pending, HeldItems.SMOKE), 0, "bricks don't buy from the shop")
+	me.bricks = 0
+	me._server_mint_paid()
+	t.check_eq([me.credits, me.bricks], [MatchRules.MINT_PAY, MatchRules.MINT_BRICKS], "a mint pays both")
+	me._server_reset_wallet()
+	t.check_eq([me.credits, me.bricks], [ShopRules.START_CREDITS, MatchRules.START_BRICKS], "a match resets both")
+	await t.process_frame
+	await t.process_frame
+	t.check_eq(me.player_hud.bricks_chip._credits, me.bricks, "the bricks have a number of their own on screen")
 	return true
 
 
@@ -82,17 +108,17 @@ func test_server_charges_and_pays_back() -> bool:
 	var price := t.player.build_price()
 	t.check_eq(price, 2, "in the fourth minute")
 	t.player.request_floor.rpc_id(1, NEXT)
-	t.check(t.player.is_buildable_at_location(NEXT) and t.player.credits == 5 - price, "a floor is paid for")
+	t.check(t.player.is_buildable_at_location(NEXT) and t.player.bricks == 5 - price, "a floor is paid for")
 	t.player.request_floor.rpc_id(1, NEXT)
-	t.check_eq(t.player.credits, 5 - price, "a refused one is not")
+	t.check_eq(t.player.bricks, 5 - price, "a refused one is not")
 	t.player.request_ramp.rpc_id(1, NEXT + Vector3(0, 1, -1), Vector3(0, 0, -1))
-	t.check_eq(t.player.credits, 5 - 2 * price, "a ramp costs the same")
+	t.check_eq(t.player.bricks, 5 - 2 * price, "a ramp costs the same")
 	t.player.request_floor.rpc_id(1, Vector3(1, -1, 0))
-	t.check(not t.player.is_buildable_at_location(Vector3(1, -1, 0)), "no floor without the credits for it")
-	t.check_eq(t.player.credits, 1, "and nothing is taken")
+	t.check(not t.player.is_buildable_at_location(Vector3(1, -1, 0)), "no floor without the bricks for it")
+	t.check_eq(t.player.bricks, 1, "and nothing is taken")
 	MatchState.of(t).match_time = 500.0
 	t.break_piece(t.player, NEXT)
-	t.check_eq(t.player.credits, 1 + MatchRules.build_price(500.0), "breaking pays the price of that moment")
+	t.check_eq(t.player.bricks, 1 + MatchRules.build_price(500.0), "breaking pays the price of that moment")
 	return true
 
 
@@ -106,7 +132,7 @@ func test_builds_are_conserved_at_the_last_price() -> bool:
 	t.player.request_floor.rpc_id(1, NEXT)
 	t.check(t.player.is_buildable_at_location(Vector3(1, -1, 0)), "one broken pays for one built")
 	t.check(not t.player.is_buildable_at_location(NEXT), "and for no more")
-	t.check_eq(t.player.credits, 0, "with nothing left over")
+	t.check_eq(t.player.bricks, 0, "with nothing left over")
 	return true
 
 
@@ -114,12 +140,12 @@ func test_breaking_pays_the_breaker_once() -> bool:
 	_start(0)
 	BuildWorld.of(t).add_piece(NEXT, PlacementRules.FLOOR, 2)
 	t.player._server_hit_piece(NEXT, false)
-	t.check_eq(t.player.credits, 0, "damaging a piece pays nothing")
+	t.check_eq(t.player.bricks, 0, "damaging a piece pays nothing")
 	t.player._server_hit_piece(NEXT, false)
-	t.check_eq(t.player.credits, 1, "breaking someone else's does")
+	t.check_eq(t.player.bricks, 1, "breaking someone else's does")
 	t.player._server_hit_piece(NEXT, true)
 	t.player._server_hit_piece(SeedLayout.team_spawn_cell(0), true)
-	t.check_eq(t.player.credits, 1, "an empty cell and a spawn floor don't")
+	t.check_eq(t.player.bricks, 1, "an empty cell and a spawn floor don't")
 	return true
 
 
@@ -129,15 +155,15 @@ func test_client_only_asks_for_what_it_can_pay() -> bool:
 	await t._look(-0.8, 0.0)
 	t.player.held_items.equip(HeldItems.BUILD)
 	await t._physics_frames(2)
-	t.check(builds.can_pay() and not builds.current.is_empty(), "two credits, one floor to build")
+	t.check(builds.can_pay() and not builds.current.is_empty(), "two bricks, one floor to build")
 	builds._pending[Vector3(9, -1, 9)] = [PlacementRules.FLOOR, Time.get_ticks_msec() + 10000]
 	t.check(builds.can_pay(), "one on its way leaves enough for another")
 	builds._pending[Vector3(9, -1, 8)] = [PlacementRules.FLOOR, Time.get_ticks_msec() + 10000]
 	t.check(not builds.can_pay(), "two on their way don't")
 	builds._pending.clear()
-	t.player.credits = 0
+	t.player.bricks = 0
 	await t._physics_frames(2)
-	t.check(builds.current.is_empty(), "with no credits nothing would be built")
+	t.check(builds.current.is_empty(), "with no bricks nothing would be built")
 	t.check_eq(builds.preview.shown_kind, PlacementRules.FLOOR, "but the spot is still outlined")
 	var shade := builds.preview._line_mat.albedo_color
 	t.check(shade.g < shade.r, "in red")
@@ -153,11 +179,11 @@ func test_held_button_builds_once_paid() -> bool:
 	Input.action_press("floor")
 	t.player._build_now(BuildController.FLOOR)
 	await t._physics_frames(10)
-	t.check_eq(BuildWorld.of(t).registry.size(), 1, "holding the button without credits builds nothing")
-	t.player._server_pay(1)
+	t.check_eq(BuildWorld.of(t).registry.size(), 1, "holding the button without bricks builds nothing")
+	t.player._server_add_bricks(1)
 	await t._physics_frames(10)
-	t.check_eq(BuildWorld.of(t).registry.size(), 2, "it builds as soon as a credit comes in")
-	t.check_eq(t.player.credits, 0, "and pays for it")
+	t.check_eq(BuildWorld.of(t).registry.size(), 2, "it builds as soon as a brick comes in")
+	t.check_eq(t.player.bricks, 0, "and pays for it")
 	Input.action_release("floor")
 	await t._physics_frames(2)
 	return true
@@ -170,7 +196,7 @@ func test_price_on_the_hotbar() -> bool:
 	var tag := t.player.player_hud.hotbar._price
 	t.check(tag.visible and tag._number.text == "2", "the build slot shows the price, a number and nothing else")
 	t.check(tag._payable, "not red while it can be paid")
-	t.player.credits = 1
+	t.player.bricks = 1
 	await t.process_frame
 	await t.process_frame
 	t.check(not tag._payable, "red when it can't")

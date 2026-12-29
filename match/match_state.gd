@@ -4,7 +4,7 @@ extends Node
 ## What this machine knows about the match: both flags and who holds each
 ## mint. One per machine at /root/MatchState, on every peer; it never sends or
 ## receives RPCs. PlayerMatchNet's broadcasts write it, the HUD and MatchView
-## read it. Captures are the players' `points`; credits are on each player
+## read it. Captures are the players' `points`; credits and bricks are on each player
 ## (PlayerShopNet).
 
 ## A flag was taken, dropped, sent home or captured.
@@ -71,7 +71,7 @@ func start_clock() -> void:
 	match_running = true
 
 
-## Credits a build costs now, and breaking one pays.
+## Bricks a build costs now, and breaking one pays.
 func build_price() -> int:
 	return MatchRules.build_price(match_time)
 

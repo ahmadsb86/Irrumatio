@@ -45,8 +45,11 @@ const KO_SPOT := Vector3(20, -1, 0)
 const HIT_FROM := Vector3(21, -1, 0)
 ## What is left after buying a bat and an impulse.
 const AFTER_SHOP := ShopRules.START_CREDITS - ShopRules.BAT_PRICE - ShopRules.IMPULSE_PRICE
-## What is left once PATH is built, all within the first price step.
-const AFTER_PATH := AFTER_SHOP - 9
+const START_WALLET := (
+	"%d credits, %d bricks, bat false, pending []" % [ShopRules.START_CREDITS, MatchRules.START_BRICKS]
+)
+## The bricks left once PATH is built, all within the first price step.
+const AFTER_PATH := MatchRules.START_BRICKS - 9
 const HIT_PAUSE := 0.45
 const MAX_SWINGS := 30
 
@@ -95,9 +98,9 @@ func _play_host() -> void:
 
 	await _path_pays()
 	await _stand_on(CUT_FROM)
-	var before := me.credits
+	var before := me.bricks
 	me.request_deletion.rpc_id(1, CUT, true)
-	_check("breaking a floor pays its price of now", me.credits == before + me.build_price() and me.build_price() > 0)
+	_check("breaking a floor pays its price of now", me.bricks == before + me.build_price() and me.build_price() > 0)
 	await _mint_is_lost()
 
 	await _until("the client takes the flag", _flag_is.bind(MatchState.Flag.CARRIED))
@@ -149,10 +152,7 @@ func _play_client() -> void:
 	_tell("wallet_after_spawn", _wallet(me))
 	_tell("items_after_spawn", _items(me))
 	_check("the client's hand holds them", _hand() == _items(me))
-	_check(
-		"the client isn't told of the host's purchase",
-		_wallet(_host()) == "%d credits, bat false, pending []" % ShopRules.START_CREDITS
-	)
+	_check("the client isn't told of the host's purchase", _wallet(_host()) == START_WALLET)
 
 	await _build_path()
 	await _path_pays()
@@ -229,20 +229,17 @@ func _match_starts(label: String) -> void:
 	# messages that start a match: under load that can be a frame after the others.
 	await _until("the buying time starts", _is_buying_time)
 	_check("it is the buying time", _is_buying_time())
-	_check(
-		"the match starts with the starting credits",
-		_wallet(me) == "%d credits, bat false, pending []" % ShopRules.START_CREDITS
-	)
+	_check("the match starts with the starting credits", _wallet(me) == START_WALLET)
 	_tell(label, "%s; %s; %s; captures %d" % [_world_text(), _mints_text(), _flag_text(), _client().points])
 
 
 func _path_pays() -> void:
 	await _until("the mint is taken", func() -> bool: return _mint_holder() == CLIENT_TEAM)
-	_check("its builds are paid for", _client().credits >= AFTER_PATH and _client().credits < AFTER_SHOP)
+	_check("its builds are paid for", _client().bricks >= AFTER_PATH and _client().bricks < MatchRules.START_BRICKS)
 	_check("the match clock runs", MatchState.of(get_tree()).match_time > BUY_TIME)
 	_tell("build_price", str(me.build_price()))
 	_tell("mint_taken", "%s; %s" % [_mints_text(), _world_text()])
-	await _until("the mint pays", func() -> bool: return _client().credits == AFTER_PATH + MatchRules.MINT_PAY)
+	await _until("the mint pays", func() -> bool: return _client().credits == AFTER_SHOP + MatchRules.MINT_PAY)
 	_tell("wallet_after_pay", _wallet(_client()))
 
 
@@ -318,7 +315,7 @@ func _wallet(p: Player) -> String:
 	for item in HeldItems.ORDER:
 		if ShopRules.pending_count(p.pending, item) > 0:
 			bought.append("%s %d" % [item, ShopRules.pending_count(p.pending, item)])
-	return "%d credits, bat %s, pending [%s]" % [p.credits, p.owns_bat, ", ".join(bought)]
+	return "%d credits, %d bricks, bat %s, pending [%s]" % [p.credits, p.bricks, p.owns_bat, ", ".join(bought)]
 
 
 func _items(p: Player) -> String:

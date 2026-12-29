@@ -65,7 +65,7 @@ func _server_welcome(peer_id: int) -> void:
 	_server_respawn(true, MatchRules.buy_time)
 
 
-## Server, host's node: a clean arena, no captures, starting credits, and time
+## Server, host's node: a clean arena, no captures, starting credits and bricks, and time
 ## to buy before everyone spawns together.
 func _server_start_match() -> void:
 	_win_left = 0.0
@@ -190,7 +190,7 @@ func _server_on_mint_paid(cell: Vector3) -> void:
 	var team := MatchState.of(get_tree()).mint_owner[cell]
 	for p: PlayerMatchNet in _players():
 		if SeedLayout.team_of(p._peer()) == team and _is_here(p._peer()):
-			p._server_pay(MatchRules.MINT_PAY)
+			p._server_mint_paid()
 
 
 # --- Broadcasts -------------------------------------------------------------------

@@ -1,7 +1,7 @@
 class_name PlayerShopNet
 extends PlayerTeleportNet
 
-## The shop's networking: credits, buying and refunding, and handing out what
+## The shop's networking: credits and bricks, buying and refunding, and handing out what
 ## was bought at the next spawn. Player (player.gd) extends this, so these RPCs
 ## live on the same player node, and every peer runs it. Split out of player.gd
 ## only to keep files small; see CLAUDE.md rule 1.
@@ -12,12 +12,16 @@ extends PlayerTeleportNet
 ## pending into the new life's items (_server_equip) and sends the owner the
 ## result (set_loadout). The bat and teleports, once bought, are kept every life;
 ## unused grenades and slides are lost.
+##
+## Credits only buy from the shop and bricks only pay for builds (breaking one
+## pays bricks); neither turns into the other.
 
 ## Dev and test runs only: every life starts with the bat and full grenades.
 static var free_items := false
 
 ## Server and owning peer.
 var credits := ShopRules.START_CREDITS
+var bricks := MatchRules.START_BRICKS
 var owns_bat := false
 ## Item id -> how many were bought but not yet spawned with.
 var pending: Dictionary = {}
@@ -58,36 +62,44 @@ func _set_slides_left(_count: int) -> void:
 	pass
 
 
-## Server only: a mint paid out, or a build was paid for or broken.
-func _server_pay(amount: int) -> void:
-	credits += amount
+## Server only: a mint paid out, for the shop and for building.
+func _server_mint_paid() -> void:
+	credits += MatchRules.MINT_PAY
+	bricks += MatchRules.MINT_BRICKS
 	_share_wallet()
 
 
-## What a floor or ramp costs now, and breaking one pays. Free in dev and test runs.
+## Server only: a build was paid for (less than 0) or broken.
+func _server_add_bricks(amount: int) -> void:
+	bricks += amount
+	_share_wallet()
+
+
+## The bricks a floor or ramp costs now, and breaking one pays. Free in dev and test runs.
 func build_price() -> int:
 	return 0 if free_items else MatchState.of(get_tree()).build_price()
 
 
-## The wallet goes out before the piece does, so its builder never counts on credits already spent.
+## The wallet goes out before the piece does, so its builder never counts on bricks already spent.
 func _server_pay_for_build() -> bool:
 	var price := build_price()
-	if credits < price:
+	if bricks < price:
 		return false
 	if price > 0:
-		_server_pay(-price)
+		_server_add_bricks(-price)
 	return true
 
 
 ## Whoever breaks a piece gets today's price, whoever built it.
 func _server_piece_broken() -> void:
 	if build_price() > 0:
-		_server_pay(build_price())
+		_server_add_bricks(build_price())
 
 
-## Server only: a new match, everyone back to the starting credits.
+## Server only: a new match, everyone back to the starting credits and bricks.
 func _server_reset_wallet() -> void:
 	credits = ShopRules.START_CREDITS
+	bricks = MatchRules.START_BRICKS
 	owns_bat = false
 	pending = {}
 	_share_wallet()
@@ -109,12 +121,13 @@ func _server_equip() -> void:
 
 
 func _share_wallet() -> void:
-	set_wallet.rpc_id(synchronizer.get_multiplayer_authority(), credits, owns_bat, pending)
+	set_wallet.rpc_id(synchronizer.get_multiplayer_authority(), credits, bricks, owns_bat, pending)
 
 
 @rpc("authority", "call_local", "reliable")
-func set_wallet(new_credits: int, new_owns_bat: bool, new_pending: Dictionary) -> void:
+func set_wallet(new_credits: int, new_bricks: int, new_owns_bat: bool, new_pending: Dictionary) -> void:
 	credits = new_credits
+	bricks = new_bricks
 	owns_bat = new_owns_bat
 	pending = new_pending
 

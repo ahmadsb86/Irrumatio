@@ -16,7 +16,11 @@ const FLAG_RETURN_TIME := 15.0
 ## Each held mint pays every player of its team this much, this often.
 const MINT_PAY := 1
 const MINT_PAY_TIME := 5.0
-## Credits one floor or ramp costs in each BUILD_PRICE_STEP seconds of a match, and
+## Bricks pay for builds and nothing else, credits only for the shop. Everyone starts
+## a match with this many, and each held mint pays this many beside its credit.
+const START_BRICKS := 100
+const MINT_BRICKS := 1
+## Bricks one floor or ramp costs in each BUILD_PRICE_STEP seconds of a match, and
 ## what breaking one pays then. The last price stays: more than mints pay in
 ## minutes, so from there on a new build is paid for by breaking one.
 const BUILD_PRICES: Array[int] = [1, 1, 1, 2, 3, 4, 6, 10, 16, 30, 60, 100]

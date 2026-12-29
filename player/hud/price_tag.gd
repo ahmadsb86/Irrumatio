@@ -1,14 +1,14 @@
 class_name PriceTag
 extends Control
 
-## A small coin and a number: what one build costs now, on its hotbar slot. Red
-## while it can't be paid, a flash of the coin's orange when it goes up, hidden
+## A small brick and a number: what one build costs now, on its hotbar slot. Red
+## while it can't be paid, a flash of the brick's colour when it goes up, hidden
 ## while building is free. Its position is the right end, halfway up. Owning
 ## peer only; it only shows what it is told.
 
 const FONT_SIZE := 11
-const COIN_RADIUS := 4.0
-const COIN_GAP := 3.0
+const BRICK_RADIUS := 5.0
+const BRICK_GAP := 3.0
 const FLASH_TIME := 1.2
 
 var _price := -1
@@ -46,11 +46,12 @@ func _process(delta: float) -> void:
 func _refresh() -> void:
 	var color := HudStyle.TEXT if _payable else HudStyle.DANGER
 	_number.text = str(_price)
-	_number.add_theme_color_override("font_color", color.lerp(CreditsChip.COIN, _flash))
+	_number.add_theme_color_override("font_color", color.lerp(BricksChip.BRICK, _flash))
 	_number.size = _number.get_combined_minimum_size()
 	_number.position = _number.size * Vector2(-1.0, -0.5)
 	queue_redraw()
 
 
 func _draw() -> void:
-	CreditsChip.draw_coin(self, Vector2(_number.position.x - COIN_GAP - COIN_RADIUS, 0.0), COIN_RADIUS, _flash * 0.6)
+	var centre := Vector2(_number.position.x - BRICK_GAP - BRICK_RADIUS, 0.0)
+	BricksChip.draw_brick(self, centre, BRICK_RADIUS, _flash * 0.6)

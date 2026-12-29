@@ -93,10 +93,10 @@ func placement_for(kind: String) -> Dictionary:
 	return p
 
 
-## True while the credits cover one more piece, on top of those the server hasn't answered yet.
+## True while the bricks cover one more piece, on top of those the server hasn't answered yet.
 func can_pay() -> bool:
 	_forget_answered()
-	return player.credits >= player.build_price() * (_pending.size() + 1)
+	return player.bricks >= player.build_price() * (_pending.size() + 1)
 
 
 ## The registry as it will be once the server has answered what was asked of it.
@@ -129,7 +129,7 @@ func tick(delta: float) -> void:
 
 ## Call every physics frame: outline the last piece while the build tool is held.
 ## Once a held button has built, only what it would build next is outlined.
-## In red, and never built, while the credits don't cover it.
+## In red, and never built, while the bricks don't cover it.
 func update_preview(build_tool_held: bool) -> void:
 	current = {}
 	if not build_tool_held:
