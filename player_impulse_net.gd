@@ -60,7 +60,7 @@ func _on_impulse_landed(pos: Vector3, _velocity: Vector3) -> void:
 		return
 	for node: Node in get_tree().get_nodes_in_group("players"):
 		var p := node as PlayerCombatNet
-		if p == null or p.respawn_pending:
+		if p == null or p.respawn_pending or (p != self and p.is_spawn_protected()):
 			continue
 		var push := ImpulseThrow.push_for(pos, p.global_position)
 		if push != Vector3.ZERO:

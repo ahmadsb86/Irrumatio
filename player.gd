@@ -109,6 +109,8 @@ func _physics_process(delta: float) -> void:
 	if _runs_match():
 		_server_match_tick(delta)
 	_tick_stun(delta)
+	if multiplayer.is_server():
+		_server_tick_protection(delta, sync_position)
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
 		teleport_step.tick()
@@ -292,6 +294,7 @@ func _server_respawn(restart := false, seconds := PlayerHealth.RESPAWN_DELAY) ->
 	if round_id != _respawn_round:
 		return  # restarted meanwhile: the newer countdown finishes the job
 	_server_equip()
+	_server_protect_spawn()
 	respawn_rpc.rpc_id(owner_peer)
 	# The server's copy of the player still sits where it froze (e.g. beside a
 	# flag) until the owner's new position syncs: don't touch flags or take hits

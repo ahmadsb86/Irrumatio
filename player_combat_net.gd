@@ -8,6 +8,13 @@ extends PlayerBuildNet
 ## swing and throw requests themselves stay in player.gd (they need its
 ## components). Split out of player.gd only to keep files small; see CLAUDE.md rule 1.
 
+## Seconds after a spawn in which the player can't be hit.
+const SPAWN_PROTECTION := 0.5
+## The protection runs from when the server sees the player this close (metres) to its spawn,
+## so a slow connection doesn't eat it, but it waits no longer than SPAWN_ARRIVAL_WAIT for that.
+const SPAWN_ARRIVAL := 1.0
+const SPAWN_ARRIVAL_WAIT := 0.5
+
 ## On every peer; only the server changes it (see _take_hit_damage).
 var health := PlayerHealth.new()
 ## Server and owning peer: false until a bat is bought, and from throwing it
@@ -16,6 +23,10 @@ var health := PlayerHealth.new()
 var has_bat := false
 ## Server: true from a death / score / fall until the respawn countdown ends.
 var respawn_pending := false
+## Server: seconds left in which nobody can hit this player, because it just spawned.
+var spawn_protection_left := 0.0
+## Server: seconds left to wait for the owner's new position before the protection runs anyway.
+var _spawn_arrival_left := 0.0
 ## Every peer: seconds left of a stun. Every hit stuns (set_stunned): any
 ## stun blocks building; a heavy one also blocks swings and throws. The
 ## server's copy is the one that refuses requests.
@@ -31,6 +42,28 @@ var _last_heavy_ms := -1000000
 ## Every peer, every physics frame: the stun wears off.
 func _tick_stun(delta: float) -> void:
 	stun_left = maxf(stun_left - delta, 0.0)
+
+
+## Server: the player was just sent to its spawn.
+func _server_protect_spawn() -> void:
+	spawn_protection_left = SPAWN_PROTECTION
+	_spawn_arrival_left = SPAWN_ARRIVAL_WAIT
+
+
+## Server, every physics frame; `at` is the latest position the owner reported.
+func _server_tick_protection(delta: float, at: Vector3) -> void:
+	if spawn_protection_left <= 0.0:
+		return
+	if _spawn_arrival_left > 0.0:
+		_spawn_arrival_left -= delta
+		if at.distance_to(SeedLayout.spawn_position(str(name).to_int())) > SPAWN_ARRIVAL:
+			return
+		_spawn_arrival_left = 0.0
+	spawn_protection_left -= delta
+
+
+func is_spawn_protected() -> bool:
+	return spawn_protection_left > 0.0
 
 
 func is_stunned() -> bool:
@@ -61,9 +94,9 @@ func _server_take_heavy() -> bool:
 
 
 ## Server only: the one path every hit (swing or thrown bat) takes. Hits on a
-## teammate or on a player waiting to respawn do nothing.
+## teammate, or on a player waiting to respawn or just spawned, do nothing.
 func _server_apply_hit(target: PlayerCombatNet, knockback_vector: Vector3, damage: float, heavy: bool) -> void:
-	if target.respawn_pending or MeleeHitArea.is_teammate(self, target):
+	if target.respawn_pending or target.is_spawn_protected() or MeleeHitArea.is_teammate(self, target):
 		return
 	# Knockback runs where the target's movement runs: its owning peer (the
 	# synchronizer's authority; the player node's own authority is always 1).

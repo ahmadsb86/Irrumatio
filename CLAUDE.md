@@ -470,6 +470,9 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   (`HudStyle.HEAVY`, read from `stun_heavy`). Thrown
   bat hits count as light. The server refuses heavies closer together
   than 0.8 x `HEAVY_COOLDOWN`. Damage is the same for both.
+- Spawn protection: nothing hits a player for `PlayerCombatNet.SPAWN_PROTECTION` (0.5 s) after
+  it spawns, bats, thrown bats and other players' impulse pushes alike. Only the server
+  knows it, and counts from when it sees the player at its spawn, so ping doesn't eat it.
 - Teams: the host's side (peer 1) against everyone else (`SeedLayout.team_of`).
   Teammates are never hit: rays pass through them (`MeleeHitArea.find_target`),
   thrown bats skip them, and `_server_apply_hit` ignores them.
@@ -532,7 +535,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   player within `ImpulseThrow.RADIUS` (1 m), thrower and teammates included,
   `STRENGTH` away from the blast and up, through
   `receive_knockback_rpc`. No damage and no stun. The pushed player keeps that
-  speed (`AirMomentum`, kept between `MIN_SPEED` 4.4 and `MAX_SPEED` 5): it never fades in the air, the keys turn it (`TURN_RATE`, never slowing it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
+  speed (`AirMomentum`, kept between `MIN_SPEED` 3.8 and `MAX_SPEED` 4.3): it never fades in the air, the keys turn it (`TURN_RATE`, never slowing it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
   ground ends it within a few ticks. The owner knows a push came from a blast
   because `impulse_blast` arrives right after it (`player.gd _just_blasted`).
   Bat hits don't keep their speed, and one ends a flight. Every peer shows the blue

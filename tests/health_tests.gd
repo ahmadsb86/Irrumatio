@@ -7,6 +7,7 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_knockback_grows_as_health_drops",
 	"test_five_hits_kill_and_respawn",
+	"test_no_hits_just_after_a_spawn",
 	"test_hit_into_a_build_does_no_extra_damage",
 	"test_old_slam_reports_score_nothing",
 	"test_dead_player_disappears_for_others",
@@ -43,6 +44,30 @@ func test_five_hits_kill_and_respawn() -> bool:
 	other.global_position = Vector3(5, 3, 5)
 	await t._physics_frames(ceili((PlayerHealth.RESPAWN_DELAY + 0.3) * Engine.physics_ticks_per_second))
 	t.check(other.global_position.is_equal_approx(SeedLayout.spawn_position(2)), "killed player respawns")
+	other.free()
+	return true
+
+
+# Half a second in which nothing hits a player who just spawned, counted from when the
+# server sees it at its spawn.
+func test_no_hits_just_after_a_spawn() -> bool:
+	var other := await _opponent()
+	var spawn := SeedLayout.spawn_position(2)
+	var push := Vector3(0, 0, -MeleeHitArea.KNOCKBACK_STRENGTH)
+	other._server_protect_spawn()
+	other._server_tick_protection(0.2, spawn + Vector3(9, 0, 0))
+	t.check(is_equal_approx(other.spawn_protection_left, 0.5), "it waits for the player to arrive")
+	other._server_tick_protection(0.45, spawn)
+	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE, true)
+	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "0.45 s in: no damage")
+	t.check(other.velocity == Vector3.ZERO and not other.is_stunned(), "no push and no stun either")
+	other._server_tick_protection(0.06, spawn)
+	t.player._server_apply_hit(other, push, PlayerHealth.HIT_DAMAGE, false)
+	t.check(other.health.current < PlayerHealth.MAX_HEALTH, "after 0.5 s it can be hit")
+	other._server_protect_spawn()
+	for i in 6:
+		other._server_tick_protection(0.2, spawn + Vector3(9, 0, 0))
+	t.check(not other.is_spawn_protected(), "staying away from the spawn doesn't keep it safe")
 	other.free()
 	return true
 
