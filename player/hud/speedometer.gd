@@ -56,7 +56,7 @@ func update(delta: float, measured_speed: float, bhop_count: int) -> void:
 	_number.add_theme_color_override("font_color", _color(_speed))
 	_number.position = origin + Vector2(12, 9)
 	_streak.visible = _bhops > 0
-	_streak.text = "×%d" % _bhops
+	_streak.text = "x%d" % _bhops
 	_streak.modulate = Color.WHITE.lerp(Color(2.0, 2.0, 2.0), _flash / FLASH_TIME)
 	_streak.position = origin + Vector2(PANEL_SIZE.x - _streak.size.x - 12, 16)
 	queue_redraw()
