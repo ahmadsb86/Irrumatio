@@ -15,3 +15,6 @@ sim/runs/
 __pycache__/
 runs/
 sim/cpp/build/
+
+# Exported builds (tools/export.ps1)
+/build/
