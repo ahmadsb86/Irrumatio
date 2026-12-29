@@ -35,6 +35,10 @@ var stun_indicator: StunIndicator
 var death_wipe: DeathWipe
 var crosshair: Control
 var combat_watcher := CombatWatcher.new()
+## What the player's own camera does about all this (shake, landings).
+var camera_feel: CameraFeel
+## Captures by each team so far, ours first; -1 until first counted, so joining late is no capture.
+var _captures := -Vector2i.ONE
 
 
 func _init(p_player: Player) -> void:
@@ -82,6 +86,8 @@ func _init(p_player: Player) -> void:
 	win_banner = WinBanner.new()
 	hud.add_child(win_banner)
 	shop = BuyControl.new(player, player.hud)  # last: it takes the mouse
+	camera_feel = CameraFeel.new(player)
+	camera_feel.listen(combat_watcher, hit_feedback)
 	_connect_combat_events()
 	player.movement.respawned.connect(death_wipe.on_respawned)
 
@@ -96,7 +102,8 @@ func update(delta: float) -> void:
 	charge_bar.update(player.player_input.charge())
 	var swinging := player.held_items.equipped == HeldItems.BAT
 	hit_box_overlay.visible = swinging
-	hit_box_overlay.set_in_range(swinging and MeleeHitArea.find_target(player) != null, delta)
+	var in_reach: Player = MeleeHitArea.find_target(player) if swinging else null
+	hit_box_overlay.set_in_range(in_reach != null, delta)
 	# The crosshair turns red with the corners (white at heat 0).
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
 	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
@@ -107,6 +114,7 @@ func update(delta: float) -> void:
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	slide_chip.update(player.movement.slide)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
+	camera_feel.update(delta, in_reach)
 	hit_feedback.update(delta)
 	credits_chip.update(player.credits)
 	bricks_chip.update(player.bricks)
@@ -126,6 +134,22 @@ func _update_match() -> void:
 	var enemy_flag := state.flag_state[MatchRules.other_team(my_team)]
 	flag_hud.update(state.flag_state[my_team], enemy_flag, state.carried_by(my_id) != MatchRules.NO_TEAM)
 	win_banner.update(winner, my_team)
+	_watch_captures(my_team)
+
+
+## A capture lights up the sides of the screen (a new match's 0 : 0 doesn't).
+func _watch_captures(my_team: int) -> void:
+	var now := Vector2i.ZERO
+	for p: Player in player.get_tree().get_nodes_in_group("players"):
+		if SeedLayout.team_of(str(p.name).to_int()) == my_team:
+			now.x += p.points
+		else:
+			now.y += p.points
+	if _captures.x >= 0 and now.x > _captures.x:
+		flag_hud.on_capture(true)
+	elif _captures.y >= 0 and now.y > _captures.y:
+		flag_hud.on_capture(false)
+	_captures = now
 
 
 ## Blue just after an impulse push (it arrives with the knockback), else
