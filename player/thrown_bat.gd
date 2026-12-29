@@ -26,11 +26,14 @@ const MODEL_SCALE := 1.0 / 3.0
 ## The bat model's pivot is its handle; spin it about its middle instead
 ## (BatItem.tscn units, before MODEL_SCALE).
 const MODEL_MIDDLE := 0.37
-## It is seen leaving the hand, beside the launch point (metres), tipped back and to the
-## side (radians), and joins its true flight within this long (seconds). Looks only.
+## It is seen leaving the fist, its handle at GRIP from the launch point (metres), held
+## the way the hand holds it (radians), and joins its true flight within this long
+## (seconds). Looks only.
 const JOIN_TIME := 0.1
-const HAND := Vector3(0.14, -0.04, 0.0)
-const HAND_TILT := Vector3(0.9, 0.0, -0.45)
+const GRIP := Vector3(0.31, 0.03, -0.3)
+const GRIP_TILT := Vector3(-0.1, 0.0, 0.12)
+## So close to the eye its shadow would streak over the floor: it comes with this age.
+const SHADOW_AGE := 0.08
 const LINGER_TIME := 0.1  # a stopped bat vanishes almost at once
 const MAX_FLIGHT_TIME := 6.0
 ## A player's body, from its origin: the axis of a vertical capsule (around
@@ -49,6 +52,7 @@ var _spinner: Node3D
 ## Carries the spinner from the hand onto the path.
 var _joiner := Node3D.new()
 var _speed := 0.0
+var _meshes: Array[MeshInstance3D] = []
 
 
 ## Every peer: start flying from `origin`. `checks_players` only on the server.
@@ -69,7 +73,8 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	_spinner.add_child(model)
 	for mesh: Node in model.find_children("*", "MeshInstance3D"):
 		(mesh as MeshInstance3D).layers = WORLD_RENDER_LAYER
-		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_meshes.append(mesh as MeshInstance3D)
 	_speed = velocity.length()
 	_join()
 	flying = true
@@ -107,8 +112,13 @@ func _physics_process(delta: float) -> void:
 # From the hand onto the path, ever faster: at first it has hardly left.
 func _join() -> void:
 	var left := 1.0 - smoothstep(0.0, 1.0, minf(_age / JOIN_TIME, 1.0))
-	_joiner.position = (HAND + Vector3.BACK * _speed * _age) * left
-	_joiner.rotation = HAND_TILT * left
+	var middle := GRIP + Basis.from_euler(GRIP_TILT) * Vector3.UP * MODEL_MIDDLE * MODEL_SCALE
+	_joiner.position = (middle + Vector3.BACK * _speed * _age) * left
+	_joiner.rotation = GRIP_TILT * left
+	if _age >= SHADOW_AGE:
+		for mesh in _meshes:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_meshes.clear()
 
 
 ## Every peer: the server says the bat stops here. It shows there for a

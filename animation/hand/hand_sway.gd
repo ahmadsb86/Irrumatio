@@ -30,13 +30,20 @@ const RUN_TURN := Vector3(-0.05, 0.0, 0.1)
 const GAIN_SHIFT := 0.017
 const GAIN_TURN := 0.06
 const GAIN_RATE := 9.0
+## Pulled up short from a run: the hand goes on ahead, its tip a little later.
+const STOP_FROM := 0.6
+const STOP_TO := 0.25
+const STOP_SHIFT := Vector3(0.0, -0.012, -0.03)
+const STOP_TURN := Vector3(-0.07, 0.0, 0.0)
+const STOP_TIP := 0.18
 const LEAN := 0.0045
 const AIR_FLOAT := 0.0065
 const AIR_MOST := 0.035
 ## What is held tips back in a fall (radians per m/s) and nods on landing.
-const FALL_TIP := 0.035
-const FALL_TIP_MOST := 0.15
-const LAND_TIP := 3.4
+const FALL_TIP := 0.05
+const FALL_TIP_MOST := 0.17
+const LAND_TIP := 5.0
+const JUMP_TIP := 0.13
 const JUMP_DIP := 0.028
 const LAND_DIP := 0.0105
 const LAND_MOST := 0.065
@@ -71,6 +78,7 @@ var _steps := 0.0
 var _bob := 0.0
 var _clock := 0.0
 var _was_on_floor := true
+var _fast := false
 var _fall := 0.0
 var _started := false
 var _stun := 0.0
@@ -100,6 +108,10 @@ func tick(delta: float) -> void:
 	var speed := _player.movement.measured_speed
 	var stepping := clampf(speed / PlayerMovement.SPEED, 0.0, 1.2) if on_floor and not sliding else 0.0
 	_bob = lerpf(_bob, stepping, 1.0 - exp(-12.0 * delta))
+	if _fast and on_floor and not sliding and stepping < STOP_TO:
+		knock(STOP_SHIFT, STOP_TURN)
+		_tip.kick(Vector3(-STOP_TIP, 0.0, 0.0))
+	_fast = on_floor and stepping > (STOP_TO if _fast else STOP_FROM)
 	var foot := floorf(_steps / PI)
 	_steps = fmod(_steps + minf(speed * delta / STRIDE, STEP_MOST) * TAU, TAU)
 	if floorf(_steps / PI) != foot and stepping > STEP_HEARD:
@@ -116,6 +128,7 @@ func tick(delta: float) -> void:
 			_tip.kick(Vector3(-give * LAND_TIP, 0.0, 0.0))
 		elif velocity.y > 0.0:
 			knock(Vector3(0.0, -JUMP_DIP, 0.0), Vector3(-0.03, 0.0, 0.0))
+			_tip.kick(Vector3(-JUMP_TIP, 0.0, 0.0))
 	_was_on_floor = on_floor
 	_fall = minf(velocity.y, 0.0) if not on_floor else 0.0
 	var float_up := 0.0 if on_floor else clampf(-velocity.y * AIR_FLOAT, -AIR_MOST, AIR_MOST)

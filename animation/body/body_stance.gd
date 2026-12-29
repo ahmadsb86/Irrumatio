@@ -104,9 +104,14 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 		var out := 1.0 if left else -1.0
 		var at := Vector3(0.42, 0.12, 0.3) * up + Vector3(0.56, 0.0, 0.1) * top + Vector3(0.6, 0.22, 0.04) * fall
 		var reaches := Vector3(0.3, 0.75, 0.55) * up + Vector3(0.9, 0.1, 0.4) * top + Vector3(0.75, 0.6, 0.2) * fall
+		var points := Vector3(0.0, 0.4, 0.9)
+		if armed and not left:
+			# The bat well out of the face.
+			at += Vector3(0.1, -0.2, 0.05) * fall
+			points = points.lerp(Vector3(-0.8, 0.45, -0.3), fall)
 		at.x *= out
 		reaches.x *= out
-		pose.hand(left, at, Vector3(0.0, 0.4, 0.9), reaches, LEFT_ELBOW if left else RIGHT_ELBOW)
+		pose.hand(left, at, points, reaches, LEFT_ELBOW if left else RIGHT_ELBOW)
 	if armed:
 		for i in 4:
 			pose.parts[PART.HAND_R + i] = pose.parts[PART.HAND_R + i].lerp(held.parts[PART.HAND_R + i], 0.3)

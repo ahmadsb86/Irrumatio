@@ -28,6 +28,11 @@ const RUN_WIDTH := 0.09
 const SPREAD := 0.15
 const KICK := 0.27
 const KICK_WALK := 0.09
+## Going sideways the feet pass one before the other, and higher.
+const CROSS := 0.07
+const CROSS_KNEE := 0.05
+## In a swing of the arms the legs kick up less, by this share.
+const CALM := 0.45
 const TOE_OFF := 1.15
 const HEEL_FIRST := -0.35
 ## A standing foot steps when its spot is this far off, or turned this much.
@@ -48,6 +53,10 @@ var down := 0.5
 var moving := false
 ## Set for one tick when a foot comes down.
 var landed := -1
+## Set for one tick when it breaks into a run: the cycle starts from elsewhere.
+var set_off := false
+## 0..1, how much of the body is taken up by a swing.
+var busy := 0.0
 ## Tells how high the ground is under a spot in the world: (Vector3) -> float.
 var ground: Callable
 var _planted: Array[bool] = [true, true]
@@ -71,6 +80,7 @@ func plant(frame: Transform3D, lead := 0) -> void:
 ## `facing` the way its hips are turned.
 func tick(delta: float, frame: Transform3D, velocity: Vector3, facing: float) -> void:
 	landed = -1
+	set_off = false
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var speed := flat.length()
 	var was_moving := moving
@@ -84,6 +94,7 @@ func tick(delta: float, frame: Transform3D, velocity: Vector3, facing: float) ->
 			_put_down(side, frame, STANCE[side], STANCE_YAW[side])
 	if not was_moving:
 		_set_off(frame, way)
+		set_off = true
 	var pace := minf(PACE + PACE_GAIN * speed, PACE_MOST)
 	down = minf(2.0 * REACH * pace / speed, DOWN_MOST)
 	phase = fposmod(phase + pace * delta, 1.0)
@@ -128,10 +139,10 @@ func draw(pose: BodyPose, frame: Transform3D, velocity: Vector3, facing: float) 
 			sole.y = lerp_angle(_lift_yaws[side], goal_yaw, share)
 			if moving:
 				# Up fast behind, then low and reaching.
-				var kick := lerpf(KICK_WALK, KICK, clampf(speed / 9.0, 0.0, 1.0))
+				var kick := lerpf(KICK_WALK, KICK, clampf(speed / 9.0, 0.0, 1.0)) * (1.0 - CALM * busy)
 				at -= way * SPREAD * sin(TAU * share) * clampf(speed / 9.0, 0.0, 1.0)
 				at.y = kick * sin(PI * pow(share, 0.62)) + _lifts[side].y * (1.0 - share)
-				at.y += KNEE * sin(PI * share) * ahead
+				at.y += (KNEE * ahead + CROSS_KNEE * absf(way.x)) * sin(PI * share)
 				var roll := TOE_OFF * sin(PI * minf(share * 1.25 + 0.28, 1.0)) if share < 0.576 else 0.0
 				roll += HEEL_FIRST * smoothstep(0.55, 0.95, share)
 				sole.x = roll * lerpf(0.25, 1.0, ahead)
@@ -168,7 +179,7 @@ func _landing(side: int, way: Vector3, reach: float) -> Vector3:
 	var out := 1.0 if side == 0 else -1.0
 	# The feet close in under a runner going ahead, and stay apart going sideways.
 	var width := lerpf(HALF_WIDTH, RUN_WIDTH, absf(way.z))
-	return way * reach + Vector3(out * width, 0.0, 0.0)
+	return way * reach + Vector3(out * width, 0.0, out * CROSS * absf(way.x))
 
 
 # From standing, the foot that is further behind goes first.

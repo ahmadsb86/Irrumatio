@@ -26,10 +26,13 @@ const LOOK_HEAD := 0.65
 const LOOK_BACK := 0.28
 const LOOK_HIPS := 0.07
 const LOOK_HAND := Vector3(-0.1, -0.12, 0.0)
+const RISE_LEAN := 0.22
 const TRAIL_RATE := 6.0
 
 ## How far up the player looks (radians).
 var look := 0.0
+## 0..1, how steep the ground is: on a ramp the knees are bent already.
+var slope := 0.0
 var _player: Player
 var _clock := 0.0
 var _fast := false
@@ -58,6 +61,11 @@ func start() -> void:
 	_squash.kick(Vector3(0.12, 0.0, 0.0))
 
 
+## Up out of a slide, chest first.
+func rise() -> void:
+	_lean.kick(Vector3(RISE_LEAN, 0.0, 0.0))
+
+
 func jump() -> void:
 	_squash.kick(Vector3(STRETCH_JUMP, 0.0, 0.0))
 	_arms.kick(Vector3(0.0, -0.1, 0.0))
@@ -81,7 +89,7 @@ func add(pose: BodyPose, velocity: Vector3, air: float, slide: float, delta: flo
 	push = push.limit_length(LEAN_MOST)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	if _fast and speed < STOP_TO:
-		_dip.kick(Vector3(0.0, -STOP_DIP, 0.0))
+		_dip.kick(Vector3(0.0, -STOP_DIP * (1.0 - slope), 0.0))
 	_fast = speed > (STOP_TO if _fast else STOP_FROM)
 	var seen := _look.tick(Vector3(look, 0.0, 0.0), delta).x
 	var turn := angle_difference(_yaw, _player.rotation.y) / delta

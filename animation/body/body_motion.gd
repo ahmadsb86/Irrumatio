@@ -38,15 +38,15 @@ const FADE_SWING := 70.0
 ## The throw is over the shoulder the very frame the bat leaves.
 const FADE_THROW := 170.0
 const FADE_LAND := 22.0
-## Feet find the ground faster than the rest settles.
-const FADE_FEET := 1.6
 const FADE_SOFT := 22.0
 ## One thing is put away and the next taken out.
 const SWAP_TIME := 0.24
-const STANCE_RATE_UP := 14.0
-## Running uphill the body rises this share out of the gap under it, onto the pushing leg.
-const CLIMB_RISE := 0.2
-const CLIMBING := 0.4
+const STANCE_RATE_UP := 22.0
+## On a ramp the body stays this share up out of the gap under it, on its lower leg.
+const SLOPE_RISE := 0.4
+## Swinging on the run the hips ride this much higher, clear of the knees.
+const SWING_RISE := 0.1
+const BUSY_RATE := 25.0
 const DRAW_RATE := 4.5
 const TREMBLE := 0.012
 const RUN_GAP := 0.8
@@ -69,6 +69,7 @@ var _fall := 0.0
 var _lead := 0
 var _air := 0.0
 var _slide := 0.0
+var _was_sliding := false
 var _running := 0.0
 var _move := Move.NONE
 var _clip: BodyClip
@@ -80,13 +81,7 @@ var _swap_left := 0.0
 var _stun := 0.0
 var _hidden := true
 var _struck_ms := -STRUCK_MS
-## The last pose drawn, and what of it is still fading out of the new ones.
-var _last := BodyPose.new()
-var _carry := PackedVector3Array()
-var _carry_time := 0.0
-var _carry_fade := 0.0
-var _jumped := false
-var _jumped_feet := false
+var _carry := BodyCarry.new()
 var _facing := AnimSpring.new(16.0, 0.9)
 
 
@@ -103,7 +98,6 @@ func _init(player: Player) -> void:
 	add_child(_smear)
 	weight = BodyWeight.new(player)
 	_gait.ground = _ground_under
-	_carry.resize(PART.COUNT)
 
 
 ## Shows `item` (HeldItems; "" for bare fists) in the hand from now on.
@@ -140,7 +134,7 @@ func play(move: Move) -> void:
 	_move = move
 	_time = 0.0
 	var fade := FADE_SOFT if move in [Move.NONE, Move.DRAW] else FADE_SWING
-	_cut(FADE_THROW if move == Move.THROW else fade, false)
+	_carry.cut(FADE_THROW if move == Move.THROW else fade, false)
 
 
 func _process(delta: float) -> void:
@@ -162,9 +156,8 @@ func _process(delta: float) -> void:
 	place.origin.y -= _sink
 	var pose := _compose(delta, place)
 	weight.add(pose, _velocity, _air, _slide, delta)
-	_carry_over(pose, delta)
+	_carry.add(pose, delta)
 	_rig.draw(pose)
-	_last = pose
 	_node.transform = _node_rest * weight.squash()
 	_node.position.y -= _sink / _player.body_mesh.scale.y
 	_draw_smear(delta)
@@ -180,7 +173,7 @@ func struck() -> void:
 func _take_out() -> void:
 	if _wanted.is_empty():
 		_items.show(_wanted)
-		_cut(FADE_SOFT, false)
+		_carry.cut(FADE_SOFT, false)
 	else:
 		_swap_left = SWAP_TIME * 0.5
 		_items.show("")
@@ -198,8 +191,7 @@ func _appear(place: Transform3D) -> void:
 	_gait.plant(place)
 	_facing.stop()
 	weight.start()
-	_jumped = false
-	_carry.fill(Vector3.ZERO)
+	_carry.clear()
 
 
 func _tick_news(delta: float, place: Transform3D) -> void:
@@ -212,8 +204,8 @@ func _tick_news(delta: float, place: Transform3D) -> void:
 	var gap := feet.y - _ground_under(feet)
 	var airborne := rising or (jumping and gap > OFF_GROUND)
 	var sink := 0.0 if airborne else clampf(gap, 0.0, SINK_MOST)
-	if climbing > CLIMBING:
-		sink *= 1.0 - CLIMB_RISE
+	sink *= 1.0 - SLOPE_RISE
+	weight.slope = clampf(sink / SINK_MOST * 4.0, 0.0, 1.0)
 	_sink = lerpf(_sink, sink, 1.0 - exp(-SINK_RATE * delta))
 	if airborne:
 		_fall = maxf(-climbing, 0.0)
@@ -224,11 +216,11 @@ func _tick_news(delta: float, place: Transform3D) -> void:
 			_lead = 1 - _lead
 			if rising:
 				weight.jump()
-			_cut(FADE_SOFT, true)
+			_carry.cut(FADE_SOFT, true)
 		else:
 			_gait.plant(place, _lead)
 			weight.land(_fall)
-			_cut(FADE_LAND, true)
+			_carry.cut(FADE_LAND, true)
 	if _player.stun_left > _stun:
 		weight.take_hit(place)
 	_stun = _player.stun_left
@@ -248,7 +240,7 @@ func _tick_move(delta: float) -> void:
 		if was > SWAP_TIME * 0.5 and _swap_left <= SWAP_TIME * 0.5:
 			_items.show("")
 			_items.show(_wanted)
-			_cut(FADE_SOFT, false)
+			_carry.cut(FADE_SOFT, false)
 
 
 func _compose(delta: float, place: Transform3D) -> BodyPose:
@@ -256,12 +248,23 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 	var flat := Vector3(_velocity.x, 0.0, _velocity.z)
 	var speed := flat.length()
 	var sliding := not _airborne and speed * place.basis.get_scale().x > SLIDE_SPEED
+	if _was_sliding and not sliding and not _airborne:
+		weight.rise()
+	_was_sliding = sliding
+	var swinging := 1.0 if _clip and _running > 0.0 else 0.0
+	_gait.busy = lerpf(_gait.busy, swinging, 1.0 - exp(-BUSY_RATE * delta))
 	var step := 1.0 - exp(-STANCE_RATE * delta)
 	_air = lerpf(_air, 1.0 if _airborne else 0.0, step)
 	_slide = lerpf(_slide, 1.0 if sliding else 0.0, step if sliding else 1.0 - exp(-STANCE_RATE_UP * delta))
 	_running = lerpf(_running, clampf(speed / 5.0, 0.0, 1.0), step)
 	_facing.tick(Vector3(BodyStance.facing_for(_velocity), 0.0, 0.0), delta)
 	var facing := _facing.value.x
+	if not _airborne:
+		_gait.tick(delta, place, _velocity, facing)
+		if _gait.landed >= 0:
+			stepped.emit(_gait.spot(_gait.landed))
+		if _gait.set_off:
+			_carry.cut(FADE_LAND, false)
 	var pose := BodyPose.new()
 	BodyStance.stand(pose, armed, _items.item, _clock)
 	var other := BodyPose.new()
@@ -274,9 +277,6 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 			pose.parts[PART.FOOT_L + side] = other.parts[PART.FOOT_L + side]
 		pose.mix(other, _air)
 	else:
-		_gait.tick(delta, place, _velocity, facing)
-		if _gait.landed >= 0:
-			stepped.emit(_gait.spot(_gait.landed))
 		_gait.draw(pose, place, _velocity, facing)
 	if _slide > 0.01:
 		BodyStance.slide(other, _velocity, armed, _items.item)
@@ -287,44 +287,13 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 		pose.parts[PART.HAND_R] += Vector3(sin(_clock * 47.0), cos(_clock * 41.0), 0.0) * TREMBLE * far * far
 	elif _clip:
 		_clip.lay_over(pose, _time)
+	pose.parts[PART.HIPS].y += SWING_RISE * _gait.busy * _running
 	if _swap_left > 0.0:
 		# Down behind the hip, where one thing is swapped for the next, and up again.
 		var there := smoothstep(0.0, 1.0, 1.0 - absf(_swap_left / SWAP_TIME * 2.0 - 1.0))
 		pose.parts[PART.HAND_R] = pose.parts[PART.HAND_R].lerp(Vector3(-0.42, -0.6, -0.14), there)
 		pose.parts[PART.REACHES_R] = pose.parts[PART.REACHES_R].lerp(Vector3(0.0, -0.9, -0.35), there)
 	return pose
-
-
-# From here on the pose is made of other things: keep what was seen last, and let it fade.
-func _cut(fade: float, feet_too: bool) -> void:
-	_jumped = true
-	_jumped_feet = _jumped_feet or feet_too
-	_carry_fade = fade
-
-
-func _carry_over(pose: BodyPose, delta: float) -> void:
-	if _jumped:
-		for i in PART.COUNT:
-			var is_foot: bool = i >= PART.FOOT_L and i <= PART.SOLE_R
-			if is_foot and not _jumped_feet:
-				_carry[i] = Vector3.ZERO
-			else:
-				_carry[i] = _last.parts[i] - pose.parts[i]
-		_jumped = false
-		_jumped_feet = false
-		_carry_time = 0.0
-	_carry_time += delta
-	var left := _left_after(_carry_time * _carry_fade)
-	if left < 0.002:
-		return
-	var feet_left := _left_after(_carry_time * _carry_fade * FADE_FEET)
-	for i in PART.COUNT:
-		var is_foot: bool = i >= PART.FOOT_L and i <= PART.SOLE_R
-		pose.parts[i] += _carry[i] * (feet_left if is_foot else left)
-
-
-static func _left_after(x: float) -> float:
-	return (1.0 + x) * exp(-x)
 
 
 func _draw_smear(delta: float) -> void:
