@@ -76,7 +76,7 @@ func _init() -> void:
 	material = HudStyle.glass_material()
 	_tile_layer = _layer(_draw_tiles)
 	_beam_layer = _layer(_draw_beams)
-	_beam_layer.material = _glow()
+	_beam_layer.material = glow_material()
 	_sign_layer = _layer(_draw_signs)
 	_sign_layer.material = MinimapSigns.material()
 	_arrow_layer = _layer(_draw_arrow)
@@ -251,7 +251,7 @@ func _layer(draw_it: Callable) -> Control:
 	return layer
 
 
-static func _glow() -> ShaderMaterial:
+static func glow_material() -> ShaderMaterial:
 	if _glow_material == null:
 		var shader := Shader.new()
 		shader.code = GLOW_SHADER

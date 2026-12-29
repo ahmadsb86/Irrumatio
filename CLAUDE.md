@@ -116,6 +116,15 @@ expensive kind of bug in this project, so:
 6. Commit and push after each working feature, so Haiqa can roll back.
    One feature per commit, message explaining *why*.
 
+### 4b. Graphics
+
+- The renderer is Forward+ with 4x MSAA (2x on a built-in graphics chip). Colours written
+  out as numbers in a shader are linear light, not what a colour picker shows; use
+  `uniform vec3 x : source_color` for picked colours.
+- Every new model, shader, material or effect must also be shown in `loading/warm_up.gd`.
+  Otherwise the game freezes the first time it appears. Check with `tools/hitch_test.ps1`.
+  Keep materials shared (static), so they are not built again.
+
 ### 5. Working with Haiqa
 
 - When a request can be read more than one way, or a design choice changes how
@@ -144,7 +153,10 @@ expensive kind of bug in this project, so:
 - A friend far away joins the host's INTERNET address, if the host's router opens
   the port when asked (UPnP), or else its VPN address (Radmin VPN on both PCs).
 - A build to send them: `tools/export.ps1` makes `build/Irrumatio.zip`
-  (`export_presets.cfg`). Both sides need the same build.
+  (`export_presets.cfg`). Both sides need the same build. It opens a window for a
+  moment: the shaders are only baked into the build when the export has a graphics card.
+- First-use lag: `tools/hitch_test.ps1` shows everything a match can show in the exported
+  game, on a first launch, and prints the worst frame of each step.
 - Host + client together: `tools/run_host_client.ps1` (main.gd accepts dev flags
   `--host`, `--join`, `--join=ADDRESS`, `--port=N`, `--smoke-seconds=N` after `--`).
 - Compiled sim (C++, `sim/cpp/`, loaded by `sim/native.py`; builds itself with MSYS2 g++):
@@ -195,6 +207,7 @@ net/game_session.gd            GameSession: host, join, leave back to the menu  
 net/connection.gd              Connection: makes the network peer, reads addresses   [NETWORK]
 net/host_address.gd            HostAddress: the host's addresses                       [host only]
 net/router_port.gd             RouterPort: opens and closes the port on the router (UPnP) [host only]
+loading/warm_up.gd             WarmUp: loading screen at launch, shows every piece and effect once unseen (every peer, no RPC)
 menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
                                requests, respawns (restarted by a capture)
@@ -313,6 +326,7 @@ tests/impulse_tests.gd         Impulse push reach, server checks, blast without 
 tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
 tests/tool_hint_tests.gd       ToolHints: every tool has hints, and they match what the buttons do
+tests/hitch_test.gd            HitchTest: the lag test's steps (--hitch-test), run by tools/hitch_test.ps1
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
                                players in one offline process (owns both), per-tick state recording

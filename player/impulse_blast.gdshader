@@ -9,7 +9,7 @@ render_mode specular_disabled, diffuse_lambert_wrap, shadows_disabled;
 uniform float progress = 0.0;
 // How far out the plates are now (metres).
 uniform float reach = 1.0;
-uniform float glow = 0.75;
+uniform float glow = 0.7;
 
 const float SPIN = 9.0;
 const float FALL = 0.35;
@@ -25,6 +25,7 @@ mat3 turn(vec3 axis, float angle) {
 }
 
 void vertex() {
+	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));  // deep, strong colours
 	vec3 middle = CUSTOM0.xyz;
 	vec3 from_middle = VERTEX - middle;
 	if (CUSTOM0.w > 0.0) {

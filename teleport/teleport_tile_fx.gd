@@ -58,11 +58,11 @@ void fragment() {
 	vec2 lean = -out_of / max(length(out_of), 0.0001) * slope;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * vec3(lean.x, 1.0, lean.y));
 	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
-	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.65;
-	vec3 clay = mix(dry, color, max(linked, kick)) * mix(0.85, 0.6, slope);
+	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.39;
+	vec3 clay = mix(dry, color, max(linked, kick)) * mix(0.7, 0.33, slope);
 	ALBEDO = clay;
 	ROUGHNESS = 1.0;
-	EMISSION = clay * linked * (0.12 + 0.1 * breath) + mix(color, vec3(1.0, 0.92, 0.8), 0.5) * kick * 0.7;
+	EMISSION = clay * linked * (0.12 + 0.1 * breath) + mix(color, vec3(1.0, 0.83, 0.61), 0.5) * kick * 0.7;
 	float glow = max(1.0 - max(abs(at.x), abs(at.y)) * 2.0, 0.0);
 	ALPHA = max(inside, glow * kick * 0.8) * strength;
 }

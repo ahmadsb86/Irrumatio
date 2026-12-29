@@ -113,14 +113,18 @@ func _ready() -> void:
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_icon.material = icon_material()
+	add_child(_icon)
+	mouse_entered.connect(_fade_hover.bind(1.0))
+	mouse_exited.connect(_fade_hover.bind(0.0))
+
+
+static func icon_material() -> ShaderMaterial:
 	if _icon_material == null:
 		_icon_material = ShaderMaterial.new()
 		_icon_material.shader = Shader.new()
 		_icon_material.shader.code = ICON_SHADER
-	_icon.material = _icon_material
-	add_child(_icon)
-	mouse_entered.connect(_fade_hover.bind(1.0))
-	mouse_exited.connect(_fade_hover.bind(0.0))
+	return _icon_material
 
 
 func _gui_input(event: InputEvent) -> void:

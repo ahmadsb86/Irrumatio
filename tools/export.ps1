@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Force $folder | Out-Null
 New-Item -ItemType File -Force (Join-Path $build ".gdignore") | Out-Null  # the engine must not import it
 if (Test-Path $exe) { Remove-Item $exe }
 $log = Join-Path $env:TEMP "irrumatio-export.log"
-Start-Process $godot -ArgumentList @("--headless", "--path", "`"$project`"", "--export-release", "Windows", "`"$exe`"") `
+Start-Process $godot -ArgumentList @("--path", "`"$project`"", "--export-release", "Windows", "`"$exe`"") `
     -Wait -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 if (-not (Test-Path $exe)) {
     Write-Host "Export failed. Log: $log.err" -ForegroundColor Red

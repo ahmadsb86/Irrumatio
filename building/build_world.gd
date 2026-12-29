@@ -15,6 +15,9 @@ extends Node3D
 
 const NODE_NAME := "BuildWorld"
 const CELL_META := "cell"
+const FLOOR_SCENE: PackedScene = preload("res://floor.tscn")
+const RAMP_SCENE: PackedScene = preload("res://Ramp.tscn")
+
 var registry: Dictionary = {}
 ## cell -> peer id of the player who built it. The starting pieces have none.
 var owners: Dictionary = {}
@@ -24,9 +27,6 @@ var damaged: Dictionary = {}
 var version := 0
 ## True while apply_snapshot runs, so loading the arena doesn't animate.
 var _quiet := false
-
-var _floor_scene: PackedScene = preload("res://floor.tscn")
-var _ramp_scene: PackedScene = preload("res://Ramp.tscn")
 
 
 ## This machine's BuildWorld, created (with the seed arena) on first use.
@@ -94,11 +94,11 @@ func add_piece(cell: Vector3, type: String, builder := 0) -> bool:
 	var data := type.split(":")
 	var node: Node3D
 	if data[0] == PlacementRules.FLOOR:
-		node = _floor_scene.instantiate() as Node3D
+		node = FLOOR_SCENE.instantiate() as Node3D
 		if SeedLayout.is_spawn_cell(cell):
 			(node as Floor).mark_spawn()
 	elif data[0] == PlacementRules.RAMP and data.size() > 1:
-		node = _ramp_scene.instantiate() as Node3D
+		node = RAMP_SCENE.instantiate() as Node3D
 		node.rotation.y = PlacementRules.ramp_yaw(PlacementRules.parse_dir(data[1]))
 	else:
 		push_warning("BuildWorld: unknown piece type '%s'" % type)

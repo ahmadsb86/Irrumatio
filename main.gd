@@ -23,6 +23,8 @@ var _most_players := 0
 #   --smoke-match        host and client play a whole match on the normal arena (shop,
 #                        mints, flags, captures) and print what each sees, for the
 #                        -Match run to compare (tests/match_smoke.gd)
+#   --hitch-test         host, then show everything once and print how long each made
+#                        the game stop (tests/hitch_test.gd, tools/hitch_test.ps1)
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
 #   --ai=POLICY          the trained policy plays this peer's player (with --join, or
@@ -33,7 +35,7 @@ var _most_players := 0
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	Settings.load_all()
-	add_child(session)
+	Settings.apply_graphics(get_window())
 	var args := OS.get_cmdline_user_args() if not GameSession.launched else PackedStringArray()
 	var join_address := "localhost" if "--join" in args else ""
 	var replay := false
@@ -43,6 +45,12 @@ func _ready() -> void:
 		elif arg.begins_with("--join="):
 			join_address = arg.trim_prefix("--join=")
 		replay = replay or arg.begins_with("--replay=")
+	var plain := not ("--host" in args or join_address or replay)  # the menu, not a dev run
+	if plain and not GameSession.launched and Settings.fullscreen:
+		Settings.apply_window(get_window())
+	if WarmUp.needed():
+		await WarmUp.run(self)
+	add_child(session)
 	if "--host" in args:
 		multiplayer.peer_connected.connect(func(id: int) -> void: print("[net] peer connected: ", id))
 		session.host.call_deferred()
@@ -51,8 +59,6 @@ func _ready() -> void:
 		multiplayer.connection_failed.connect(func() -> void: print("[net] connection failed"))
 		session.join.call_deferred(join_address)
 	elif not replay:
-		if not GameSession.launched and Settings.fullscreen:
-			Settings.apply_window(get_window())
 		session.show_menu()
 	GameSession.launched = true
 	if "--smoke-build" in args or "--smoke-hit" in args or replay:
@@ -60,6 +66,8 @@ func _ready() -> void:
 		SeedLayout.with_line = true  # smoke steps and replay clips use the old line (set before the world exists)
 	if "--smoke-match" in args:
 		MatchSmoke.start(self, "--host" in args)
+	if "--hitch-test" in args:
+		HitchTest.start(self)
 	if "--smoke-build" in args:
 		_smoke_build.call_deferred("--host" in args)
 	if "--smoke-hit" in args:

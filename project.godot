@@ -16,10 +16,10 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Irrumatio"
 run/main_scene="uid://tx8mq0l5u6lu"
-config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.svg"
+config/features=PackedStringArray("4.7", "Forward Plus")
 boot_splash/bg_color=Color(0.07, 0.08, 0.08, 1)
 boot_splash/show_image=false
+config/icon="res://icon.svg"
 
 [debug]
 
@@ -65,8 +65,9 @@ common/physics_ticks_per_second=165
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+anti_aliasing/quality/msaa_3d=2
 
 [summer]
 

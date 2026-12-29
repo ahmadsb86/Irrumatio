@@ -15,9 +15,10 @@ void sky() {
 	c = mix(c, below, smoothstep(-0.02, -0.55, up));
 	if (LIGHT0_ENABLED) {
 		float near = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-		c += sun * (0.2 * pow(near, 5.0) + 0.35 * pow(near, 40.0)) * smoothstep(-0.3, 0.05, up);
+		float haze = AT_CUBEMAP_PASS ? 1.0 : 1.7;  // only what is seen, not the light on things
+		c += sun * haze * (0.2 * pow(near, 5.0) + 0.35 * pow(near, 40.0)) * smoothstep(-0.3, 0.05, up);
 		if (!AT_CUBEMAP_PASS) {
-			c = max(c, vec3(1.0, 0.93, 0.78) * smoothstep(0.9975, 0.9982, near));
+			c = max(c, vec3(1.0, 0.85, 0.58) * smoothstep(0.9975, 0.9982, near));
 		}
 	}
 	COLOR = c;

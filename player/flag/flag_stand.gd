@@ -34,7 +34,7 @@ uniform vec3 color : source_color = vec3(1.0);
 uniform float share = 1.0;
 uniform float alpha = 1.0;
 uniform float width = 0.09;
-const vec3 TRACK = vec3(0.13, 0.08, 0.17);
+const vec3 TRACK = vec3(0.011, 0.004, 0.02);
 const float SIDES = 14.0;
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;

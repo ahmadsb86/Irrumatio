@@ -70,7 +70,7 @@ const OUTLINE_SHADER := """
 shader_type spatial;
 render_mode unshaded, depth_draw_never, depth_test_inverted, shadows_disabled, skip_vertex_transform;
 stencil_mode read, write, compare_not_equal, 1;
-const vec3 INK = vec3(0.02, 0.035, 0.035);
+const vec3 INK = vec3(0.0002, 0.0006, 0.0006);
 const float WIDTH = 0.005;
 void vertex() {
 	vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -92,8 +92,8 @@ uniform vec2 pole_foot;
 uniform float world_size = 0.17;
 uniform float min_share = 0.045;
 uniform float max_share = 0.12;
-const vec3 INK = vec3(0.02, 0.035, 0.035);
-const vec3 POLE = vec3(0.95, 0.97, 0.95);
+const vec3 INK = vec3(0.0002, 0.0006, 0.0006);
+const vec3 POLE = vec3(0.89, 0.94, 0.89);
 const float OUTLINE = 0.055;
 varying float fade;
 void vertex() {

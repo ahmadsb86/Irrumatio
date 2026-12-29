@@ -5,7 +5,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 
 // Under full, or the sun would burn the facets out to one white.
-uniform float brightness = 0.58;
+uniform float brightness = 0.5;
 // Lifts the shaded side off the floors' purple.
 uniform vec3 shade_glow : source_color = vec3(0.63, 0.61, 0.77);
 uniform vec3 inside_low : source_color = vec3(0.86, 0.79, 0.8);
@@ -19,8 +19,8 @@ void vertex() {
 	float when = TIME * swell_speed + dot(MODEL_MATRIX[3].xyz, vec3(1.7, 2.3, 1.1));
 	float wave = sin(when + VERTEX.x * 4.0) * sin(when * 0.7 + VERTEX.y * 4.0 + VERTEX.z * 3.0);
 	VERTEX *= 1.0 + swell * (0.5 + 0.5 * wave);
-	// Vertex colours are sRGB, as in clay.tres.
-	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+	// Painted twice as light as they should look, like the teleport shapes.
+	COLOR.rgb = pow(COLOR.rgb, vec3(4.4));
 }
 
 void fragment() {

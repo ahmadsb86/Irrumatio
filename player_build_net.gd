@@ -18,7 +18,7 @@ var building_registry: Dictionary:
 	get:
 		return BuildWorld.of(get_tree()).registry
 
-var particle_scene: PackedScene = preload("res://HitParticles.tscn")
+const HIT_SCENE: PackedScene = preload("res://HitParticles.tscn")
 
 
 ## Server: false while this player may not build (Player: while stunned).
@@ -64,7 +64,7 @@ func _sender_owns_me() -> bool:
 
 @rpc("authority", "call_local", "unreliable")
 func play_hit_effects(pos: Vector3) -> void:
-	var p := particle_scene.instantiate() as Node3D
+	var p := HIT_SCENE.instantiate() as Node3D
 	get_tree().root.add_child(p)
 	p.global_position = pos
 
