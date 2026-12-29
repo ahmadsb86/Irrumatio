@@ -17,7 +17,7 @@ vec3 bend(vec2 foot, float up, float gust, float give) {
 	// The foot stands still and the top goes furthest, along a curve like a real stem's.
 	float reach = give * up * up / (up + 3.0);
 	float own = foot.x * 1.31 + foot.y * 0.77; // or a wood would nod as one
-	float lean = 0.055 * gust + 0.018 * sin(TIME * (1.5 + 0.3 * sin(own * 3.7)) + own) * (0.4 + gust);
+	float lean = 0.068 * gust + 0.018 * sin(TIME * (1.5 + 0.3 * sin(own * 3.7)) + own) * (0.4 + gust);
 	float aside = 0.014 * sin(TIME * 1.1 + own * 2.3) * (0.4 + gust);
 	vec2 push = (WIND * lean + vec2(-WIND.y, WIND.x) * aside) * reach;
 	return vec3(push.x, -dot(push, push) / max(2.0 * up, 0.1), push.y);
