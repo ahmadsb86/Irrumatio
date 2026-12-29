@@ -1,0 +1,136 @@
+class_name HandSway
+extends RefCounted
+
+## What keeps the first-person arm alive between and on top of its moves: it trails the
+## view as you look round, swings with your steps, floats in the air, gives on landing,
+## leans into a slide, shakes when you are hit, and breathes. Only the arm moves, never
+## the view. Read from the player, changes nothing in it. Owning peer only.
+
+## Everything turns about a point near the shoulder.
+const PIVOT := Vector3(0.3, -0.42, -0.15)
+## Radians the arm trails for each radian a second of looking, and at most.
+const LOOK_TRAIL := 0.016
+const LOOK_MOST := 0.085
+const LOOK_ROLL := 0.5
+## The tip of what is held trails a little later than the hand.
+const TIP_TRAIL := 0.02
+const TIP_MOST := 0.13
+## Metres run for one whole swing of the arm (two steps).
+const STRIDE := 1.75
+const BOB := Vector3(0.018, 0.012, 0.008)
+const BOB_ROLL := 0.022
+const LEAN := 0.0045
+const AIR_FLOAT := 0.0042
+const AIR_MOST := 0.028
+const JUMP_DIP := 0.016
+const LAND_DIP := 0.0052
+const LAND_MOST := 0.045
+const SLIDE_TILT := 0.3
+const SLIDE_SHIFT := Vector3(-0.045, -0.02, 0.035)
+const BREATH := 0.0028
+const BREATH_RATE := 1.5
+const STEP_MOST := 0.05
+## A hit taken throws the arm this far (metres) and turns it this much, a heavy one more.
+const HIT_SHIFT := 0.06
+const HIT_TURN := 0.3
+const HIT_HEAVY := 1.7
+
+var _player: Player
+var _look := AnimSpring.new(20.0, 0.8)
+var _tip := AnimSpring.new(15.0, 0.55)
+var _shift := AnimSpring.new(17.0, 0.6)
+var _lean := AnimSpring.new(11.0, 0.75)
+var _slide := AnimSpring.new(16.0, 0.65)
+## Knocks: hits given and taken, landings, presses.
+var _knock := AnimSpring.new(24.0, 0.45)
+var _knock_turn := AnimSpring.new(22.0, 0.42)
+var _last_look := Vector2.ZERO
+var _steps := 0.0
+var _bob := 0.0
+var _clock := 0.0
+var _was_on_floor := true
+var _fall := 0.0
+var _started := false
+var _stun := 0.0
+
+
+func _init(player: Player) -> void:
+	_player = player
+
+
+## A knock: about how far (metres, view axes) and how much turn (radians) at its most.
+func knock(shift: Vector3, turning: Vector3) -> void:
+	_knock.kick(shift)
+	_knock_turn.kick(turning)
+
+
+func tick(delta: float) -> void:
+	_clock += delta
+	if _player == null or _player.movement == null or delta <= 0.0:
+		return
+	_tick_look(delta)
+	var velocity := _player.global_basis.inverse() * _player.velocity
+	if _player.stun_left > _stun:
+		_take_hit(velocity.normalized())
+	_stun = _player.stun_left
+	var on_floor := _player.movement.on_floor()
+	var sliding := _player.movement.slide.active
+	var speed := _player.movement.measured_speed
+	var stepping := clampf(speed / PlayerMovement.SPEED, 0.0, 1.2) if on_floor and not sliding else 0.0
+	_bob = lerpf(_bob, stepping, 1.0 - exp(-12.0 * delta))
+	_steps = fmod(_steps + minf(speed * delta / STRIDE, STEP_MOST) * TAU, TAU)
+	_lean.tick(Vector3(velocity.z * 0.5, 0.0, -velocity.x) * LEAN, delta)
+	_slide.tick(Vector3.RIGHT if sliding else Vector3.ZERO, delta)
+	if on_floor != _was_on_floor:
+		if on_floor:
+			var give := minf(-_fall * LAND_DIP, LAND_MOST)
+			knock(Vector3(0.0, -give, give * 0.3), Vector3(-give * 1.6, 0.0, give * 0.8))
+		elif velocity.y > 0.0:
+			knock(Vector3(0.0, -JUMP_DIP, 0.0), Vector3(-0.03, 0.0, 0.0))
+	_was_on_floor = on_floor
+	_fall = minf(velocity.y, 0.0) if not on_floor else 0.0
+	var float_up := 0.0 if on_floor else clampf(-velocity.y * AIR_FLOAT, -AIR_MOST, AIR_MOST)
+	_shift.tick(Vector3(0.0, float_up, 0.0), delta)
+	_knock.tick(Vector3.ZERO, delta)
+	_knock_turn.tick(Vector3.ZERO, delta)
+
+
+# Thrown against the way the hit sends the body: the arm is left behind.
+func _take_hit(way: Vector3) -> void:
+	var hard := HIT_HEAVY if _player.stun_heavy else 1.0
+	knock(-way * HIT_SHIFT * hard + Vector3(0.0, -0.02, 0.0), Vector3(-way.z, way.x * 0.5, way.x) * HIT_TURN * hard)
+
+
+## The pose with all of it on top. `calm` 0..1 quiets the steps and breath (in a swing).
+func on(pose: HandPose, calm: float) -> HandPose:
+	var loose := 1.0 - calm
+	var side := sin(_steps)
+	var steps := Vector3(side * BOB.x, -cos(_steps * 2.0) * BOB.y, side * side * BOB.z) * _bob * loose
+	var breath := Vector3(cos(_clock * BREATH_RATE * 0.5) * 0.5, sin(_clock * BREATH_RATE), 0.0) * BREATH * loose
+	var slid := _slide.value.x
+	var turning := Vector3(
+		_look.value.x + _knock_turn.value.x + _lean.value.x,
+		_look.value.y + _knock_turn.value.y,
+		_look.value.y * LOOK_ROLL + _knock_turn.value.z + _lean.value.z * 3.0 + slid * SLIDE_TILT
+	)
+	turning.z += side * BOB_ROLL * _bob * loose
+	var shift := steps + breath + _shift.value + _knock.value + SLIDE_SHIFT * slid
+	var out := pose.swung(_turn(turning), PIVOT, shift)
+	return out.swung(_turn(_tip.value * lerpf(1.0, 0.3, calm)), out.at, Vector3.ZERO)
+
+
+func _tick_look(delta: float) -> void:
+	var look := Vector2(_player.camera.rotation.x, _player.rotation.y)
+	if not _started:
+		_last_look = look
+		_started = true
+	var rate := Vector2(look.x - _last_look.x, angle_difference(_last_look.y, look.y)) / delta
+	_last_look = look
+	var trail := Vector3(-rate.x, -rate.y, 0.0)
+	_look.tick((trail * LOOK_TRAIL).limit_length(LOOK_MOST), delta)
+	_tip.tick((trail * TIP_TRAIL).limit_length(TIP_MOST), delta)
+
+
+static func _turn(turning: Vector3) -> Quaternion:
+	var angle := turning.length()
+	return Quaternion(turning / angle, angle) if angle > 0.00001 else Quaternion.IDENTITY

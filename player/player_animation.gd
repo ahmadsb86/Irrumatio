@@ -22,24 +22,24 @@ func _init(p_player: Player) -> void:
 
 ## Owning peer, every physics frame after movement.
 func update_owned() -> void:
-	var playback := player.playback
-	var velocity := player.velocity
-	var local_dir: Vector3 = velocity.rotated(Vector3.UP, -player.rotation.y)
+	var movement := player.movement
+	player.playback.travel(state_for(player.velocity, player.rotation.y, movement.on_floor(), movement.slide.active))
+	player.playback_path = player.playback.get_current_node()
 
-	if not player.movement.on_floor():
-		playback.travel("jump_start" if velocity.y > 0 else "jump_idle")
-	elif player.movement.slide.active:
-		playback.travel("jump_idle")
-	elif velocity.length() > 0.1:
-		# Directional movement from the velocity in the player's own frame.
-		if abs(local_dir.x) > abs(local_dir.z):
-			playback.travel("right" if local_dir.x > 0 else "left")
-		else:
-			playback.travel("back" if local_dir.z > 0 else "forward")
-	else:
-		playback.travel("idle")
 
-	player.playback_path = playback.get_current_node()
+## The state a body moving like this is in.
+static func state_for(velocity: Vector3, yaw: float, on_floor: bool, sliding: bool) -> String:
+	if not on_floor:
+		return "jump_start" if velocity.y > 0 else "jump_idle"
+	if sliding:
+		return "jump_idle"
+	if velocity.length() <= 0.1:
+		return "idle"
+	# Directional movement from the velocity in the player's own frame.
+	var local_dir := velocity.rotated(Vector3.UP, -yaw)
+	if absf(local_dir.x) > absf(local_dir.z):
+		return "right" if local_dir.x > 0 else "left"
+	return "back" if local_dir.z > 0 else "forward"
 
 
 ## Other peers, every physics frame: play the synced state and follow the
