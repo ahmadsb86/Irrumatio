@@ -430,7 +430,9 @@ def drape(outline, land, colours, lift, tone=SHADOW):
     out, tint = [], []
     # Under the arena even shadows stay faint: nothing there may look like a tile.
     middle = land[near].mean(1)
-    faint = smooth(38, 14, from_arena(middle[:, 0], middle[:, 2]))
+    faint = smooth(50, 20, from_arena(middle[:, 0], middle[:, 2]))
+    # And on steep flanks they would smear into long stains.
+    faint = np.maximum(faint, smooth(0.86, 0.7, build.normals_of(land[near])[:, 1]))
     for t, pale in zip(near, faint):
         if pale > 0.95:
             continue

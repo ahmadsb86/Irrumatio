@@ -27,7 +27,7 @@ module bed(z0, z1, at0, at1, r0, r1, walls, seed, dip, loose) {
 		[for (i = [0:n - 1]) ring(0, 0.98, i)],
 		[for (i = [0:n - 1]) ring(0.5 + own[i] * 0.22, luck[i] > 0.7 ? 1.06 : 1, i)],
 		[for (i = [0:n - 1]) ring(1 - wear * (luck[i] < 0.25 ? 2.2 : 1), luck[i] < 0.25 ? 0.9 : 0.98, i)],
-		[for (i = [0:n - 1]) ring(1, luck[i] < 0.25 ? 0.78 : 0.9, i)],
+		[for (i = [0:n - 1]) ring(1, luck[i] < 0.25 ? 0.82 : 0.94, i)],
 		[[at0[0], at0[1], z0 + dip * at0[0]], [at1[0], at1[1], z1 + dip * at1[0]]]);
 	polyhedron(points = points, faces = concat(
 		[for (j = [0:2]) for (i = [0:n - 1]) let (a = j * n + i, b = j * n + (i + 1) % n)
