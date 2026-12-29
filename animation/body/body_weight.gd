@@ -8,21 +8,32 @@ extends RefCounted
 const PART := BodyPose.Part
 ## Lean (radians) for each unit a second, and for each it is gaining.
 const LEAN := 0.02
-const LEAN_GAIN := 0.05
+const LEAN_GAIN := 0.075
+## Running backward the body still leans over its toes, by this share.
+const LEAN_BACKWARD := -0.6
+## Dropping from a run to less than this (units a second) is a stop: the knees give.
+const STOP_FROM := 4.0
+const STOP_TO := 1.5
+const STOP_DIP := 0.055
 const LEAN_MOST := 0.5
 const SQUASH_LAND := 0.055
 const SQUASH_MOST := 0.24
 const DIP_LAND := 0.035
 const DIP_MOST := 0.16
 const STRETCH_JUMP := 0.13
-const LOOK_HEAD := 0.75
-const LOOK_BACK := 0.3
+## How a look up or down is shared out, and how much a look down moves the hand aside.
+const LOOK_HEAD := 0.65
+const LOOK_BACK := 0.28
+const LOOK_HIPS := 0.07
+const LOOK_HAND := Vector3(-0.1, -0.12, 0.0)
 const TRAIL_RATE := 7.0
 
 ## How far up the player looks (radians).
 var look := 0.0
 var _player: Player
 var _clock := 0.0
+var _fast := false
+var _look := AnimSpring.new(24.0, 0.75)
 ## The velocity, following slowly: how far ahead the real one is shows what changes.
 var _trail := Vector3.ZERO
 var _yaw := 0.0
@@ -42,7 +53,7 @@ func _init(player: Player) -> void:
 func start() -> void:
 	_trail = Vector3.ZERO
 	_yaw = _player.rotation.y
-	for spring: AnimSpring in [_lean, _squash, _dip, _head, _arms, _hurt]:
+	for spring: AnimSpring in [_look, _lean, _squash, _dip, _head, _arms, _hurt]:
 		spring.stop()
 	_squash.kick(Vector3(0.12, 0.0, 0.0))
 
@@ -64,8 +75,15 @@ func add(pose: BodyPose, velocity: Vector3, air: float, slide: float, delta: flo
 	_trail = _trail.lerp(velocity, 1.0 - exp(-TRAIL_RATE * delta))
 	var gain := velocity - _trail
 	var push := Vector3(velocity.x, 0.0, velocity.z) * LEAN * (1.0 - air) * (1.0 - slide)
+	if push.z < 0.0:
+		push.z *= LEAN_BACKWARD
 	push += Vector3(gain.x, 0.0, gain.z) * LEAN_GAIN * (1.0 - slide)
 	push = push.limit_length(LEAN_MOST)
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if _fast and speed < STOP_TO:
+		_dip.kick(Vector3(0.0, -STOP_DIP, 0.0))
+	_fast = speed > (STOP_TO if _fast else STOP_FROM)
+	var seen := _look.tick(Vector3(look, 0.0, 0.0), delta).x
 	var turn := angle_difference(_yaw, _player.rotation.y) / delta
 	_yaw = _player.rotation.y
 	_lean.tick(Vector3(push.z, 0.0, -push.x), delta)
@@ -79,13 +97,14 @@ func add(pose: BodyPose, velocity: Vector3, air: float, slide: float, delta: flo
 	# Leaning turns the whole body about its feet.
 	var tilt := _lean.value
 	p[PART.HIPS] += Vector3(-tilt.z, 0.0, tilt.x) * 0.35 + _dip.value
-	p[PART.HIPS_TURN] += tilt * 0.5 + hurt * 0.25
-	p[PART.SPINE_TURN] += tilt * 0.3 + hurt * 0.4 + Vector3(-look * LOOK_BACK * 0.5, _head.value.y * 0.3, 0.0)
-	p[PART.CHEST_TURN] += tilt * 0.2 + hurt * 0.45 + Vector3(-look * LOOK_BACK * 0.5, _head.value.y * 0.3, 0.0)
-	p[PART.HEAD_TURN] += _head.value + hurt * 1.2 + Vector3(-look * LOOK_HEAD, 0.0, 0.0)
+	p[PART.HIPS_TURN] += tilt * 0.5 + hurt * 0.25 + Vector3(-seen * LOOK_HIPS, 0.0, 0.0)
+	p[PART.SPINE_TURN] += tilt * 0.3 + hurt * 0.4 + Vector3(-seen * LOOK_BACK * 0.5, _head.value.y * 0.3, 0.0)
+	p[PART.CHEST_TURN] += tilt * 0.2 + hurt * 0.45 + Vector3(-seen * LOOK_BACK * 0.5, _head.value.y * 0.3, 0.0)
+	p[PART.HEAD_TURN] += _head.value + hurt * 0.35 + Vector3(-seen * LOOK_HEAD, 0.0, 0.0)
 	var loose := Vector3(_arms.value.x, _arms.value.y, _arms.value.z)
 	p[PART.HAND_L] += loose + Vector3(absf(hurt.x) * 0.25, hurt.x * -0.3, hurt.x * 0.2)
 	p[PART.HAND_R] += loose * 0.7 + Vector3(-absf(hurt.x) * 0.25, hurt.x * -0.3, hurt.x * 0.2)
+	p[PART.HAND_R] += LOOK_HAND * maxf(-seen, 0.0)
 	if _player.is_stunned():
 		var daze := minf(_player.stun_left * 4.0, 1.0) * (1.0 if _player.stun_heavy else 0.4)
 		p[PART.HEAD_TURN] += Vector3(0.2 + sin(_clock * 13.0) * 0.16, 0.0, cos(_clock * 13.0) * 0.2) * daze
@@ -102,6 +121,9 @@ func take_hit(place: Transform3D) -> void:
 	from = from.normalized() if from.length() > 0.01 else Vector3.BACK
 	var hard := 0.62 if _player.stun_heavy else 0.36
 	_hurt.kick(Vector3(-from.z, from.x * 0.5 + (0.6 if _player.stun_heavy else 0.2), from.x) * hard)
+	# The heavy head and the arms are left behind, then whip after the chest.
+	_head.kick(Vector3(from.z, 0.0, -from.x) * hard * 0.9)
+	_arms.kick((from * 0.14 + Vector3.UP * 0.08) * hard / 0.36)
 	_squash.kick(Vector3(-0.1 * hard / 0.36, 0.0, 0.0))
 	_dip.kick(Vector3(-from.x, -0.5, -from.z) * 0.12)
 
