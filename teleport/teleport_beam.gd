@@ -2,16 +2,16 @@ class_name TeleportBeam
 extends MeshInstance3D
 
 ## The light between the tips of two connected teleport markers, and the glowing
-## core at a tip: a core is a beam with no length, so the two always match. A
-## white-hot rod that widens into the core at both ends, wrapped in a halo of the
+## core at a tip: a core is a beam with no length, so the two always match. A thin,
+## warm rod that widens into the core at both ends, wrapped in a halo of the
 ## team's colour. The rod is solid and the halo is one flat colour lying behind
 ## it, so any number of beams meet in a core without a seam, whatever the drawing
 ## order. Purely visual, every peer; no collision.
 
 const WORLD_RENDER_LAYER := 1
 const FLASH_TIME := 0.4
-## Widest the halo gets round a core (REACH in its shader).
-const HALO := 0.15
+## Widest the halo gets round a core (REACH * GROW_MOST in the shaders).
+const HALO := 0.33
 const SEGMENTS := 10
 ## Rings along the widening part of each end, and round each end's cap.
 const FLARE_RINGS := 8
@@ -25,8 +25,9 @@ uniform float run = 0.0;
 uniform float lit = 1.0;
 uniform float strength = 1.0;
 uniform float kick = 0.0;
+const vec3 WARM = vec3(1.0, 0.84, 0.56);
 const float CORE = 0.043;
-const float ROD = 0.011;
+const float ROD = 0.0085;
 const float FLARE = 0.26;
 // The rings of each end cover this much, past the emblem's arms.
 const float END = 0.36;
@@ -44,7 +45,7 @@ float pulse_at(float z) {
 }
 float width_at(float z, float gap) {
 	float rod = max(ROD * (1.0 + 0.35 * pulse_at(z) + 0.8 * kick), gap * THINNEST);
-	return mix(rod, max(CORE, rod), flare_at(z));
+	return mix(rod, max(CORE * grown_at(gap), rod), flare_at(z));
 }
 float pull_at(float z, float gap) {
 	return min(PULL * (1.0 - smoothstep(0.19, END, min(z, run - z))), gap * 0.5);
@@ -69,7 +70,7 @@ void vertex() {
 }
 void fragment() {
 	float facing = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
-	vec3 hot = mix(color, vec3(1.0), smoothstep(0.1, 0.72, facing));
+	vec3 hot = mix(mix(color, WARM, 0.35), WARM, smoothstep(0.1, 0.72, facing));
 	vec3 cold = color * (0.1 + 0.3 * facing * facing);
 	ALBEDO = mix(cold, hot, max(lit, kick));
 #ifdef SEE_THROUGH
@@ -89,8 +90,9 @@ const float REACH = 0.15;
 varying vec3 at;
 varying vec3 eye;
 void vertex() {
-	at = VERTEX * REACH + vec3(0.0, 0.0, UV.x * run);
 	eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	vec3 tip = vec3(0.0, 0.0, UV.x * run);
+	at = VERTEX * REACH * grown_at(distance(eye, tip)) + tip;
 	VERTEX = (MODELVIEW_MATRIX * vec4(at, 1.0)).xyz;
 }
 void fragment() {
@@ -104,11 +106,11 @@ void fragment() {
 	float flare = flare_at(z);
 	float width = width_at(z, gap);
 	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
-	float reach = max(mix(0.06, REACH, flare), width * 3.0);
+	float reach = max(mix(0.07, REACH * grown_at(gap), flare), width * 3.0);
 	float soft = max(1.0 - off / reach, 0.0);
-	float glow = soft * soft * mix(0.5 + 0.25 * pulse_at(z), 0.6 + 0.2 * breath, flare);
-	float sheath = 0.9 * (1.0 - smoothstep(width * 0.9, width * mix(2.4, 1.35, flare), off));
-	ALBEDO = mix(color, vec3(1.0), 0.5 * kick);
+	float glow = soft * soft * mix(0.45 + 0.2 * pulse_at(z), 0.4 + 0.15 * breath, flare);
+	float sheath = 0.8 * (1.0 - smoothstep(width * 0.9, width * mix(2.4, 1.35, flare), off));
+	ALBEDO = mix(color, WARM, max(0.45 * flare, 0.6 * kick));
 	ALPHA = clamp(max(glow, sheath) + soft * kick * 0.4, 0.0, 1.0) * max(lit, kick) * strength * seen_from(gap);
 	vec4 view = VIEW_MATRIX * MODEL_MATRIX * vec4(eye + look * (gap - pull_at(z, gap)), 1.0);
 	vec4 clip = PROJECTION_MATRIX * vec4(view.xyz, 1.0);

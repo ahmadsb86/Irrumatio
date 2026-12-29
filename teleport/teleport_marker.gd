@@ -1,46 +1,43 @@
 class_name TeleportMarker
 extends Node3D
 
-## A teleport piece standing on its floor, a sibling of the flag: the glowing mark
-## on the tile (TeleportTileFx), a slim pale pole and, at the tip, its shape as a
-## solid that faces every viewer (TeleportEmblem) round a glowing core. Beams run
-## from tip to tip and melt into the cores. The origin is the floor cell. Purely
-## visual, every peer; no collision.
+## A teleport piece standing on its floor, a sibling of the flag: its shape pressed
+## into the tile (TeleportTileFx), a clay post on a stone foot and, at the tip, a
+## glowing core with the shape round it as a solid that faces every viewer
+## (TeleportEmblem). Beams run from tip to tip and melt into the cores. The origin is
+## the floor cell. Purely visual, every peer; no collision.
 
 const WORLD_RENDER_LAYER := 1
 ## The core's middle. The next floor up starts at 0.9 m and the shapes reach 0.15 m.
 const TIP_HEIGHT := 0.74
-const POLE_RADIUS := 0.012
-const FOOT_RADIUS := 0.045
-const FOOT_TOP_RADIUS := 0.018
-const FOOT_HEIGHT := 0.018
-const POLE_SEGMENTS := 10
+const POST: ArrayMesh = preload("res://models/teleport_post.obj")
 const POP_TIME := 0.25
 const FLASH_TIME := 0.45
 ## How small a piece just placed starts.
 const POP_FROM := 0.2
 
-const POLE_SHADER := """
-render_mode diffuse_lambert_wrap, specular_disabled;
-uniform vec3 color : source_color = vec3(1.0);
+const POST_SHADER := """
+render_mode diffuse_lambert_wrap, specular_disabled, depth_draw_always;
 uniform float height = 0.74;
 uniform float strength = 1.0;
-const float RADIUS = 0.012;
+const float RADIUS = 0.026;
 // Far away it keeps more than a pixel.
 const float THINNEST = 0.0013;
 varying float seen;
 void vertex() {
-	vec3 foot = MODEL_MATRIX[3].xyz;
-	vec3 nearest = foot + vec3(0.0, clamp(CAMERA_POSITION_WORLD.y - foot.y, 0.0, height), 0.0);
-	float gap = distance(CAMERA_POSITION_WORLD, nearest);
-	seen = seen_from(gap);
-	VERTEX.xz *= max(gap * THINNEST / RADIUS, 1.0);
+	COLOR.rgb = clay_of(COLOR.rgb);
+	seen = 1.0;
+	if (!IN_SHADOW_PASS) {
+		vec3 foot = MODEL_MATRIX[3].xyz;
+		vec3 nearest = foot + vec3(0.0, clamp(CAMERA_POSITION_WORLD.y - foot.y, 0.0, height), 0.0);
+		float gap = distance(CAMERA_POSITION_WORLD, nearest);
+		seen = seen_from(gap);
+		VERTEX.xz *= max(gap * THINNEST / RADIUS, 1.0);
+	}
 }
 void fragment() {
-	// Partly its own light, so it stays pale on the unlit side.
-	ALBEDO = color * 0.4;
-	EMISSION = color * 0.7;
-	ROUGHNESS = 0.6;
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
 #ifdef SEE_THROUGH
 	ALPHA = strength * seen;
 #else
@@ -51,12 +48,11 @@ void fragment() {
 }
 """
 
-static var _pole_shaders: Dictionary[bool, Shader] = {}
-static var _pole_looks: Dictionary[float, ShaderMaterial] = {}
-static var _poles: Dictionary[String, ArrayMesh] = {}
+static var _post_shaders: Dictionary[bool, Shader] = {}
+static var _post_looks: Dictionary[float, ShaderMaterial] = {}
 
 var _tile: TeleportTileFx
-var _pole := MeshInstance3D.new()
+var _post := MeshInstance3D.new()
 var _emblem: TeleportEmblem
 var _core: TeleportBeam
 var _flash: Tween
@@ -65,11 +61,11 @@ var _flash: Tween
 static func make(kind: String, color: Color) -> TeleportMarker:
 	var marker := TeleportMarker.new()
 	marker._tile = TeleportTileFx.make(kind, color)
-	marker._pole.mesh = _pole_mesh(kind)
-	marker._pole.layers = WORLD_RENDER_LAYER
+	marker._post.mesh = POST
+	marker._post.layers = WORLD_RENDER_LAYER
 	marker._emblem = TeleportEmblem.make(kind, color)
 	marker._core = TeleportBeam.make_core(color)
-	for part: Node3D in [marker._tile, marker._pole, marker._emblem, marker._core]:
+	for part: Node3D in [marker._tile, marker._post, marker._emblem, marker._core]:
 		marker.add_child(part)
 	marker._emblem.position.y = TIP_HEIGHT
 	marker._core.position.y = TIP_HEIGHT
@@ -91,7 +87,8 @@ func set_look(linked: bool, strength := 1.0) -> void:
 	_tile.set_look(linked, strength)
 	_emblem.set_look(linked, strength)
 	_core.set_look(linked, strength)
-	_pole.material_override = _pole_look(strength)
+	_post.material_override = _post_look(strength)
+	_post.cast_shadow = TeleportEmblem.shadow_of(strength)
 
 
 ## A piece just placed grows out of its tile.
@@ -117,38 +114,17 @@ func _set_kick(amount: float) -> void:
 
 
 func _set_grown(share: float) -> void:
-	_pole.scale.y = share
+	_post.scale.y = share
 	for part: Node3D in [_emblem, _core]:
 		part.position.y = TIP_HEIGHT * share
 		part.scale = Vector3.ONE * share
 
 
-static func _pole_look(strength: float) -> ShaderMaterial:
-	if not _pole_looks.has(strength):
+static func _post_look(strength: float) -> ShaderMaterial:
+	if not _post_looks.has(strength):
 		var look := ShaderMaterial.new()
-		look.shader = TeleportEmblem.shader_of(_pole_shaders, POLE_SHADER, strength < 1.0)
-		look.set_shader_parameter("color", FlagModel.POLE_COLOR)
+		look.shader = TeleportEmblem.shader_of(_post_shaders, POST_SHADER, strength < 1.0)
 		look.set_shader_parameter("height", TIP_HEIGHT)
 		look.set_shader_parameter("strength", strength)
-		_pole_looks[strength] = look
-	return _pole_looks[strength]
-
-
-static func _pole_mesh(kind: String) -> ArrayMesh:
-	if not _poles.has(kind):
-		var st := SurfaceTool.new()
-		_add_cylinder(st, POLE_RADIUS, POLE_RADIUS, TIP_HEIGHT - TeleportEmblem.stem_of(kind))
-		_add_cylinder(st, FOOT_TOP_RADIUS, FOOT_RADIUS, FOOT_HEIGHT)
-		_poles[kind] = st.commit()
-	return _poles[kind]
-
-
-static func _add_cylinder(st: SurfaceTool, top: float, bottom: float, height: float) -> void:
-	var part := CylinderMesh.new()
-	part.top_radius = top
-	part.bottom_radius = bottom
-	part.height = height
-	part.radial_segments = POLE_SEGMENTS
-	part.rings = 0
-	part.cap_bottom = false
-	st.append_from(part, 0, Transform3D(Basis.IDENTITY, Vector3.UP * height * 0.5))
+		_post_looks[strength] = look
+	return _post_looks[strength]
