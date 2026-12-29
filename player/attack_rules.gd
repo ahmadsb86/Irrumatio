@@ -2,7 +2,7 @@ class_name AttackRules
 extends RefCounted
 
 ## Light and heavy swings. Left click is a light swing (a stab,
-## ViewmodelMotion), right click a heavy one (a sweeping slice, SWING_ANIM). A
+## ViewmodelMotion), right click a heavy one (a sweeping cut). A
 ## heavy swing takes longer to recover (HEAVY_COOLDOWN)
 ## and breaks a build in one hit; a light swing needs two hits on a build (the
 ## first tints it, BuildFx.mark_damaged). Every hit stuns its target for
@@ -20,8 +20,6 @@ const STUN_TIME := 0.5
 ## Server: heavy swings closer together than this share of HEAVY_COOLDOWN are
 ## refused (network jitter can bunch two honest swings a little).
 const SERVER_COOLDOWN_SHARE := 0.8
-## The hand animation state the heavy swing (and the throw) plays; ViewmodelClips trims it.
-const SWING_ANIM := "slice"
 
 
 static func cooldown(heavy: bool) -> float:

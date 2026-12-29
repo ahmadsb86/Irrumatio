@@ -184,7 +184,7 @@ func _release_throw() -> void:
 	var power := BatThrow.charge_fraction(_charge_time)
 	cancel_charge()
 	last_attack_ms = Time.get_ticks_msec()
-	player.hand_cam_playback.travel(AttackRules.SWING_ANIM)  # the arm whips forward
+	player.held_items.motion.play_throw()
 	if _charge_item == HeldItems.SMOKE:
 		player._throw_smoke(power)
 	elif _charge_item == HeldItems.IMPULSE:
@@ -201,7 +201,7 @@ func _try_swing(heavy: bool) -> void:
 func _swing(heavy: bool) -> void:
 	# Fists reuse the bat swing; HeldItems already hides the bat once it is thrown.
 	if heavy:
-		player.hand_cam_playback.travel(AttackRules.SWING_ANIM)  # a big sweep
+		player.held_items.motion.play_heavy()  # a big sweep
 	else:
 		player.held_items.motion.play_stab()  # a quick poke
 	_can_attack = false

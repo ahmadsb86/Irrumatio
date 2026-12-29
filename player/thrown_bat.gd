@@ -26,6 +26,13 @@ const MODEL_SCALE := 1.0 / 3.0
 ## The bat model's pivot is its handle; spin it about its middle instead
 ## (BatItem.tscn units, before MODEL_SCALE).
 const MODEL_MIDDLE := 0.37
+## It is seen leaving the hand and joins its true path within this long (seconds), from at
+## most this far off it (metres), its tip this much to the side (radians). Looks only.
+const JOIN_TIME := 0.1
+const JOIN_MOST := 0.4
+const JOIN_TILT := -0.6
+## The thrower's own hand as it lets go, in its camera's frame.
+const OWN_HAND := Vector3(0.13, -0.03, -0.3)
 const LINGER_TIME := 0.1  # a stopped bat vanishes almost at once
 const MAX_FLIGHT_TIME := 6.0
 ## A player's body, from its origin: the axis of a vertical capsule (around
@@ -41,6 +48,9 @@ var _checks_players := false
 var _velocity := Vector3.ZERO
 var _age := 0.0
 var _spinner: Node3D
+## Carries the spinner from the hand onto the path.
+var _joiner := Node3D.new()
+var _from_hand := Vector3.ZERO
 
 
 ## Every peer: start flying from `origin`. `checks_players` only on the server.
@@ -53,7 +63,8 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	if velocity.length() > 0.01 and absf(velocity.normalized().dot(Vector3.UP)) < 0.99:
 		look_at(origin + velocity, Vector3.UP)
 	_spinner = Node3D.new()
-	add_child(_spinner)
+	add_child(_joiner)
+	_joiner.add_child(_spinner)
 	var model := BAT_SCENE.instantiate() as Node3D
 	model.scale = Vector3.ONE * MODEL_SCALE
 	model.position = Vector3.DOWN * MODEL_MIDDLE * MODEL_SCALE
@@ -61,6 +72,8 @@ func launch(thrower: Player, origin: Vector3, velocity: Vector3, checks_players:
 	for mesh: Node in model.find_children("*", "MeshInstance3D"):
 		(mesh as MeshInstance3D).layers = WORLD_RENDER_LAYER
 		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_from_hand = (to_local(_hand_of(thrower))).limit_length(JOIN_MOST)
+	_join()
 	flying = true
 
 
@@ -81,6 +94,7 @@ func _physics_process(delta: float) -> void:
 			hit_player.emit(target, _velocity, from)
 			return
 	global_position = end
+	_join()
 	_spinner.rotate_object_local(Vector3.RIGHT, -SPIN_SPEED * delta)
 	if not wall.is_empty() or end.y < PlayerMovement.RESPAWN_Y or _age > MAX_FLIGHT_TIME:
 		flying = false
@@ -92,11 +106,26 @@ func _physics_process(delta: float) -> void:
 				landed.emit(end)
 
 
+func _join() -> void:
+	var left := 1.0 - smoothstep(0.0, 1.0, minf(_age / JOIN_TIME, 1.0))
+	_joiner.position = _from_hand * left
+	_joiner.rotation.z = JOIN_TILT * left
+
+
+func _hand_of(thrower: Player) -> Vector3:
+	if thrower.held_items:
+		return thrower.camera.global_transform * OWN_HAND
+	var body := thrower.animation.body if thrower.animation else null
+	return body.hand_at() if body else global_position
+
+
 ## Every peer: the server says the bat stops here. It shows there for a
 ## blink (LINGER_TIME), or not at all if it fell out of the arena.
 func rest_at(pos: Vector3) -> void:
 	flying = false
 	global_position = pos
+	_age = JOIN_TIME
+	_join()
 	if pos.y < PlayerMovement.RESPAWN_Y:
 		queue_free()
 		return

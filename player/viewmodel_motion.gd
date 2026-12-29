@@ -9,7 +9,10 @@ extends RefCounted
 ## when it began, place and speed both, is carried along and fades within a few
 ## hundredths of a second. Swings that meet something stop there for a blink and
 ## make the time up in the follow-through, so no cooldown changes.
-## Visual only and not synced. Owning peer only; never sends RPCs.
+## Visual only; `made` tells PlayerAnimation, which shows it to the others. Owning peer only; never sends RPCs.
+
+## The hand began a move that others see too.
+signal made(move: BodyMotion.Move)
 
 enum Move { REST, STAB, HEAVY, THROW, RISE, TOSS, LOWER, SMALL }
 
@@ -57,9 +60,8 @@ var _stop_left := 0.0
 var _stopped := 0.0
 var _contact := 0.0
 var _hits := false
-var _seen_attack := -1
-var _seen_cell: Variant = null
-var _was_drawn := 0.0
+## A throw is being held back.
+var _drawing := false
 ## The hand before its sway, last frame, and how fast it went.
 var _out: HandPose
 var _speed := Vector3.ZERO
@@ -107,12 +109,14 @@ func play_stab() -> void:
 	_since_stab = 0.0
 	var clip := HandMoves.stab(_home(), _nth % 3) if _has_bat else HandMoves.punch(_home(), _nth % 2 == 1)
 	_strike(Move.STAB, clip, HandMoves.LIGHT_CONTACT, STOP_LIGHT)
+	made.emit(BodyMotion.Move.LIGHT)
 
 
 func play_heavy() -> void:
 	_swap()
 	var clip := HandMoves.cut(_home()) if _has_bat else HandMoves.haymaker(_home())
 	_strike(Move.HEAVY, clip, HandMoves.HEAVY_CONTACT, STOP_HEAVY)
+	made.emit(BodyMotion.Move.HEAVY)
 
 
 ## What was held has just left the hand.
@@ -121,14 +125,26 @@ func play_throw() -> void:
 	if _model:
 		_model.visible = false
 	_start(Move.THROW, HandMoves.throw(_home()), CARRY_SWING)
+	_drawing = false
+	made.emit(BodyMotion.Move.THROW)
 
 
 func play_drop() -> void:
 	_start(Move.SMALL, HandMoves.drop(_home()), CARRY_SWING)
+	made.emit(BodyMotion.Move.PLACE)
 
 
 func play_place() -> void:
 	_start(Move.SMALL, HandMoves.place(_home()), CARRY_SWING)
+	made.emit(BodyMotion.Move.PLACE)
+
+
+## A piece was asked for. Building right as the tool comes out, that move is enough here.
+func play_build() -> void:
+	if is_equipping():
+		made.emit(BodyMotion.Move.PLACE)
+	else:
+		play_place()
 
 
 func is_equipping() -> bool:
@@ -145,32 +161,16 @@ func is_throwing() -> bool:
 
 ## Call once per rendered frame.
 func tick(delta: float) -> void:
-	_watch()
+	var drawing := _windup.amount > 0.0
+	if drawing != _drawing and _move != Move.THROW:
+		_drawing = drawing
+		made.emit(BodyMotion.Move.DRAW if drawing else BodyMotion.Move.NONE)
 	var left := delta
 	while left > 0.0:
 		var step := minf(left, LONGEST_STEP)
 		_step(step)
 		left -= step
 	_draw(delta)
-
-
-# Heavy swings, throws and builds are told by what the player's other parts show.
-func _watch() -> void:
-	if _player == null or _player.player_input == null:
-		return
-	var attack := _player.player_input.last_attack_ms
-	if attack != _seen_attack:
-		_seen_attack = attack
-		if _was_drawn > 0.0 or _item in [HeldItems.SMOKE, HeldItems.IMPULSE]:
-			play_throw()
-		elif _since_stab > 0.0:
-			play_heavy()
-	_was_drawn = _windup.amount
-	var cell: Variant = _player.build_controller._sent_cell
-	if cell != _seen_cell:
-		_seen_cell = cell
-		if cell != null and _item == HeldItems.BUILD and not is_equipping():
-			play_place()
 
 
 func _step(delta: float) -> void:

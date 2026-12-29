@@ -40,20 +40,17 @@ var _respawn_round := 0
 @export var sync_position: Vector3
 @export var sync_velocity: Vector3
 @export var sync_rotation: float
+# Only for looks, so others see it (PlayerAnimation): what is held, the latest move, the look up or down.
+@export var sync_item := 0
+@export var sync_act := 0
+@export var sync_look := 0.0
 
 @onready var camera: Camera3D = $Camera3D
 @onready var body_mesh: Node3D = $Dummy
 @onready var build_ray: RayCast3D = $Camera3D/BuildRayCast
 @onready var hud: CanvasLayer = $HUD
 
-# Animation control
-const STATE_MACHINE_PLAYBACK := "parameters/StateMachine/playback"
-# Use the full path through the BlendTree to the StateMachine
-@onready var playback: AnimationNodeStateMachinePlayback = $Dummy/AnimationTree.get(STATE_MACHINE_PLAYBACK)
-@onready var hand_cam_tree: AnimationTree = $HUD/SubViewportContainer/SubViewport/HandCam/AnimationTree
-@onready var hand_cam_playback: AnimationNodeStateMachinePlayback = hand_cam_tree.get(STATE_MACHINE_PLAYBACK)
-
-# Variable to sync animation state across network
+# How the body moves (PlayerAnimation.state_for), synced
 @export var playback_path: String
 
 
@@ -77,9 +74,7 @@ func _ready() -> void:
 		teleport_aim = TeleportAim.new(self)
 		held_items = HeldItems.new($HUD/SubViewportContainer/SubViewport/HandCam/Rig_Medium/Skeleton3D)
 		player_input = PlayerInput.new(self)
-		var machine := (hand_cam_tree.tree_root as AnimationNodeBlendTree).get_node("StateMachine")
-		var hand_player := hand_cam_tree.get_node(hand_cam_tree.anim_player) as AnimationPlayer
-		ViewmodelClips.setup(hand_player, machine as AnimationNodeStateMachine)
+		animation.follow(held_items.motion)
 	else:
 		presence = RemotePresence.new(self)
 
@@ -162,6 +157,7 @@ func _build_now(kind: String, dragging := false) -> void:
 		request_floor.rpc_id(1, p.pos)
 	else:
 		request_ramp.rpc_id(1, p.pos, p.dir)
+	held_items.motion.play_build()
 
 
 func _place_teleport() -> void:
@@ -371,5 +367,6 @@ func _just_blasted(pos: Vector3) -> bool:
 
 
 func _on_stunned() -> void:
+	animation.struck()
 	if player_input and is_heavy_stunned():
 		player_input.cancel_charge()

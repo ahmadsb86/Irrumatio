@@ -6,6 +6,9 @@ extends RefCounted
 ## leans into a slide, shakes when you are hit, and breathes. Only the arm moves, never
 ## the view. Read from the player, changes nothing in it. Owning peer only.
 
+## A foot comes down in a run.
+signal stepped
+
 ## Everything turns about a point near the shoulder.
 const PIVOT := Vector3(0.3, -0.42, -0.15)
 ## Radians the arm trails for each radian a second of looking, and at most.
@@ -38,6 +41,8 @@ const SLIDE_SHAKE := 0.0025
 const BREATH := 0.0045
 const BREATH_RATE := 1.5
 const STEP_MOST := 0.05
+## Slower than this share of a run, no step counts.
+const STEP_HEARD := 0.3
 ## A hit taken throws the arm this far (metres) and turns it this much, a heavy one more.
 const HIT_SHIFT := 0.06
 const HIT_TURN := 0.3
@@ -90,7 +95,10 @@ func tick(delta: float) -> void:
 	var speed := _player.movement.measured_speed
 	var stepping := clampf(speed / PlayerMovement.SPEED, 0.0, 1.2) if on_floor and not sliding else 0.0
 	_bob = lerpf(_bob, stepping, 1.0 - exp(-12.0 * delta))
+	var foot := floorf(_steps / PI)
 	_steps = fmod(_steps + minf(speed * delta / STRIDE, STEP_MOST) * TAU, TAU)
+	if floorf(_steps / PI) != foot and stepping > STEP_HEARD:
+		stepped.emit()
 	_lean.tick(Vector3(velocity.z * 0.5, 0.0, -velocity.x) * LEAN, delta)
 	_trail = _trail.lerp(velocity, 1.0 - exp(-GAIN_RATE * delta))
 	var gain := velocity - _trail
