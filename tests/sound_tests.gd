@@ -10,6 +10,7 @@ const TESTS: Array[String] = [
 	"test_music_parts_stay_in_step",
 	"test_ground_under_the_feet",
 	"test_an_opponent_is_heard_walking",
+	"test_equal_speeds_sound_equal",
 	"test_landing_and_hopping_are_heard",
 	"test_an_opponents_moves_are_heard",
 	"test_building_and_breaking_are_heard",
@@ -142,7 +143,7 @@ func test_an_opponent_is_heard_walking() -> bool:
 		_run(1)
 	other.sync_velocity = Vector3.ZERO
 	var steps := _count("step_clay")
-	t.check(steps >= 4 and steps <= 7, "a second of running is 4 to 7 steps, got %d" % steps)
+	t.check(steps >= 2 and steps <= 4, "a second of running is 2 to 4 steps, got %d" % steps)
 	_heard.clear()
 	_run(60)
 	t.check(_heard.is_empty(), "someone standing still is silent, got %s" % str(_heard))
@@ -151,6 +152,30 @@ func test_an_opponent_is_heard_walking() -> bool:
 		_put_body(other, Vector3(3.0 + i * STEP * PlayerMovement.SPEED, -1, 0))
 		_run(1)
 	t.check(_heard.is_empty(), "someone waiting to respawn is silent, got %s" % str(_heard))
+	return _done()
+
+
+func test_equal_speeds_sound_equal() -> bool:
+	var lines: Dictionary = {}
+	for x in range(0, 16):
+		lines[Vector3(x, -1, 0)] = "floor"
+		lines[Vector3(x, -1, 2)] = "floor"
+	BuildWorld.of(t).apply_snapshot(lines)
+	var other := _add_opponent(Vector3(0, -1, 2))
+	_listen()
+	other.animation.update_remote(STEP)
+	var steps: Array[int] = []
+	for body: Player in [t.player, other]:
+		_heard.clear()
+		body.sync_velocity = Vector3(PlayerMovement.SPEED, 0, 0)
+		for i in 300:
+			_put_body(body, Vector3(i * STEP * PlayerMovement.SPEED, -1, 2 if body == other else 0))
+			other.animation.body._process(STEP)
+			_run(1)
+		body.sync_velocity = Vector3.ZERO
+		_run(5)
+		steps.append(_heard.filter(func(sound: String) -> bool: return sound.begins_with("step_")).size())
+	t.check(steps[0] > 10 and absi(steps[0] - steps[1]) <= 1, "as many steps for me as for them, got %s" % str(steps))
 	return _done()
 
 

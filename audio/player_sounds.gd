@@ -6,8 +6,9 @@ extends RefCounted
 ## opponent is heard coming. This player's own are played close and softly, the
 ## opponent's from where they are and a bit louder, since those tell something.
 
-## Metres between two steps, and until the first from standing.
-const STRIDE := 0.82
+## Metres between two steps, and until the first from standing. Every second footfall of
+## an opponent's body at a run is this far apart too, so equal speeds sound equal.
+const STRIDE := 0.99
 const FIRST_STEP := 0.25
 ## Slower than this (m/s) is standing or being nudged.
 const WALKING := 0.7
@@ -22,7 +23,8 @@ const JUMP_CUT := 0.6
 const OWN_DB := -3.0
 const OTHER_DB := 3.0
 ## The body animation's own news, when it has them: a foot coming down, and a move of the
-## hand (BodyMotion.Move's values). Without them steps are counted by distance.
+## hand (BodyMotion.Move's values). An opponent's steps are heard from it, one foot of the
+## two, as both would be a patter. This player sees no feet: theirs are counted by distance.
 const STEPPED := "stepped"
 const ACTED := "acted"
 const LIGHT := 1
@@ -44,6 +46,8 @@ var _rise := 0.0
 var _slide_wait := 0.0
 var _feet_tell := false
 var _speed := 0.0
+## The next foot to come down is the one that isn't heard.
+var _skip := false
 ## Draws back a throw: heard until it is let go.
 var _charge: AudioStreamPlayer3D
 
@@ -52,7 +56,7 @@ func _init(p_player: Player, voices: SoundVoices, mine: bool) -> void:
 	player = p_player
 	_voices = voices
 	_mine = mine
-	_feet_tell = player.animation != null and player.animation.has_signal(STEPPED)
+	_feet_tell = not mine and player.animation != null and player.animation.has_signal(STEPPED)
 	if _feet_tell:
 		player.animation.connect(STEPPED, _on_stepped)
 	if not mine and player.animation and player.animation.has_signal(ACTED):
@@ -69,8 +73,11 @@ func update(delta: float) -> void:
 		return
 	var moved := _at - before
 	var speed := Vector2(moved.x, moved.z).length() / maxf(delta, 0.0001)
-	_speed = speed
 	var vertical := player.velocity.y if _mine else player.sync_velocity.y
+	# An opponent's place moves unevenly from frame to frame, what it sends of its speed does not.
+	_speed = speed if _mine else Vector2(player.sync_velocity.x, player.sync_velocity.z).length()
+	if _speed < WALKING:
+		_skip = false
 	var world := BuildWorld.of(player.get_tree())
 	var cell: Variant = FootGround.cell_under(FootGround.feet_of(_at), world.registry)
 	var grounded := cell != null and vertical <= HOP_SPEED
@@ -102,6 +109,7 @@ func _away() -> bool:
 
 func _start_over() -> void:
 	_grounded = true
+	_skip = false
 	_walked = 0.0
 	_fastest_fall = 0.0
 	_rise = 0.0
@@ -110,8 +118,7 @@ func _start_over() -> void:
 func _sliding(vertical: float) -> bool:
 	if _mine:
 		return player.movement.slide.active
-	# Its place moves unevenly from frame to frame, what it sends of its speed does not.
-	return absf(vertical) < 1.0 and Vector2(player.sync_velocity.x, player.sync_velocity.z).length() > SLIDE_SPEED
+	return absf(vertical) < 1.0 and _speed > SLIDE_SPEED
 
 
 func _landed() -> void:
@@ -121,6 +128,7 @@ func _landed() -> void:
 		_play("land")
 	_fastest_fall = 0.0
 	_walked = 0.0
+	_skip = true
 
 
 func _walk(cell: Vector3, speed: float, way: float, world: BuildWorld) -> void:
@@ -138,6 +146,9 @@ func _walk(cell: Vector3, speed: float, way: float, world: BuildWorld) -> void:
 
 func _on_stepped(_spot: Vector3) -> void:
 	if _speed < WALKING or _slide_wait > 0.0 or _away():
+		return
+	_skip = not _skip
+	if not _skip:
 		return
 	var world := BuildWorld.of(player.get_tree())
 	var cell: Variant = FootGround.cell_under(FootGround.feet_of(player.global_position), world.registry)
