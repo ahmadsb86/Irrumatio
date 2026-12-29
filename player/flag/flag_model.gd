@@ -2,8 +2,8 @@ class_name FlagModel
 extends Node3D
 
 ## A flag on a pole: a crooked clay pole with a knob (models/src/flag_pole.scad)
-## and a thick swallowtail cloth of a few big facets, made here, that waves in a
-## vertex shader. The origin is the pole's foot and the cloth flies toward +X.
+## and a thick swallowtail cloth with a stitched hem, made here, that waves in soft
+## folds in a vertex shader and glows where the sun shines through it. The origin is the pole's foot and the cloth flies toward +X.
 ## Used by FlagStand (home, dropped) and CarrierMarker (on the carrier's back).
 ## Every peer shows its own; purely visual, never sends RPCs. GLYPH_* is the same
 ## flag as a flat icon, shared by the icon over a carrier and the HUD chips so
@@ -21,9 +21,9 @@ const CLOTH_NOTCH := 0.14
 const CLOTH_THICKNESS := 0.028
 ## Gap between the top of the cloth and the top of the pole.
 const CLOTH_DROP := 0.075
-## Few on purpose: every fold is a big flat facet. ROWS is even, for the notch.
-const COLUMNS := 6
-const ROWS := 2
+## Enough for round folds. ROWS is even, for the notch.
+const COLUMNS := 14
+const ROWS := 6
 
 ## The flat icon, in a unit square centred on 0 with y up.
 const GLYPH_CLOTH: PackedVector2Array = [
@@ -37,28 +37,49 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float phase = 0.0;
-const float AMPLITUDE = 0.06;
+const float AMPLITUDE = 0.062;
 const float WAVES = 6.5;
 const float SPEED = 3.4;
+const float LAG = 1.3;
+const float HEIGHT = 0.34;
+const float HEM = 0.026;
+const vec3 THREAD = vec3(0.89, 0.74, 0.55);
+varying vec3 across;
 void vertex() {
 	// Still at the pole, freer toward the end; lower rows lag a little.
 	float reach = UV.x;
-	float angle = reach * WAVES - TIME * SPEED + phase + UV.y * 1.3;
-	VERTEX.z += sin(angle) * AMPLITUDE * sqrt(reach);
+	float angle = reach * WAVES - TIME * SPEED + phase + UV.y * LAG;
+	float free = reach * (1.6 - 0.6 * reach);
+	VERTEX.z += sin(angle) * AMPLITUDE * free;
 	VERTEX.y -= 0.035 * reach * reach;
+	// The wave's own slope, so the folds are round however few triangles there are.
+	float along = AMPLITUDE * (sin(angle) * (1.6 - 1.2 * reach) + cos(angle) * WAVES * free) / UV2.y;
+	float down = AMPLITUDE * cos(angle) * LAG * free / HEIGHT;
+	NORMAL = normalize(vec3(-along, down, 1.0)) * sign(NORMAL.z);
+	across = NORMAL;
 }
 void fragment() {
-	// One flat normal a triangle, wherever the wave has put it.
-	vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	facet = dot(facet, VIEW) < 0.0 ? -facet : facet;
-	NORMAL = facet;
 	// Mostly its own light, so the team colour reads from the unlit side too, with
-	// the folds drawn in: facets turned to the free end or up are lighter. Measured
+	// the folds drawn in: parts turned to the free end or up are lighter. Measured
 	// along the cloth, not toward the sun, so neither side is darker as a whole.
-	vec3 across = (INV_VIEW_MATRIX * vec4(facet, 0.0)).xyz * mat3(MODEL_MATRIX);
-	vec3 dyed = color * (0.97 + 0.24 * dot(normalize(across), vec3(0.8, 0.6, 0.0)));
+	vec3 dyed = color * (0.97 + 0.3 * dot(normalize(across), vec3(0.8, 0.6, 0.0)));
+	// The hem: folded over and sewn, with the thread showing. Metres from the edges.
+	float x = UV2.x;
+	float y = UV.y * HEIGHT;
+	float to_side = min(y, HEIGHT - y);
+	float to_end = min(x, (UV2.y - x) * 0.77);
+	float edge = min(to_side, to_end);
+	float soft = max(fwidth(edge), 0.0005);
+	float seam = 1.0 - smoothstep(0.0015, 0.0015 + soft, abs(edge - HEM));
+	float stitch = 1.0 - smoothstep(0.0025, 0.0025 + soft, abs(edge - HEM * 0.62));
+	stitch *= smoothstep(-0.15, 0.15, sin((to_side < to_end ? x : y) * 230.0));
+	// Too fine to draw from far off.
+	float near = 1.0 - smoothstep(0.002, 0.006, soft);
+	dyed *= 1.0 - 0.22 * seam * near;
+	dyed = mix(dyed, THREAD, 0.7 * stitch * near);
 	ALBEDO = dyed * 0.35;
 	EMISSION = dyed * 0.78;
+	BACKLIGHT = dyed * 0.6;
 	ROUGHNESS = 1.0;
 }
 """
@@ -102,7 +123,7 @@ static func _shared_cloth_shader() -> Shader:
 # A slab from the pole outward, hanging down from y 0: a front, a back and the rim
 # between them. The wave moves both faces alike, so it keeps its thickness. The
 # middle row is shorter, which cuts the swallowtail; UV.x is the share of the way
-# to the free end, which is all the wave needs.
+# to the free end, UV2 the metres from the pole and the row's length, for the hem.
 static func _shared_cloth_mesh() -> ArrayMesh:
 	if _cloth_mesh != null:
 		return _cloth_mesh
@@ -151,4 +172,5 @@ static func _add_corner(st: SurfaceTool, at: Vector2i, side: float) -> void:
 	var length := CLOTH_SIZE.x - CLOTH_NOTCH * (1.0 - absf(v * 2.0 - 1.0))
 	st.set_normal(Vector3.BACK * side)
 	st.set_uv(Vector2(u, v))
+	st.set_uv2(Vector2(u * length, length))
 	st.add_vertex(Vector3(u * length, -v * CLOTH_SIZE.y, side * CLOTH_THICKNESS * 0.5))
