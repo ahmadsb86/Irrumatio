@@ -35,6 +35,10 @@ const BIT_EQUIP_IMPULSE := 8192
 const BIT_THROW := 16384
 ## The throw key (F) let go: throws the bat being charged.
 const BIT_THROW_RELEASE := 32768
+## The items as the sim and the bots number them: one build tool, no teleports.
+const ITEM_NUMBERS: Dictionary[String, int] = {
+	HeldItems.BAT: 0, HeldItems.FLOOR: 1, HeldItems.RAMP: 1, HeldItems.SMOKE: 2, HeldItems.IMPULSE: 3
+}
 
 var ticks := 0
 ## Start state per player: {} to keep the normal spawn.

@@ -1,26 +1,42 @@
 class_name HeldItems
 extends RefCounted
 
-## The bat, build tool, grenades and teleport pieces shown in the
-## first-person hand (the HUD arm rig).
-## Local only, and not synced: other players don't see what you hold yet.
-## Without a bat (not bought yet, or thrown this life) the BAT slot is bare
-## fists (has_bat); the SMOKE and IMPULSE slots are empty without grenades
-## (smoke_left, impulse_left). The server hands all three out at each spawn
-## (PlayerShopNet). ArmWindup draws the arm back while a
-## throw charges.
-## Switching items raises the arm into view (ViewmodelMotion).
+## What the first-person hand holds (the HUD arm rig). Local only, and not
+## synced: other players don't see what you hold yet.
+##
+## Every item follows the same rules, so there is only one way to use them all:
+## - each thing is its own slot with its own key (KEYS); nothing shares one;
+## - what there is none of can't be taken out, and the wheel passes it by. The
+##   bat slot is never empty: without a bat it is bare fists (has_bat);
+## - the hand changes only when the player takes something out, or when what it
+##   holds runs out: then it goes back to what it held before.
+## A teleport kind can be held while any of it is owned, placed ones too, since
+## holding one is how placed ones are picked up; what is picked up comes to hand.
+## Switching raises the arm into view (ViewmodelMotion); ArmWindup draws it back
+## while a throw charges.
 
 const BAT := "bat"
-const BUILD := "build"
+## Both are the build tool; the slot says which piece it builds.
+const FLOOR := PlacementRules.FLOOR
+const RAMP := PlacementRules.RAMP
 const SMOKE := "smoke"
 const IMPULSE := "impulse"
-## The teleport pieces share one slot: `teleport_kind` is the one in hand.
-const TELEPORT := "teleport"
+const CROSS := TeleportPiece.CROSS
+const ORTHO := TeleportPiece.ORTHO
+const ZONE := TeleportPiece.ZONE
 ## Slot order: the hotbar and the mouse wheel's cycle.
-const ORDER: Array[String] = [BAT, BUILD, SMOKE, IMPULSE, TELEPORT]
+const ORDER: Array[String] = [BAT, FLOOR, RAMP, CROSS, ORTHO, ZONE, IMPULSE, SMOKE]
 ## The key that takes each item out (PlayerInput); the hotbar shows them.
-const KEYS: Dictionary[String, Key] = {BAT: KEY_1, BUILD: KEY_2, SMOKE: KEY_E, IMPULSE: KEY_Q, TELEPORT: KEY_3}
+const KEYS: Dictionary[String, Key] = {
+	BAT: KEY_1,
+	FLOOR: KEY_2,
+	RAMP: KEY_3,
+	CROSS: KEY_4,
+	ORTHO: KEY_5,
+	ZONE: KEY_6,
+	IMPULSE: KEY_Q,
+	SMOKE: KEY_E,
+}
 
 ## Turns the plate in the hand so its face is to the camera (radians).
 const TELEPORT_TURN := Vector3(-0.64, -1.63, -0.35)
@@ -37,16 +53,19 @@ var has_bat := false
 var smoke_left := 0
 ## Impulse grenades left this life (the server keeps the real count).
 var impulse_left := 0
-var teleport_kind := TeleportPiece.CROSS
 var windup: ArmWindup
 var motion: ViewmodelMotion
 var _bat: Node3D
 var _build_tool: Node3D
 var _smoke: Node3D
 var _impulse: Node3D
-## Teleport kind -> its model, and how many are in stock.
+## Teleport kind -> its model, how many are in stock, and how many are owned
+## (in stock or placed).
 var _teleports: Dictionary[String, Node3D] = {}
-var _teleport_counts: Dictionary[String, int] = {}
+var _teleport_stock: Dictionary[String, int] = {}
+var _teleports_owned: Dictionary[String, int] = {}
+## What was held before, the last one first: where the hand goes back to.
+var _before: Array[String] = []
 
 
 func _init(skeleton: Skeleton3D) -> void:
@@ -70,7 +89,8 @@ func _init(skeleton: Skeleton3D) -> void:
 		plate.rotation = TELEPORT_TURN
 		_teleports[kind] = Node3D.new()  # ViewmodelMotion turns this one itself
 		_teleports[kind].add_child(plate)
-		_teleport_counts[kind] = 0
+		_teleport_stock[kind] = 0
+		_teleports_owned[kind] = 0
 		slot.add_child(_teleports[kind])
 	_show(equipped)
 	motion = ViewmodelMotion.new(skeleton)
@@ -81,18 +101,55 @@ func tick(delta: float) -> void:
 	motion.tick(delta)
 
 
-## Takes out `item`; the arm rises into view if it wasn't already held.
+## Takes out `item`, if there is any; the arm rises into view if it wasn't
+## already held.
 func equip(item: String) -> void:
-	if item == equipped:
+	if item == equipped or not has(item):
 		return
-	_show(item)
-	_play_equip()
+	_before.erase(item)
+	_before.push_front(equipped)
+	_switch_to(item)
 
 
-## The next item in ORDER (`step` 1) or the one before (-1), wrapping round.
+## The next item in ORDER (`step` 1) or the one before (-1) there is any of,
+## wrapping round.
 func cycle(step: int) -> void:
 	var at := ORDER.find(equipped)
-	equip(ORDER[posmod(at + step, ORDER.size())])
+	for i in range(1, ORDER.size()):
+		var item := ORDER[posmod(at + step * i, ORDER.size())]
+		if has(item):
+			equip(item)
+			return
+
+
+## True when `item` can be taken out.
+func has(item: String) -> bool:
+	return _teleports_owned[item] > 0 if is_teleport(item) else count(item) != 0
+
+
+## How many of `item` there are to use now, or -1 when it never runs out.
+func count(item: String) -> int:
+	if is_teleport(item):
+		return _teleport_stock[item]
+	match item:
+		SMOKE:
+			return smoke_left
+		IMPULSE:
+			return impulse_left
+	return -1
+
+
+## True for what is used up: grenades and teleport pieces.
+static func runs_out(item: String) -> bool:
+	return item == SMOKE or item == IMPULSE or is_teleport(item)
+
+
+static func is_teleport(item: String) -> bool:
+	return item in TeleportPiece.KINDS
+
+
+static func is_build(item: String) -> bool:
+	return item == FLOOR or item == RAMP
 
 
 func set_has_bat(value: bool) -> void:
@@ -105,66 +162,69 @@ func set_has_bat(value: bool) -> void:
 
 ## Sets the smoke grenades left (a throw, or a respawn refilling them).
 func set_smoke_left(value: int) -> void:
-	var regained := value > 0 and smoke_left <= 0
 	smoke_left = value
-	_show(equipped)
-	if regained and equipped == SMOKE:
-		_play_equip()
+	_leave_if_out()
 
 
 ## Sets the impulse grenades left (a throw, or a respawn refilling them).
 func set_impulse_left(value: int) -> void:
-	var regained := value > 0 and impulse_left <= 0
 	impulse_left = value
+	_leave_if_out()
+
+
+## Sets how many of each teleport kind are in stock, and owned altogether.
+func set_teleports(stock: Dictionary[String, int], owned: Dictionary[String, int]) -> void:
+	var picked_up := ""
+	for kind in TeleportPiece.KINDS:
+		if stock[kind] > _teleport_stock[kind] and owned[kind] == _teleports_owned[kind]:
+			picked_up = kind
+	var ran_out := is_teleport(equipped) and _teleport_stock[equipped] > 0 and stock[equipped] == 0
+	_teleport_stock = stock
+	_teleports_owned = owned
+	if not picked_up.is_empty() and is_teleport(equipped):
+		equip(picked_up)
+	if ran_out or not has(equipped):
+		_go_back()
 	_show(equipped)
-	if regained and equipped == IMPULSE:
-		_play_equip()
-
-
-## Sets what is in stock of each teleport kind; the hand moves on to another
-## kind when the one it holds has run out.
-func set_teleport_counts(counts: Dictionary[String, int]) -> void:
-	_teleport_counts = counts
-	if teleports_left() == 0:
-		next_teleport()
-	_show(equipped)
-
-
-## How many of the kind in hand are in stock.
-func teleports_left() -> int:
-	return _teleport_counts[teleport_kind]
-
-
-## Takes the next kind there is any of in hand.
-func next_teleport() -> void:
-	var at := TeleportPiece.KINDS.find(teleport_kind)
-	for step in range(1, TeleportPiece.KINDS.size()):
-		var kind := TeleportPiece.KINDS[(at + step) % TeleportPiece.KINDS.size()]
-		if _teleport_counts[kind] > 0:
-			teleport_kind = kind
-			_show(equipped)
-			if equipped == TELEPORT:
-				_play_equip()
-			return
 
 
 ## True when the held item can be thrown now: the bat, or a grenade.
 func can_throw() -> bool:
 	if equipped == BAT:
 		return has_bat
-	if equipped == SMOKE:
-		return smoke_left > 0
-	return equipped == IMPULSE and impulse_left > 0
+	return (equipped == SMOKE or equipped == IMPULSE) and count(equipped) > 0
+
+
+# A count changed: with none left of what is held, the hand goes back.
+func _leave_if_out() -> void:
+	if not has(equipped):
+		_go_back()
+	_show(equipped)
+
+
+# To the last thing held that there still is any of to use, or the bat slot.
+func _go_back() -> void:
+	while not _before.is_empty():
+		var item: String = _before.pop_front()
+		if item != equipped and count(item) != 0:
+			_switch_to(item)
+			return
+	_switch_to(BAT)
+
+
+func _switch_to(item: String) -> void:
+	_show(item)
+	_play_equip()
 
 
 func _show(item: String) -> void:
 	equipped = item
 	_bat.visible = item == BAT and has_bat
-	_build_tool.visible = item == BUILD
-	_smoke.visible = item == SMOKE and smoke_left > 0
-	_impulse.visible = item == IMPULSE and impulse_left > 0
+	_build_tool.visible = is_build(item)
+	_smoke.visible = item == SMOKE
+	_impulse.visible = item == IMPULSE
 	for kind in _teleports:
-		_teleports[kind].visible = item == TELEPORT and kind == teleport_kind and teleports_left() > 0
+		_teleports[kind].visible = item == kind and count(kind) > 0
 
 
 func _play_equip() -> void:
@@ -176,7 +236,7 @@ func _play_equip() -> void:
 		motion.play_equip(_smoke, false)
 	elif _impulse.visible:
 		motion.play_equip(_impulse, false)
-	elif _teleports[teleport_kind].visible:
-		motion.play_equip(_teleports[teleport_kind], false)
+	elif is_teleport(equipped) and _teleports[equipped].visible:
+		motion.play_equip(_teleports[equipped], false)
 	else:
-		motion.play_equip(null, false)  # fists: just the rise
+		motion.play_equip(null, false)  # nothing in it: just the rise

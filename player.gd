@@ -122,9 +122,11 @@ func _physics_process(delta: float) -> void:
 		sync_rotation = rotation.y
 		animation.update_owned()
 		build_controller.tick(delta)
-		var build_tool_held := held_items.equipped == HeldItems.BUILD
+		var build_tool_held := HeldItems.is_build(held_items.equipped)
+		if build_tool_held:
+			build_controller.last_build = held_items.equipped
 		build_controller.update_preview(build_tool_held)
-		teleport_aim.update(held_items.equipped == HeldItems.TELEPORT and movement.respawn_left <= 0.0)
+		teleport_aim.update(HeldItems.is_teleport(held_items.equipped) and movement.respawn_left <= 0.0)
 		var drag_kind := build_controller.drag_build_kind(build_tool_held)
 		if not drag_kind.is_empty() and not player_input.blocked():
 			_build_now(drag_kind, true)  # button held and the target moved to a new cell
@@ -152,7 +154,7 @@ func _input(event: InputEvent) -> void:
 
 # Local build press: pick the placement, then ask the server to build it.
 func _build_now(kind: String, dragging := false) -> void:
-	held_items.equip(HeldItems.BUILD)
+	held_items.equip(kind)
 	if is_stunned():
 		return  # any hit stuns: no building for a moment
 	var p := build_controller.placement_to_build(kind, dragging)
@@ -167,7 +169,7 @@ func _build_now(kind: String, dragging := false) -> void:
 func _place_teleport() -> void:
 	var cell: Variant = teleport_aim.place_cell()
 	if cell != null and not is_stunned():
-		request_place_teleport.rpc_id(1, held_items.teleport_kind, cell)
+		request_place_teleport.rpc_id(1, held_items.equipped, cell)
 
 
 func _lift_teleport() -> void:
