@@ -14,15 +14,14 @@ const PART := BodyPose.Part
 const GROUND_MASK := 8
 ## The ground is looked for from this far above the feet to this far below (metres).
 const PROBE_UP := 0.2
-const PROBE_DOWN := 0.35
+const PROBE_DOWN := 0.5
 ## Off the ground when it is this far below the feet (metres).
 const OFF_GROUND := 0.07
 ## Gone this soon after a hit (milliseconds), it was that hit that did it.
 const STRUCK_MS := 150
 ## On a ramp a body stands on the highest ground under its whole width, up to this far
 ## (metres) above the ramp under its middle, so the figure is let down to meet it.
-const SINK_MOST := 0.16
-const FAR_OFF_GROUND := 0.27
+const SINK_MOST := 0.36
 const SINK_RATE := 22.0
 const JUMP_SPEED := 4.0
 ## Faster than this along the ground (metres a second) is a slide.
@@ -33,9 +32,13 @@ const STANCE_RATE := 18.0
 const VELOCITY_RATE := 28.0
 ## How fast what is left of the last pose fades: into a swing, a landing, anything else.
 const FADE_SWING := 70.0
-const FADE_LAND := 45.0
+const FADE_LAND := 32.0
 const FADE_SOFT := 22.0
-const SWAP_TIME := 0.09
+## One thing is put away and the next taken out.
+const SWAP_TIME := 0.24
+const STANCE_RATE_UP := 9.0
+const DRAW_RATE := 4.5
+const TREMBLE := 0.012
 const RUN_GAP := 0.8
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
 const SMEAR_OUTER := Vector3(0.0, 0.8, 0.0)
@@ -60,7 +63,7 @@ var _running := 0.0
 var _move := Move.NONE
 var _clip: BodyClip
 var _time := 0.0
-var _second := false
+var _nth := 0
 var _since_light := INF
 var _wanted := ""
 var _swap_left := 0.0
@@ -112,21 +115,21 @@ func play(move: Move) -> void:
 	var armed := _items.item == HeldItems.BAT
 	match move:
 		Move.LIGHT:
-			_second = not _second if _since_light < RUN_GAP else false
+			_nth = _nth + 1 if _since_light < RUN_GAP else 0
 			_since_light = 0.0
-			_clip = BodyMoves.stab(_second) if armed else BodyMoves.punch(_second)
+			_clip = BodyMoves.stab(_nth % 3) if armed else BodyBlows.punch(_nth % 2 == 1)
 		Move.HEAVY:
-			_clip = BodyMoves.cut() if armed else BodyMoves.haymaker()
-		Move.DRAW:
+			_clip = BodyMoves.cut() if armed else BodyBlows.haymaker()
+		Move.NONE, Move.DRAW:
 			_clip = null
 		Move.THROW:
-			_clip = BodyMoves.throw()
+			_clip = BodyBlows.throw()
 			_items.let_go()
 		Move.PLACE:
 			_clip = BodyMoves.place()
 	_move = move
 	_time = 0.0
-	_cut(FADE_SOFT if move == Move.DRAW else FADE_SWING, false)
+	_cut(FADE_SOFT if move in [Move.NONE, Move.DRAW] else FADE_SWING, false)
 
 
 func _process(delta: float) -> void:
@@ -162,6 +165,17 @@ func struck() -> void:
 	_struck_ms = Time.get_ticks_msec()
 
 
+# After a throw: straight into the next thing, or into bare fists.
+func _take_out() -> void:
+	if _wanted.is_empty():
+		_items.show(_wanted)
+		_cut(FADE_SOFT, false)
+	else:
+		_swap_left = SWAP_TIME * 0.5
+		_items.show("")
+		_items.show(_wanted)
+
+
 # Back after a respawn, or here for the first time: nothing from before counts.
 func _appear(place: Transform3D) -> void:
 	_hidden = false
@@ -185,7 +199,7 @@ func _tick_news(delta: float, place: Transform3D) -> void:
 	var jumping := _player.playback_path.begins_with("jump")
 	var rising := jumping and climbing > 0.5
 	var gap := feet.y - _ground_under(feet)
-	var airborne := rising or gap > FAR_OFF_GROUND or (jumping and gap > OFF_GROUND)
+	var airborne := rising or (jumping and gap > OFF_GROUND)
 	var sink := 0.0 if airborne else clampf(gap, 0.0, SINK_MOST)
 	_sink = lerpf(_sink, sink, 1.0 - exp(-SINK_RATE * delta))
 	if airborne:
@@ -212,14 +226,16 @@ func _tick_move(delta: float) -> void:
 	_time += delta
 	if _clip and _move != Move.NONE and _time >= _clip.length:
 		if _move == Move.THROW:
-			_swap_left = SWAP_TIME
+			_take_out()
 		_move = Move.NONE
 		_clip = null
 	if _swap_left > 0.0:
+		var was := _swap_left
 		_swap_left -= delta
-		if _swap_left <= 0.0:
+		if was > SWAP_TIME * 0.5 and _swap_left <= SWAP_TIME * 0.5:
 			_items.show("")
 			_items.show(_wanted)
+			_cut(FADE_SOFT, false)
 
 
 func _compose(delta: float, place: Transform3D) -> BodyPose:
@@ -229,7 +245,7 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 	var sliding := not _airborne and speed * place.basis.get_scale().x > SLIDE_SPEED
 	var step := 1.0 - exp(-STANCE_RATE * delta)
 	_air = lerpf(_air, 1.0 if _airborne else 0.0, step)
-	_slide = lerpf(_slide, 1.0 if sliding else 0.0, step * 1.3)
+	_slide = lerpf(_slide, 1.0 if sliding else 0.0, step if sliding else 1.0 - exp(-STANCE_RATE_UP * delta))
 	_running = lerpf(_running, clampf(speed / 5.0, 0.0, 1.0), step)
 	_facing.tick(Vector3(BodyStance.facing_for(_velocity), 0.0, 0.0), delta)
 	var facing := _facing.value.x
@@ -251,14 +267,16 @@ func _compose(delta: float, place: Transform3D) -> BodyPose:
 		BodyStance.slide(other, _velocity, armed, _items.item)
 		pose.mix(other, _slide)
 	if _move == Move.DRAW:
-		var far := 1.0 - exp(-_time * 5.0)
-		BodyMoves.draw_back(maxf(far, 0.001)).lay_over(pose, far - 0.001)
+		var far := 1.0 - exp(-_time * DRAW_RATE)
+		BodyBlows.draw_back(maxf(far, 0.001)).lay_over(pose, far - 0.001)
+		pose.parts[PART.HAND_R] += Vector3(sin(_clock * 47.0), cos(_clock * 41.0), 0.0) * TREMBLE * far * far
 	elif _clip:
 		_clip.lay_over(pose, _time)
 	if _swap_left > 0.0:
-		# Down behind the hip, where one thing is swapped for the next.
-		pose.parts[PART.HAND_R] = Vector3(-0.38, -0.62, -0.12)
-		pose.parts[PART.REACHES_R] = Vector3(0.0, -0.95, -0.3)
+		# Down behind the hip, where one thing is swapped for the next, and up again.
+		var there := smoothstep(0.0, 1.0, 1.0 - absf(_swap_left / SWAP_TIME * 2.0 - 1.0))
+		pose.parts[PART.HAND_R] = pose.parts[PART.HAND_R].lerp(Vector3(-0.42, -0.6, -0.14), there)
+		pose.parts[PART.REACHES_R] = pose.parts[PART.REACHES_R].lerp(Vector3(0.0, -0.9, -0.35), there)
 	return pose
 
 

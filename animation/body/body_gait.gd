@@ -16,6 +16,10 @@ const PACE_GAIN := 0.12
 const PACE_MOST := 3.5
 ## How far ahead of the hips a foot lands, and it leaves as far behind.
 const REACH := 0.23
+## Running, the feet land and leave this much further ahead than that.
+const LEAD := 0.07
+## The knee comes this much higher as the foot swings through.
+const KNEE := 0.07
 ## The most of a cycle one foot spends down (a walk).
 const DOWN_MOST := 0.58
 const HALF_WIDTH := 0.15
@@ -88,7 +92,7 @@ func tick(delta: float, frame: Transform3D, velocity: Vector3, facing: float) ->
 		var own := fposmod(phase + side * 0.5, 1.0)
 		if own < down:
 			if not _planted[side]:
-				_put_down(side, frame, _landing(side, way, reach * (1.0 - 2.0 * own / down)), facing)
+				_put_down(side, frame, _landing(side, way, _lead(speed) + reach * (1.0 - 2.0 * own / down)), facing)
 				landed = side
 			_swing[side] = 0.0
 		else:
@@ -118,7 +122,7 @@ func draw(pose: BodyPose, frame: Transform3D, velocity: Vector3, facing: float) 
 			var goal := STANCE[side]
 			var goal_yaw := STANCE_YAW[side]
 			if moving:
-				goal = _landing(side, way, down * _speed_reach(speed))
+				goal = _landing(side, way, _lead(speed) + down * _speed_reach(speed))
 				goal_yaw = facing
 			at = _lifts[side].lerp(goal, smoothstep(0.0, 1.0, share))
 			sole.y = lerp_angle(_lift_yaws[side], goal_yaw, share)
@@ -127,6 +131,7 @@ func draw(pose: BodyPose, frame: Transform3D, velocity: Vector3, facing: float) 
 				var kick := lerpf(KICK_WALK, KICK, clampf(speed / 9.0, 0.0, 1.0))
 				at -= way * SPREAD * sin(TAU * share) * clampf(speed / 9.0, 0.0, 1.0)
 				at.y = kick * sin(PI * pow(share, 0.62)) + _lifts[side].y * (1.0 - share)
+				at.y += KNEE * sin(PI * share) * ahead
 				var roll := TOE_OFF * sin(PI * minf(share * 1.25 + 0.28, 1.0)) if share < 0.576 else 0.0
 				roll += HEEL_FIRST * smoothstep(0.55, 0.95, share)
 				sole.x = roll * lerpf(0.25, 1.0, ahead)
@@ -144,6 +149,10 @@ func leave(frame: Transform3D) -> void:
 	for side in 2:
 		if _planted[side]:
 			_lift(side, frame)
+
+
+func _lead(speed: float) -> float:
+	return LEAD * clampf(speed / 9.0, 0.0, 1.0)
 
 
 func _speed_reach(speed: float) -> float:

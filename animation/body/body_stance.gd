@@ -81,29 +81,29 @@ static func air(pose: BodyPose, rise: float, velocity: Vector3, lead: int, armed
 	pose.parts[PART.HIPS_TURN] = Vector3(-0.05 * up + 0.12 * top, 0.12 * (1.0 if lead == 1 else -1.0), 0.0)
 	pose.parts[PART.SPINE_TURN] = Vector3(-0.1 * up + 0.16 * top + 0.12 * fall, 0.0, 0.0)
 	pose.parts[PART.CHEST_TURN] = Vector3(-0.08 * up + 0.12 * top + 0.08 * fall, 0.0, 0.0)
-	pose.parts[PART.HEAD_TURN] = Vector3(-0.08 * up + 0.1 * fall, 0.0, 0.0)
+	pose.parts[PART.HEAD_TURN] = Vector3(-0.12 * up + 0.24 * fall, 0.0, 0.0)
 	_foot(
 		pose,
 		lead,
-		way * (0.2 * up + 0.2 * top + 0.14 * fall),
-		0.2 * up + 0.24 * top + 0.05 * fall,
-		0.1 * top - 0.2 * fall
+		way * (0.26 * up + 0.24 * top + 0.22 * fall),
+		0.32 * up + 0.32 * top + 0.06 * fall,
+		0.1 * top - 0.3 * fall
 	)
 	_foot(
 		pose,
 		tail,
-		way * -(0.24 * up + 0.22 * top + 0.07 * fall),
-		0.03 * up + 0.16 * top + 0.08 * fall,
+		way * -(0.34 * up + 0.26 * top - 0.04 * fall),
+		0.04 * up + 0.26 * top + 0.1 * fall,
 		0.95 * up + 0.6 * top + 0.25 * fall
 	)
 	_hold(pose, armed, item)
 	_trail_bat(pose, armed, item)
 	var held := pose.copy()
-	# Arms: flung down and back going up, floating out and up coming down.
+	# Arms: thrown up going up, floating out, still high coming down.
 	for left: bool in [true, false]:
 		var out := 1.0 if left else -1.0
-		var at := Vector3(0.4, -0.42, -0.14) * up + Vector3(0.5, -0.16, 0.12) * top + Vector3(0.52, 0.16, 0.06) * fall
-		var reaches := Vector3(0.3, -0.9, -0.1) * up + Vector3(0.8, -0.1, 0.5) * top + Vector3(0.75, 0.6, 0.2) * fall
+		var at := Vector3(0.42, 0.12, 0.3) * up + Vector3(0.56, 0.0, 0.1) * top + Vector3(0.54, 0.26, 0.04) * fall
+		var reaches := Vector3(0.3, 0.75, 0.55) * up + Vector3(0.9, 0.1, 0.4) * top + Vector3(0.75, 0.6, 0.2) * fall
 		at.x *= out
 		reaches.x *= out
 		pose.hand(left, at, Vector3(0.0, 0.4, 0.9), reaches, LEFT_ELBOW if left else RIGHT_ELBOW)
@@ -117,18 +117,18 @@ static func slide(pose: BodyPose, velocity: Vector3, armed: bool, item: String) 
 	var way := Vector3(velocity.x, 0.0, velocity.z).normalized()
 	var yaw := atan2(way.x, way.z)
 	var turned := Basis(Vector3.UP, yaw)
-	pose.parts[PART.HIPS] = Vector3(0.0, -0.27, 0.0) - way * 0.14
+	pose.parts[PART.HIPS] = Vector3(0.0, -0.33, 0.0) - way * 0.16
 	pose.parts[PART.HIPS_TURN] = Vector3(-0.5, clampf(yaw, -FACING_MOST, FACING_MOST), 0.12)
 	pose.parts[PART.SPINE_TURN] = Vector3(0.05, -pose.parts[PART.HIPS_TURN].y * 0.4, 0.05)
 	pose.parts[PART.CHEST_TURN] = Vector3(0.2, -pose.parts[PART.HIPS_TURN].y * 0.4 + 0.25, 0.05)
 	pose.parts[PART.HEAD_TURN] = Vector3(-0.05, 0.0, -0.08)
-	pose.parts[PART.FOOT_R] = turned * Vector3(-0.1, 0.05, 0.27)
+	pose.parts[PART.FOOT_R] = turned * Vector3(-0.1, 0.05, 0.4)
 	pose.parts[PART.SOLE_R] = Vector3(-0.75, yaw, 0.0)
-	pose.parts[PART.FOOT_L] = turned * Vector3(0.17, 0.0, 0.06)
+	pose.parts[PART.FOOT_L] = turned * Vector3(0.19, 0.0, -0.02)
 	pose.parts[PART.SOLE_L] = Vector3(0.15, yaw + 0.3, 0.0)
 	_hold(pose, armed, item)
 	pose.hand(true, Vector3(0.46, -0.5, -0.26), Vector3(0.2, 0.3, 0.9), Vector3(0.4, -0.9, -0.3), LEFT_ELBOW)
-	pose.hand(false, Vector3(-0.55, 0.05, 0.16), Vector3(-0.2, 0.9, -0.2), Vector3(-0.7, 0.35, 0.6), RIGHT_ELBOW)
+	pose.hand(false, Vector3(-0.58, -0.22, -0.04), Vector3(-0.6, 0.5, -0.6), Vector3(-0.6, -0.2, 0.7), RIGHT_ELBOW)
 
 
 ## Which way the hips turn when running along `velocity`: toward it, or, running
@@ -156,7 +156,7 @@ static func _hold(pose: BodyPose, armed: bool, item: String) -> void:
 		return
 	pose.hand(true, Vector3(0.42, -0.42, 0.12), Vector3(-0.3, 0.3, 0.9), Vector3(0.05, -0.75, 0.6), LEFT_ELBOW)
 	if item == HeldItems.BAT:
-		pose.hand(false, Vector3(-0.44, -0.35, 0.26), Vector3(-0.36, 0.9, 0.12), Vector3(0.0, -0.1, 1.0), RIGHT_ELBOW)
+		pose.hand(false, Vector3(-0.46, -0.42, 0.2), Vector3(-0.5, 0.75, 0.1), Vector3(0.0, -0.3, 1.0), RIGHT_ELBOW)
 	else:
 		pose.hand(false, Vector3(-0.36, -0.28, 0.36), Vector3(0.0, 1.0, 0.1), Vector3(0.05, 0.0, 1.0), RIGHT_ELBOW)
 
