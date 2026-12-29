@@ -256,7 +256,8 @@ player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; no all 
 player/hud/icon_renderer.gd    IconRenderer: renders a model once into an icon texture [owner only]
 player/hud/hotbar.gd           Hotbar: a slot for each item you have, with key, icon and count, no names [owner only]
 player/hud/slide_chip.gd       SlideChip: slides left, their key and the cooldown      [owner only]
-player/hud/price_tag.gd        PriceTag: coin + current price on the build slot        [owner only]
+player/hud/bricks_chip.gd      BricksChip: bricks, above the credits; draws the block  [owner only]
+player/hud/price_tag.gd        PriceTag: block + current price on the build slot        [owner only]
 player/hud/tool_hint_panel.gd  ToolHintPanel: the held tool's buttons over its slot       [owner only]
 player/hud/tool_hints.gd       ToolHints: which buttons do what, as data (update it with any control change);
                                hint_diagram.gd draws the tiny pictures, key_glyph.gd the mouse buttons and keys
@@ -365,13 +366,15 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
   `PlacementRules.is_allowed` (cell free + original connection rules), then
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
-- Every floor and ramp costs credits: `MatchRules.BUILD_PRICES`, one price a minute
+- Every floor and ramp costs bricks, a currency of their own (credits are only for the
+  shop, and neither turns into the other). Everyone starts with `MatchRules.START_BRICKS`
+  (100). Prices are `MatchRules.BUILD_PRICES`, one price a minute
   from 1 up to 100, the same for both teams (`MatchState.match_time`, which each peer
   counts for itself from the match's start). Breaking a piece pays the breaker the
   price of that moment (`PlayerShopNet._server_pay_for_build` / `_server_piece_broken`,
   told through `set_wallet`). The last price is meant to be out of reach of mints, so
   one broken pays for one built and the number of builds holds. The client asks only
-  for what its credits cover, counting pieces the server hasn't answered yet
+  for what its bricks cover, counting pieces the server hasn't answered yet
   (`BuildController.can_pay`); the outline is red when they don't. Free with
   `PlayerShopNet.free_items`.
 - There is no limit on how many, only the height is limited
@@ -534,8 +537,8 @@ PlayerVisuals.tscn             Character mesh + AnimationTree (instanced as "Dum
   dev smoke/replay runs) gives the old full loadout every life.
 - Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to its
   spawn floor. The first team to connect keeps it until its path is cut. Each
-  pays every player of its team `MINT_PAY` (1) every `MINT_PAY_TIME` (5 s). The only
-  other income is breaking builds.
+  pays every player of its team `MINT_PAY` (1) every `MINT_PAY_TIME` (5 s), and as
+  many bricks (`MINT_BRICKS`). Breaking builds is the only other income, in bricks.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or

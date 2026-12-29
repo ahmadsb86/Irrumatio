@@ -39,7 +39,7 @@ buildable=""
 
 [gui]
 
-theme/custom_font="res://fonts/Exo2.ttf"
+theme/custom_font="res://fonts/SofiaSansSemiCondensed.ttf"
 
 [input]
 

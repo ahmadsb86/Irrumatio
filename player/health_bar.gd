@@ -1,9 +1,9 @@
 class_name HealthBar
 extends Control
 
-## The local player's health, bottom left: a flat panel with a large number
-## and a bar split into one-hit segments
-## whose lost part fades out behind it. A quick red flash and small shake on
+## The local player's health, bottom left: a flat panel with a large number,
+## the current knockback multiplier (PlayerHealth.knockback_multiplier) and a bar
+## split into one-hit segments whose lost part fades out behind it. A quick red flash and small shake on
 ## damage; the bar turns red at low health. Owning peer only; it
 ## only shows PlayerHealth.current, which the server sets.
 
@@ -11,7 +11,11 @@ extends Control
 const PANEL_POS := Vector2(22, -80)
 const PANEL_SIZE := Vector2(290, 58)
 const NUMBER_SIZE := 38
-const BAR_RECT := Rect2(92, 25, 182, 8)
+const BAR_RECT := Rect2(92, 36, 182, 7)
+const KNOCKBACK_SIZE := 13
+const KNOCKBACK_TOP := 11.0
+## Above this the knockback text turns amber.
+const STRONG_KNOCKBACK := 1.5
 const SEGMENT_GAP := 3.0
 const TRACK_COLOR := Color(1.0, 1.0, 1.0, 0.12)
 const GHOST_COLOR := Color(1.0, 1.0, 1.0, 0.45)
@@ -31,6 +35,7 @@ var _ghost_wait := 0.0
 var _shake := 0.0
 var _flash := 0.0
 var _number: Label
+var _knockback: Label
 
 
 func _init() -> void:
@@ -45,6 +50,8 @@ func _ready() -> void:
 	_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_number.size = Vector2(70, 46)
 	add_child(_number)
+	_knockback = HudStyle.small(KNOCKBACK_SIZE)
+	add_child(_knockback)
 
 
 ## Call once per frame.
@@ -58,6 +65,10 @@ func update(health: float, delta: float) -> void:
 			_ghost = health  # healed or respawned: nothing to drain
 		_shown = health
 		_number.text = str(ceili(health))
+		var knockback := PlayerHealth.knockback_multiplier(health)
+		_knockback.text = "Knockback x%.1f" % knockback
+		var knockback_color := HudStyle.WARN if knockback > STRONG_KNOCKBACK else HudStyle.TEXT_DIM
+		_knockback.add_theme_color_override("font_color", knockback_color)
 	if _ghost_wait > 0.0:
 		_ghost_wait -= delta
 	else:
@@ -68,6 +79,7 @@ func update(health: float, delta: float) -> void:
 	_number.add_theme_color_override("font_color", HudStyle.DANGER if low else HudStyle.TEXT)
 	var origin := _origin()
 	_number.position = origin + Vector2(8, 5)
+	_knockback.position = origin + Vector2(BAR_RECT.position.x, KNOCKBACK_TOP)
 	queue_redraw()
 
 

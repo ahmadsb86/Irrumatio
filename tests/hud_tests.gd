@@ -9,6 +9,7 @@ const TESTS: Array[String] = [
 	"test_score_lights_up_for_the_scorer",
 	"test_feed_only_tells_news",
 	"test_pause_menu_hides_the_hud",
+	"test_knockback_and_bhops_are_named",
 ]
 
 var t: TestRunner
@@ -61,4 +62,23 @@ func test_pause_menu_hides_the_hud() -> bool:
 	t.player.player_hud.update(0.0)
 	t.check(t.player.hud.visible, "and it is back afterwards")
 	menu.free()
+	return true
+
+
+func test_knockback_and_bhops_are_named() -> bool:
+	var health := HealthBar.new()
+	t.root.add_child(health)
+	health.update(PlayerHealth.MAX_HEALTH, 0.0)
+	t.check_eq(health._knockback.text, "Knockback x1.0", "full health takes plain knockback")
+	health.update(PlayerHealth.MAX_HEALTH * 0.2, 0.0)
+	t.check_eq(health._knockback.text, "Knockback x1.8", "and more as health drops")
+	health.free()
+	var speed := Speedometer.new()
+	t.root.add_child(speed)
+	speed.update(0.0, 5.0, 0)
+	t.check(not speed._streak.visible, "no streak, no text")
+	speed.update(0.0, 5.0, 3)
+	t.check(speed._streak.visible, "a streak shows")
+	t.check_eq(speed._streak.text, "Bhop x3", "by name")
+	speed.free()
 	return true

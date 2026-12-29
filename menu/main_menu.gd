@@ -1,7 +1,8 @@
 class_name MainMenu
 extends CanvasLayer
 
-## The first screen: host, join at an address, quit. It only shows itself and
+## The first screen: host, join at an address, quit, over the
+## view from the sky (MenuBackdrop). It only shows itself and
 ## emits what was pressed; Main does the networking.
 
 signal host_pressed
@@ -11,7 +12,6 @@ signal cancel_pressed
 const WIDTH := 340.0
 const TITLE := "Irrumatio"
 const TITLE_SIZE := 58.0
-const BACKGROUND := Color(0.07, 0.08, 0.08)
 
 var _root: Control
 var _field: LineEdit
@@ -49,10 +49,6 @@ func _build() -> void:
 	for child in _root.get_children():
 		child.queue_free()
 	var unit := MenuKit.unit_for(_root.size)
-	var background := ColorRect.new()
-	background.color = BACKGROUND
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(background)
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(centre)

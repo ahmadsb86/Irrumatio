@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bwatp5b7ptg3a"
-path="res://.godot/imported/Michroma.ttf-f6ea4707f12da5f181eaf7929c9c9384.fontdata"
+uid="uid://dgvojeut7odro"
+path="res://.godot/imported/SofiaSansCondensed.ttf-664e0d5cefea20597fa1d1f8de61ae31.fontdata"
 
 [deps]
 
-source_file="res://fonts/Michroma.ttf"
-dest_files=["res://.godot/imported/Michroma.ttf-f6ea4707f12da5f181eaf7929c9c9384.fontdata"]
+source_file="res://fonts/SofiaSansCondensed.ttf"
+dest_files=["res://.godot/imported/SofiaSansCondensed.ttf-664e0d5cefea20597fa1d1f8de61ae31.fontdata"]
 
 [params]
 

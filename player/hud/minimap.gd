@@ -3,7 +3,8 @@ extends Control
 
 ## Top left: the arena seen from above. Every tile is one of four purples by its
 ## height (MinimapTiles: dark is low, light is high), whoever built it; the
-## teleport connections glow over them in their team's colour, and a white arrow is you.
+## teleport connections are thin glowing lines in their team's colour, every
+## teleporter, connected or not, is its sign on its tile, and a white arrow is you.
 ## Mints are orange, framed in their holder's colour, and both flags show where they
 ## are, on whoever carries them too (carriers are visible to everyone anyway).
 ## Your own spawn is always on the left. The view covers the whole arena
@@ -21,9 +22,9 @@ const SHADES: Array[Color] = [
 const EDGE := 1.0
 const TILE_GAP := 1.0
 const ZOOM_SPEED := 6.0
-## Half a beam's width with its halo, and an end point's radius, in pixels.
-const BEAM_REACH := 7.0
-const NODE_REACH := 9.0
+## Half a beam's width with its halo, in pixels: thin, so many can cross and
+## the tiles below stay readable.
+const BEAM_REACH := 2.5
 ## The arrow, pointing right: tip, back corner, notch, back corner.
 const ARROW: Array[Vector2] = [Vector2(6.5, 0), Vector2(-4.5, -4.5), Vector2(-2, 0), Vector2(-4.5, 4.5)]
 ## A flag's size in pixels; its pole's foot stands on its spot.
@@ -32,19 +33,16 @@ const MINT_FRAME := 2.0
 const ARROW_RIM := 1.7
 const ARROW_RIM_COLOR := Color(0.05, 0.03, 0.09)
 
-## A capsule: UV is the distance from the beam's middle line (1 = the halo's
-## end), COLOR.a how far along the beam. A light runs from end to end.
+## UV.y runs across the beam: 0 is its middle line, 1 and -1 the halo's ends.
 const GLOW_SHADER := """
 shader_type canvas_item;
 render_mode unshaded;
 void fragment() {
-	float off = length(UV);
+	float off = abs(UV.y);
 	float breath = 0.85 + 0.15 * sin(TIME * 4.0);
-	float halo = pow(clamp(1.0 - off, 0.0, 1.0), 1.6) * breath;
-	float core = 1.0 - smoothstep(0.14, 0.3, off);
-	float runner = 1.0 - smoothstep(0.0, 0.12, abs(COLOR.a - fract(TIME * 0.7)));
-	vec3 hot = mix(COLOR.rgb, vec3(1.0), clamp(core * 0.65 + runner * 0.5, 0.0, 1.0));
-	COLOR = vec4(hot, clamp(halo * (0.95 + 0.8 * runner) + core, 0.0, 1.0));
+	float halo = pow(clamp(1.0 - off, 0.0, 1.0), 1.5) * 0.55 * breath;
+	float core = 1.0 - smoothstep(0.15, 0.45, off);
+	COLOR = vec4(mix(COLOR.rgb, vec3(1.0), core * 0.3), max(halo, core));
 }
 """
 
@@ -54,6 +52,8 @@ static var _glow_material: ShaderMaterial
 var view := Rect2()
 var tiles: Array[MinimapTiles.Tile] = []
 var links: Array[TeleportLink] = []
+## Every placed teleporter, connected or not.
+var pieces: Array[TeleportPiece] = []
 var _target := Rect2()
 var _my_team := 0
 var _at := Vector2.ZERO
@@ -63,6 +63,7 @@ var _match: MatchState
 var _version := -1
 var _tile_layer: Control
 var _beam_layer: Control
+var _sign_layer: Control
 var _arrow_layer: Control
 
 
@@ -76,6 +77,8 @@ func _init() -> void:
 	_tile_layer = _layer(_draw_tiles)
 	_beam_layer = _layer(_draw_beams)
 	_beam_layer.material = _glow()
+	_sign_layer = _layer(_draw_signs)
+	_sign_layer.material = MinimapSigns.material()
 	_arrow_layer = _layer(_draw_arrow)
 
 
@@ -84,15 +87,16 @@ func update(player: Player, delta: float) -> void:
 	var tree := player.get_tree()
 	_my_team = SeedLayout.team_of(str(player.name).to_int())
 	_read_builds(BuildWorld.of(tree))
-	var live := TeleportWorld.of(tree).live
-	if not is_same(live, links):  # TeleportWorld makes a new array on every change
-		links = live
-		_beam_layer.queue_redraw()
+	var teleports := TeleportWorld.of(tree)
+	if not is_same(teleports.live, links):  # TeleportWorld makes a new array on every change
+		links = teleports.live
+		pieces = teleports.all()
+		_redraw_teleports()
 	if not view.is_equal_approx(_target):
 		var share := 1.0 - exp(-ZOOM_SPEED * delta)
 		view = Rect2(view.position.lerp(_target.position, share), view.size.lerp(_target.size, share))
 		_tile_layer.queue_redraw()
-		_beam_layer.queue_redraw()
+		_redraw_teleports()
 	_match = MatchState.of(tree)
 	_at = TeleportRules.flat(player.global_position)
 	_facing = TeleportRules.flat(-player.global_basis.z)
@@ -126,7 +130,12 @@ func _read_builds(builds: BuildWorld) -> void:
 	if not view.has_area():
 		view = _target
 	_tile_layer.queue_redraw()
+	_redraw_teleports()
+
+
+func _redraw_teleports() -> void:
 	_beam_layer.queue_redraw()
+	_sign_layer.queue_redraw()
 
 
 func _draw() -> void:
@@ -152,34 +161,32 @@ func _panel_rect(rect: Rect2) -> Rect2:
 
 func _draw_beams() -> void:
 	for link in links:
+		var a := _beam_end(link.a)
+		var b := _beam_end(link.b)
+		var side := (b - a).normalized().orthogonal() * BEAM_REACH
 		var color := MatchView.team_color(link.team(), _my_team)
-		var a := to_panel(TeleportRules.flat(link.a.cell))
-		var b := to_panel(TeleportRules.flat(link.b.cell))
-		_draw_glow(a, b, BEAM_REACH, color)
-		_draw_glow(a, a, NODE_REACH, color)
-		_draw_glow(b, b, NODE_REACH, color)
+		_beam_layer.draw_polygon(
+			PackedVector2Array([a - side, b - side, b + side, a + side]),
+			PackedColorArray([color]),
+			PackedVector2Array([Vector2(0, -1), Vector2(1, -1), Vector2(1, 1), Vector2(0, 1)])
+		)
 
 
-# A capsule from `a` to `b`: a round end, the length between, a round end.
-func _draw_glow(a: Vector2, b: Vector2, reach: float, color: Color) -> void:
-	var along := (b - a).normalized() if a != b else Vector2.RIGHT
-	var out := along * reach
-	var side := along.orthogonal() * reach
-	var start := Color(color, 0.0)
-	var end := Color(color, 1.0)
-	_draw_glow_part(a - out, a, side, Vector2(-1, 0), start, start)
-	if a != b:
-		_draw_glow_part(a, b, side, Vector2.ZERO, start, end)
-	_draw_glow_part(b, b + out, side, Vector2(0, 1), end, end)
+## The panel rectangle a teleporter's sign fills: exactly its tile.
+func sign_rect(piece: TeleportPiece) -> Rect2:
+	return _panel_rect(Rect2(TeleportRules.flat(piece.cell) - Vector2.ONE * 0.5, Vector2.ONE))
 
 
-# `caps` is the UV's x at `from` and at `to`.
-func _draw_glow_part(from: Vector2, to: Vector2, side: Vector2, caps: Vector2, start: Color, end: Color) -> void:
-	_beam_layer.draw_polygon(
-		PackedVector2Array([from - side, to - side, to + side, from + side]),
-		PackedColorArray([start, end, end, start]),
-		PackedVector2Array([Vector2(caps.x, -1), Vector2(caps.y, -1), Vector2(caps.y, 1), Vector2(caps.x, 1)])
-	)
+# Over the beams, so their ends don't blur the signs.
+func _draw_signs() -> void:
+	for piece in pieces:
+		var color := MatchView.team_color(piece.team(), _my_team)
+		MinimapSigns.draw_sign(_sign_layer, sign_rect(piece), piece.kind, color)
+
+
+# The pixel in the middle of its sign: a beam between two of them stays thin and sharp.
+func _beam_end(piece: TeleportPiece) -> Vector2:
+	return sign_rect(piece).get_center().floor() + Vector2.ONE * 0.5
 
 
 func _draw_mints() -> void:

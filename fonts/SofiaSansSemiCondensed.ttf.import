@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://jj3am4cgissn"
-path="res://.godot/imported/Exo2.ttf-97992135c4692269453c74bde8d6cee0.fontdata"
+uid="uid://q0ywjpxgs4w7"
+path="res://.godot/imported/SofiaSansSemiCondensed.ttf-f38fce4e44912e3d730082df448742c0.fontdata"
 
 [deps]
 
-source_file="res://fonts/Exo2.ttf"
-dest_files=["res://.godot/imported/Exo2.ttf-97992135c4692269453c74bde8d6cee0.fontdata"]
+source_file="res://fonts/SofiaSansSemiCondensed.ttf"
+dest_files=["res://.godot/imported/SofiaSansSemiCondensed.ttf-f38fce4e44912e3d730082df448742c0.fontdata"]
 
 [params]
 

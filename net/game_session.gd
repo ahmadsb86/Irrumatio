@@ -27,6 +27,7 @@ static var launched := false
 var port := Connection.DEFAULT_PORT
 var menu: MainMenu
 var pause: PauseMenu
+var _backdrop: MenuBackdrop
 var _main: Node
 var _leaving := false
 ## Counts join attempts, so an old one's timeout can't end a newer one.
@@ -47,6 +48,8 @@ func _ready() -> void:
 
 
 func show_menu() -> void:
+	_backdrop = MenuBackdrop.new()
+	add_child(_backdrop)
 	menu = MainMenu.new()
 	menu.show_status(_parting_word, true)
 	_parting_word = ""
@@ -110,6 +113,9 @@ func _enter_game() -> void:
 	if menu:
 		menu.queue_free()
 		menu = null
+	if _backdrop:
+		_backdrop.free()  # at once: its pieces must not be there when the players arrive
+		_backdrop = null
 	pause = PauseMenu.new()
 	pause.leave_pressed.connect(leave)
 	add_child(pause)

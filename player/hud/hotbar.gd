@@ -12,7 +12,12 @@ extends Control
 const SLOT_SIZE := Vector2(58, 58)
 const ICON_SIZE := 128
 const ICON_RECT := Rect2(5, 9, 48, 46)
-const BUILD_ICON_RECT := Rect2(9, 14, 40, 38)
+const BUILD_ICON_RECT := Rect2(6, 11, 46, 44)
+## The build tool is seen as it is in the hand (degrees), so the two match.
+const BUILD_YAW := -149.8
+const BUILD_PITCH := -57.8
+const BUILD_ROLL := -16.9
+const BUILD_ZOOM_OUT := 1.25
 ## The grenades are small and round: drawn smaller still.
 const GRENADE_ICON_RECT := Rect2(12, 16, 34, 34)
 const TELEPORT_ICON_RECT := Rect2(9, 13, 40, 40)
@@ -110,7 +115,8 @@ func _add_slot(item: String) -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.material = HudStyle.icon_material()
+	if item != HeldItems.BUILD:  # in its own colours, or it is just a hammer shape
+		icon.material = HudStyle.icon_material()
 	var rect := _icon_rect(item)
 	icon.position = rect.position
 	icon.size = rect.size
@@ -138,7 +144,9 @@ func _icon_of(item: String) -> Texture2D:
 		return IconRenderer.render(self, TeleportModel.scene(item), ICON_SIZE, 0.0, -10.0)
 	match item:
 		HeldItems.BUILD:
-			return IconRenderer.render(self, BUILD_TOOL_MODEL, ICON_SIZE, 0.0, -10.0, 1.0, 45.0)
+			return IconRenderer.render(
+				self, BUILD_TOOL_MODEL, ICON_SIZE, BUILD_YAW, BUILD_PITCH, 1.0, BUILD_ROLL, BUILD_ZOOM_OUT
+			)
 		HeldItems.SMOKE:
 			return IconRenderer.render(self, SMOKE_MODEL, ICON_SIZE, 90.0, -10.0)
 		HeldItems.IMPULSE:

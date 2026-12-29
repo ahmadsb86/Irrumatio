@@ -3,7 +3,8 @@ extends RefCounted
 
 ## The local player's HUD: minimap, stats (FPS, ping, players), bat hit-box
 ## corners, knockback vignette, health panel, throw charge bar, item hotbar
-## with the held tool's buttons over it, speedometer, slide, credits, score, flags, hit markers / damage numbers / hit
+## with the held tool's buttons over it, speedometer, slide, credits, bricks, score, flags,
+## hit markers / damage numbers / hit
 ## direction, the combat feed, the stun ring (in place of the crosshair),
 ## the black wipe on death, the winner and the buy screen. Owning peer only; it only reads state and never
 ## sends RPCs (the buy screen's clicks go through Player.buy / refund).
@@ -25,6 +26,7 @@ var slide_chip: SlideChip
 var hit_feedback: HitFeedback
 var combat_feed: CombatFeed
 var credits_chip: CreditsChip
+var bricks_chip: BricksChip
 var match_hud: MatchHud
 var flag_hud: FlagHud
 var win_banner: WinBanner
@@ -62,6 +64,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(slide_chip)
 	credits_chip = CreditsChip.new()
 	hud.add_child(credits_chip)
+	bricks_chip = BricksChip.new()
+	hud.add_child(bricks_chip)
 	hit_feedback = HitFeedback.new(player)
 	hud.add_child(hit_feedback)
 	combat_feed = CombatFeed.new(player)
@@ -97,13 +101,14 @@ func update(delta: float) -> void:
 	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
 	var items := player.held_items
 	hotbar.update(items)
-	hotbar.update_price(player.build_price(), player.credits >= player.build_price())
+	hotbar.update_price(player.build_price(), player.bricks >= player.build_price())
 	tool_hints.update(items, Rect2() if shop.is_open() else hotbar.held_rect(), hotbar.bar_rect())
 	speedometer.update(delta, player.movement.measured_speed, player.movement.bhop_count)
 	slide_chip.update(player.movement.slide)
 	combat_watcher.update(player, player.player_input.last_attack_ms)
 	hit_feedback.update(delta)
 	credits_chip.update(player.credits)
+	bricks_chip.update(player.bricks)
 	_update_match()
 	death_wipe.update(delta, player.global_position, player.movement.respawn_left > 0.0)
 

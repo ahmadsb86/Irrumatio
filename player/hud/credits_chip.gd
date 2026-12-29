@@ -5,6 +5,7 @@ extends Control
 ## tiles) and a number. On a change the number runs to the new value,
 ## the coin hops and both flash: orange for a gain, red for spending. Owning
 ## peer only; it only shows the number it is told and never sends RPCs.
+## BricksChip is the same panel for bricks, above it.
 
 ## Same height and bottom line as the health bar, hotbar and speedometer. It
 ## widens to the left when the number needs it.
@@ -81,7 +82,20 @@ func _shown() -> int:
 
 
 func _flash_color() -> Color:
-	return COIN if _credits >= _from else HudStyle.DANGER
+	return _sign_color() if _credits >= _from else HudStyle.DANGER
+
+
+func _sign_color() -> Color:
+	return COIN
+
+
+func _draw_sign(centre: Vector2, flash: float) -> void:
+	draw_coin(self, centre, COIN_RADIUS, flash)
+
+
+# How far the panel sits above the HUD's bottom line.
+func _raised() -> float:
+	return 0.0
 
 
 func _refresh() -> void:
@@ -98,7 +112,7 @@ func _refresh() -> void:
 func _panel() -> Rect2:
 	var needed := COIN_CENTRE.x + COIN_RADIUS + COIN_GAP + _number.size.x + RIGHT_GAP
 	var box := Vector2(maxf(PANEL_SIZE.x, needed), PANEL_SIZE.y)
-	return Rect2(size - Vector2(MARGIN, MARGIN) - box, box)
+	return Rect2(size - Vector2(MARGIN, MARGIN + _raised()) - box, box)
 
 
 func _draw() -> void:
@@ -107,4 +121,4 @@ func _draw() -> void:
 	HudStyle.panel_box(border).draw(get_canvas_item(), panel)
 	var hop := sin(_change * PI) * HOP if _credits >= _from else 0.0
 	var centre := panel.position + COIN_CENTRE - Vector2(0.0, hop)
-	draw_coin(self, centre, COIN_RADIUS, _change * 0.5)
+	_draw_sign(centre, _change * 0.5)

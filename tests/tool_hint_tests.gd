@@ -10,18 +10,11 @@ const TESTS: Array[String] = [
 	"test_bat_throw_hint_needs_a_bat",
 	"test_empty_tools_fade",
 	"test_hints_follow_the_slot",
-	"test_teleport_hints_follow_the_kind",
-	"test_only_teleports_have_a_line",
+	"test_teleport_lines",
 	"test_ramp_hint_builds_a_ramp",
-	"test_smoke_drop_hint_drops_a_smoke",
+	"test_grenades_show_only_the_throw",
 ]
 const MAX_LINE := 60
-## Teleport kind -> the diagram that shows its reach.
-const REACH: Dictionary[String, HintDiagram.Kind] = {
-	TeleportPiece.CROSS: HintDiagram.Kind.REACH_CROSS,
-	TeleportPiece.ORTHO: HintDiagram.Kind.REACH_ORTHO,
-	TeleportPiece.ZONE: HintDiagram.Kind.REACH_ZONE,
-}
 
 var t: TestRunner
 
@@ -115,7 +108,7 @@ func test_empty_tools_fade() -> bool:
 		_stock(count)
 		for kind in TeleportPiece.KINDS:
 			var hints := _hints(kind)
-			var place := _find(hints, REACH[kind])
+			var place := _find(hints, HintDiagram.Kind.PLACE)
 			t.check(place != null, "%s with %d shows its use" % [kind, count])
 			if place:
 				t.check_eq(place.ready, count > 0, "%s can be placed with %d" % [kind, count])
@@ -124,23 +117,17 @@ func test_empty_tools_fade() -> bool:
 	return true
 
 
-func test_teleport_hints_follow_the_kind() -> bool:
+func test_teleport_lines() -> bool:
 	_stock(1)
-	t.check_eq(REACH.size(), TeleportPiece.KINDS.size(), "every kind is covered")
-	for kind in TeleportPiece.KINDS:
-		var hints := _hints(kind)
-		for other in REACH:
-			t.check_eq(_find(hints, REACH[other]) != null, other == kind, "%s in hand, %s shown" % [kind, other])
-	return true
-
-
-func test_only_teleports_have_a_line() -> bool:
-	_stock(1)
+	var seen: Array[String] = []
 	for item in HeldItems.ORDER:
 		t.player.held_items.equip(item)
 		var line := ToolHints.line_for(t.player.held_items)
 		t.check_eq(not line.is_empty(), HeldItems.is_teleport(item), "only teleports have a line (%s)" % item)
 		t.check(line.length() <= MAX_LINE, "and it is short (%s)" % item)
+		if not line.is_empty():
+			t.check(not seen.has(line), "each kind has its own (%s)" % item)
+			seen.append(line)
 	return true
 
 
@@ -178,13 +165,13 @@ func test_ramp_hint_builds_a_ramp() -> bool:
 	return true
 
 
-func test_smoke_drop_hint_drops_a_smoke() -> bool:
+func test_grenades_show_only_the_throw() -> bool:
 	t.player._server_equip()
-	var hint := _find(_hints(HeldItems.SMOKE), HintDiagram.Kind.SMOKE_DROP)
-	t.check(hint != null, "the smoke shows its drop")
-	var before := t.player.smoke_left
-	if hint:
-		_press(hint)
-	t.check_eq(t.player.smoke_left, before - 1, "the button shown uses one smoke")
-	t.check(t.player.get_node_or_null("ThrownSmoke") == null, "dropped here, not thrown")
+	for item: String in [HeldItems.SMOKE, HeldItems.IMPULSE]:
+		var hints := _hints(item)
+		t.check_eq(hints.size(), 1, "%s shows one button" % item)
+		t.check_eq(hints[0].diagram, HintDiagram.Kind.THROW, "%s: a plain throw" % item)
+		_press(hints[0])
+		t.check(t.player.player_input.is_charging(), "%s: that button throws it" % item)
+		t.player.player_input.cancel_charge()
 	return true

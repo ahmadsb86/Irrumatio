@@ -17,8 +17,16 @@ const MARGIN := 1.15
 ## pitch (degrees). `focus` picks the share of the model's height to frame,
 ## counted from the top (1 = whole model, 0.3 = just the head). `roll`
 ## (degrees) tilts the picture, e.g. to lay a bat across the icon.
+## `zoom_out` shows more, for a tilted model whose corners would be cut off.
 static func render(
-	parent: Node, scene: PackedScene, size: int, yaw: float, pitch: float, focus: float = 1.0, roll: float = 0.0
+	parent: Node,
+	scene: PackedScene,
+	size: int,
+	yaw: float,
+	pitch: float,
+	focus: float = 1.0,
+	roll: float = 0.0,
+	zoom_out: float = 1.0
 ) -> Texture2D:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(size, size)
@@ -53,7 +61,7 @@ static func render(
 
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = maxf(box.size.length() * 0.6, 0.01) * MARGIN
+	camera.size = maxf(box.size.length() * 0.6, 0.01) * MARGIN * zoom_out
 	var dir := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0.0)) * Vector3.BACK
 	camera.position = box.get_center() + dir * (box.size.length() * 2.0 + 1.0)
 	camera.far = box.size.length() * 6.0 + 4.0
