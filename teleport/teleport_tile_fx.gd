@@ -2,7 +2,8 @@ class_name TeleportTileFx
 extends MeshInstance3D
 
 ## The mark of a teleport piece on its floor: its shape (cross, ortho or zone)
-## glowing in the team's colour. A connected piece breathes, a loose one is dim.
+## pressed into the clay and dyed in the team's colour. A connected piece breathes
+## softly, a loose one is dull.
 ## flash() lights it up as someone comes through. Purely visual, every peer.
 
 const WORLD_RENDER_LAYER := 1
@@ -15,45 +16,55 @@ const SHAPES: Dictionary[String, int] = {TeleportPiece.CROSS: 0, TeleportPiece.O
 
 const SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
+render_mode diffuse_lambert_wrap, specular_disabled;
 uniform vec3 color : source_color = vec3(1.0);
 uniform int shape = 0;
 uniform float linked = 0.0;
 uniform float strength = 1.0;
 uniform float kick = 0.0;
-const float WIDTH = 0.042;
+const float WIDTH = 0.055;
+// Corners are rounded by this much, and the edge slopes down over this much.
+const float ROUND = 0.02;
+const float SLOPE = 0.022;
+const float STEP = 0.004;
 varying vec2 at;
 void vertex() {
 	at = VERTEX.xz;
 }
+float box(vec2 p, vec2 half_size) {
+	vec2 q = abs(p) - half_size + ROUND;
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - ROUND;
+}
 float bars(vec2 p, float reach) {
-	vec2 q = abs(p);
-	float d = min(q.x, q.y);
-	return max(d - WIDTH, max(q.x, q.y) - reach);
+	return min(box(p, vec2(reach, WIDTH)), box(p, vec2(WIDTH, reach)));
+}
+// How far outside the mark's edge a spot is.
+float mark(vec2 p) {
+	if (shape == 0) {
+		return bars(mat2(vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071)) * p, 0.42);
+	}
+	if (shape == 1) {
+		return bars(p, 0.36);
+	}
+	return max(box(p, vec2(0.35)), -box(p, vec2(0.35 - 2.0 * WIDTH)));
 }
 void fragment() {
-	float d;
-	if (shape == 0) {
-		d = bars(mat2(vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071)) * at, 0.44);
-	} else if (shape == 1) {
-		d = bars(at, 0.36);
-	} else {
-		vec2 q = abs(at);
-		float box = max(q.x, q.y);
-		d = min(abs(box - 0.3) - WIDTH, box - 0.09);
-	}
-	float edge = 0.5 - max(abs(at.x), abs(at.y));
-	float frame = abs(edge - 0.045) - 0.012;
-	float soft = fwidth(at.x) + fwidth(at.y);
-	float line = 1.0 - smoothstep(0.0, soft, min(d, frame));
-	float dark = 1.0 - smoothstep(0.012, 0.012 + soft, min(d, frame));
+	float d = mark(at);
+	float soft = max(fwidth(at.x), fwidth(at.y));
+	float inside = 1.0 - smoothstep(-soft, soft, d);
+	// Leans the edge toward the middle, so the sun shows it is pressed in.
+	float slope = smoothstep(-SLOPE - soft, -SLOPE * 0.5, d);
+	vec2 out_of = vec2(mark(at + vec2(STEP, 0.0)), mark(at + vec2(0.0, STEP))) - d;
+	vec2 lean = -out_of / max(length(out_of), 0.0001) * slope;
+	NORMAL = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * vec3(lean.x, 1.0, lean.y));
 	float breath = 0.5 + 0.5 * sin(TIME * 3.0);
-	float halo = exp(-max(d, 0.0) * 13.0) * linked * (0.4 + 0.2 * breath);
-	float plate = 0.34 * step(0.0, edge) + kick * 0.6;
-	vec3 lit = mix(color, vec3(1.0), 0.12 * linked * breath + 0.7 * kick);
-	vec3 base = mix(vec3(0.02, 0.04, 0.05), color, clamp(halo + kick, 0.0, 1.0));
-	ALBEDO = mix(mix(base, vec3(0.02, 0.04, 0.05), dark), lit * mix(0.62, 1.0, linked), line);
-	ALPHA = clamp(max(max(plate, dark * 0.75), max(halo, line)), 0.0, 1.0) * strength;
+	vec3 dry = mix(vec3(dot(color, vec3(0.3, 0.6, 0.1))), color, 0.7) * 0.65;
+	vec3 clay = mix(dry, color, max(linked, kick)) * mix(0.85, 0.6, slope);
+	ALBEDO = clay;
+	ROUGHNESS = 1.0;
+	EMISSION = clay * linked * (0.12 + 0.1 * breath) + mix(color, vec3(1.0, 0.92, 0.8), 0.5) * kick * 0.7;
+	float glow = max(1.0 - max(abs(at.x), abs(at.y)) * 2.0, 0.0);
+	ALPHA = max(inside, glow * kick * 0.8) * strength;
 }
 """
 
