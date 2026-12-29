@@ -57,16 +57,34 @@ func act(word: String, text: String) -> void:
 			ghost.velocity += push
 			movement.start_knockback()
 			shown.set_stunned(AttackRules.STUN_TIME, word == "hitheavy")
+			shown.animation.body.struck()
 		"die":
 			shown.respawn_countdown(PlayerHealth.RESPAWN_DELAY)
 		_:
 			_post(_perform.bind(word, text))
 
 
-# Moves of the hands: they need the network to tell of them (see PlayerAnimation).
+# Moves of the hands, and what is in them.
 func _perform(word: String, text: String) -> void:
-	if shown.animation.has_method("perform"):
-		shown.animation.call("perform", word, text)
+	var body := shown.animation.body
+	match word:
+		"light":
+			body.play(BodyMotion.Move.LIGHT)
+		"heavy":
+			body.play(BodyMotion.Move.HEAVY)
+		"throw", "hold":
+			body.play(BodyMotion.Move.DRAW)
+		"release":
+			body.play(BodyMotion.Move.THROW)
+			body.hold("")
+		"floor", "ramp":
+			body.play(BodyMotion.Move.PLACE)
+		"look":
+			body.look = deg_to_rad(text.to_float())
+		"fists":
+			body.hold("")
+		_:
+			body.hold(word)
 
 
 func _post(what: Callable) -> void:

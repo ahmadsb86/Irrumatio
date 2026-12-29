@@ -14,6 +14,8 @@ const MIN_HOP := 0.5
 var player: Player
 ## The synced position last tick, to notice a teleport.
 var _last_synced := Vector3.INF
+## Moves the body on peers that don't own the player.
+var body: BodyMotion
 
 
 func _init(p_player: Player) -> void:
@@ -45,14 +47,21 @@ static func state_for(velocity: Vector3, yaw: float, on_floor: bool, sliding: bo
 ## Other peers, every physics frame: play the synced state and follow the
 ## synced position (dead reckoning on the last velocity, then ease in).
 func update_remote(delta: float) -> void:
-	var playback := player.playback
-	if playback.get_current_node() != player.playback_path:
-		playback.travel(player.playback_path)
+	if body == null:
+		_take_over_body()
 	if _went_through_link():
 		player.global_position = player.sync_position  # there at once, no gliding across
 	player.global_position += player.sync_velocity * delta
 	player.global_position = player.global_position.lerp(player.sync_position, REMOTE_LERP_SPEED * delta)
 	player.rotation.y = lerp_angle(player.rotation.y, player.sync_rotation, REMOTE_LERP_SPEED * delta)
+
+
+# The clips' player stops: the body is posed by code from here on.
+func _take_over_body() -> void:
+	(player.body_mesh.get_node("AnimationTree") as AnimationTree).active = false
+	body = BodyMotion.new(player)
+	player.add_child(body)
+	body.hold(HeldItems.BAT if player.has_bat else "")
 
 
 ## True on the tick the synced position jumps from one end of a teleport link to the other.
