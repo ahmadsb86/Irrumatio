@@ -73,7 +73,7 @@ def pad() -> np.ndarray:
     stem = kit.biquad(stem, "high", 110, 0.6, 0.0, SR)
     stem = kit.biquad(stem, "low", 1800, 0.6, 0.0, SR)
     # A held note finds every peak and hole in a room: this seed is the most even of forty.
-    return finish(band.room(stem, 0.9, 2.6, SR, seed=9), "music_pad")
+    return finish(band.room(stem, 0.9, 2.6, SR, seed=12), "music_pad")
 
 
 def bells() -> np.ndarray:

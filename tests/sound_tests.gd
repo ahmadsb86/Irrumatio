@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_an_opponents_moves_are_heard",
 	"test_building_and_breaking_are_heard",
 	"test_loading_an_arena_is_silent",
+	"test_thrown_bats_are_heard",
 	"test_flags_say_whose_they_are",
 	"test_capture_is_one_piece_of_news",
 	"test_mint_news_is_about_my_team",
@@ -206,6 +207,26 @@ func test_loading_an_arena_is_silent() -> bool:
 	BuildWorld.of(t).apply_snapshot(SeedLayout.pieces())
 	_run(3)
 	t.check(_heard.is_empty(), "a new arena is not built by anyone, got %s" % str(_heard))
+	return _done()
+
+
+func test_thrown_bats_are_heard() -> bool:
+	_listen()
+	var opponent := _add_opponent(Vector3(4, -1, 0))
+	opponent.spawn_thrown_bat(Vector3(4, 0, 0), Vector3(0, 0, 1))
+	await t.process_frame  # it gets its place only after it has come in
+	_run(2)
+	t.check_eq(_count("throw"), 1, "an opponent's throw")
+	t.check_eq(_count("bat_whirl"), 1, "turning in the air")
+	opponent.free()
+	_run(2)
+	t.check(_sound._arena._flying.is_empty(), "a bat gone with its thrower is let go of")
+	_heard.clear()
+	t.player.spawn_thrown_bat(Vector3(0, 0, 0), Vector3(0, 0, 1))
+	await t.process_frame
+	(t.player.get_node("ThrownBat") as ThrownBat).rest_at(Vector3(0, -0.9, 3))
+	_run(2)
+	t.check_eq(_count("bat_land"), 1, "and one that lands is heard landing")
 	return _done()
 
 

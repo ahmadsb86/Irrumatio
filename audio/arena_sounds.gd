@@ -26,9 +26,10 @@ var _broken: Array[Vector3] = []
 var _damaged := 0
 var _teleports: TeleportWorld
 var _placed: Dictionary[Vector3, bool] = {}
-## Bats in the air -> the sound each makes; grenades in the air -> null.
-var _flying: Dictionary[Node3D, AudioStreamPlayer3D] = {}
-var _last_at: Dictionary[Node3D, Vector3] = {}
+## Bats in the air -> the sound each makes; grenades in the air -> null. By instance id,
+## because a thing can be freed in the air, with its player.
+var _flying: Dictionary[int, AudioStreamPlayer3D] = {}
+var _last_at: Dictionary[int, Vector3] = {}
 
 
 func _init(tree: SceneTree, voices: SoundVoices, mixer: SoundMixer) -> void:
@@ -41,8 +42,8 @@ func _init(tree: SceneTree, voices: SoundVoices, mixer: SoundMixer) -> void:
 func update(delta: float) -> void:
 	_watch_builds()
 	_watch_teleports()
-	for thing: Variant in _flying.keys():
-		_follow(thing, delta)
+	for id: int in _flying.keys():
+		_follow(id, delta)
 
 
 ## The game is over: what was watched is gone.
@@ -152,24 +153,22 @@ func _launched(thing: Node3D) -> void:
 	var thrower := thing.get_parent() as Player
 	if thrower and thrower.player_hud == null:
 		_voices.play_at("throw", thing.global_position)
-	_last_at[thing] = thing.global_position
-	_flying[thing] = _voices.play_at("bat_whirl", thing.global_position) if thing is ThrownBat else null
+	var id := thing.get_instance_id()
+	_last_at[id] = thing.global_position
+	_flying[id] = _voices.play_at("bat_whirl", thing.global_position) if thing is ThrownBat else null
 
 
-# Untyped: a thing may have been freed since the last frame, and typed values can't be.
-func _follow(thing: Variant, delta: float) -> void:
-	if not is_instance_valid(thing) or not (thing as Node3D).is_inside_tree():
-		_voices.stop(_flying[thing])
-		_flying.erase(thing)
-		_last_at.erase(thing)
-		return
-	var node := thing as Node3D
-	if node.get("flying") as bool:
+func _follow(id: int, delta: float) -> void:
+	var node := instance_from_id(id) as Node3D
+	var here := node != null and node.is_inside_tree()
+	if here and node.get("flying") as bool:
 		_whirl(node, delta)
 		return
-	_voices.stop(_flying[node])
-	_flying.erase(node)
-	_last_at.erase(node)
+	_voices.stop(_flying[id])
+	_flying.erase(id)
+	_last_at.erase(id)
+	if not here:
+		return
 	if node.global_position.y < PlayerMovement.RESPAWN_Y:
 		return
 	if node is ThrownBat:
@@ -180,9 +179,10 @@ func _follow(thing: Variant, delta: float) -> void:
 
 
 func _whirl(bat: Node3D, delta: float) -> void:
-	var voice := _flying[bat]
-	var before := _last_at[bat]
-	_last_at[bat] = bat.global_position
+	var id := bat.get_instance_id()
+	var voice := _flying[id]
+	var before := _last_at[id]
+	_last_at[id] = bat.global_position
 	if not _voices.is_playing(voice, "bat_whirl"):
 		return
 	voice.global_position = bat.global_position
