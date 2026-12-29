@@ -16,6 +16,10 @@ $zip = Join-Path $build "Irrumatio.zip"
 New-Item -ItemType Directory -Force $folder | Out-Null
 New-Item -ItemType File -Force (Join-Path $build ".gdignore") | Out-Null  # the engine must not import it
 if (Test-Path $exe) { Remove-Item $exe }
+# A second export on top of the first one's cache leaves out some baked shaders, and the
+# first launch takes longer. So it starts without it; the engine makes it again.
+$cache = Join-Path $project ".godot\exported"
+if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
 $log = Join-Path $env:TEMP "irrumatio-export.log"
 Start-Process $godot -ArgumentList @("--path", "`"$project`"", "--export-release", "Windows", "`"$exe`"") `
     -Wait -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
