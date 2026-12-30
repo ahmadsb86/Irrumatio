@@ -24,13 +24,14 @@ const ORTHO := TeleportPiece.ORTHO
 const ZONE := TeleportPiece.ZONE
 ## Slot order: the hotbar and the mouse wheel's cycle.
 const ORDER: Array[String] = [BAT, BUILD, CROSS, ORTHO, ZONE, IMPULSE, SMOKE]
-## The key that takes each item out (PlayerInput); the hotbar shows them.
+## The key that takes each item out (PlayerInput); the hotbar shows them. All
+## are in reach of a hand on WASD; the cross is on X and the zone on Z.
 const KEYS: Dictionary[String, Key] = {
 	BAT: KEY_1,
 	BUILD: KEY_2,
-	CROSS: KEY_3,
-	ORTHO: KEY_4,
-	ZONE: KEY_5,
+	CROSS: KEY_X,
+	ORTHO: KEY_V,
+	ZONE: KEY_Z,
 	IMPULSE: KEY_Q,
 	SMOKE: KEY_E,
 }

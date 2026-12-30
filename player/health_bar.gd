@@ -4,7 +4,8 @@ extends Control
 ## The local player's health, bottom left: a flat panel with a large number,
 ## the current knockback multiplier (PlayerHealth.knockback_multiplier) and a bar
 ## split into one-hit segments whose lost part fades out behind it. A quick red flash and small shake on
-## damage; the bar turns red at low health. Owning peer only; it
+## damage; the bar turns red at low health, and the strip down the panel's left
+## edge goes from mint to yellow to red. Owning peer only; it
 ## only shows PlayerHealth.current, which the server sets.
 
 ## Panel corner, from the bottom-left of the screen.
@@ -26,6 +27,9 @@ const SHAKE_TIME := 0.2
 const SHAKE_PIXELS := 3.0
 const FLASH_TIME := 0.35
 const LOW_HEALTH := 30.0
+## At this and below, the strip is yellow.
+const HURT_HEALTH := 60.0
+const STRIP_WIDTH := 3.0
 ## One bat hit's worth of health per segment.
 const SEGMENTS := int(PlayerHealth.MAX_HEALTH / PlayerHealth.HIT_DAMAGE)
 
@@ -99,12 +103,19 @@ func _origin() -> Vector2:
 	return Vector2(PANEL_POS.x, size.y + PANEL_POS.y) + shake
 
 
+static func strip_color(health: float) -> Color:
+	if health <= LOW_HEALTH:
+		return HudStyle.DANGER
+	return HudStyle.WARN if health <= HURT_HEALTH else HudStyle.ACCENT
+
+
 func _draw() -> void:
 	var origin := _origin()
 	var box := HudStyle.panel_box()
 	if _flash > 0.0:
 		box.bg_color = box.bg_color.lerp(Color(HudStyle.DANGER, 0.5), _flash / FLASH_TIME)
 	box.draw(get_canvas_item(), Rect2(origin, PANEL_SIZE))
+	draw_rect(Rect2(origin, Vector2(STRIP_WIDTH, PANEL_SIZE.y)), strip_color(_shown))
 	var low := _shown <= LOW_HEALTH
 
 	var fill := HudStyle.DANGER if low else HudStyle.TEXT
