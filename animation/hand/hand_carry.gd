@@ -47,6 +47,7 @@ func onto(raw: HandPose, ago := 0.0) -> HandPose:
 	var pose := HandPose.new()
 	pose.at = raw.at + _at.value.lerp(_was_at, ago)
 	pose.turn = (HandSway._turn(_turn.value.lerp(_was_turn, ago)) * raw.turn).normalized()
+	pose.stiff = raw.stiff
 	return pose
 
 

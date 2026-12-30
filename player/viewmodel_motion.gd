@@ -23,6 +23,8 @@ const RISE_TIME := 0.34
 const THROW_SHOWN := 0.22
 ## How fast the last move's leftovers fade: into a swing, and otherwise (radians a second).
 const CARRY_SWING := 75.0
+## A heavy one is wound up almost at once: all the way back within two frames.
+const CARRY_HEAVY := 150.0
 const CARRY_SOFT := 24.0
 ## Seconds a swing sticks where it hits.
 const STOP_LIGHT := 0.035
@@ -212,7 +214,7 @@ func _finish() -> void:
 
 
 func _strike(move: Move, clip: HandClip, contact: float, stop: float) -> void:
-	_start(move, clip, CARRY_SWING)
+	_start(move, clip, CARRY_HEAVY if move == Move.HEAVY else CARRY_SWING)
 	_contact = contact
 	_stopped = stop
 	_stop_left = stop
@@ -234,7 +236,7 @@ func _start(move: Move, clip: HandClip, fade: float) -> void:
 	var raw := _raw(0.0)
 	var soon := _raw(LONGEST_STEP * 0.25)
 	_left.start(_out, _speed, _spin, raw, soon, LONGEST_STEP * 0.25, fade)
-	if fade == CARRY_SWING:
+	if fade >= CARRY_SWING:
 		_left.stand_still()
 
 

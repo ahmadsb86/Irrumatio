@@ -63,6 +63,8 @@ func _watch_swings(target: Player) -> void:
 		if _player.held_items.equipped == HeldItems.BAT and not _was_charging:
 			_heavy = _was_heavy()
 			_arrives_in = CONTACT[int(_heavy)]
+			if _heavy:
+				camera.moves.wind_up()
 			_meets = maxi(reach, _in_reach) as Met
 	_in_reach = reach
 	_was_charging = _player.player_input.is_charging()
@@ -75,10 +77,10 @@ func _was_heavy() -> bool:
 
 
 func _arrive() -> void:
+	if _heavy:
+		camera.moves.lash()
 	if _meets != Met.NOTHING:
 		camera.moves.give_hit(_heavy, _meets == Met.PLAYER)
-	elif _heavy:
-		camera.moves.miss()
 
 
 func _on_self_hurt(_amount: float, from: Vector3) -> void:

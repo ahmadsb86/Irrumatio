@@ -18,6 +18,7 @@ const TESTS: Array[String] = [
 	"test_thrown_bat_keeps_its_path",
 	"test_feet_never_jump_when_a_run_stops",
 	"test_my_step_is_the_low_point_of_the_hand",
+	"test_a_heavy_swing_is_one_stiff_arm_that_holds",
 ]
 
 const STAND_Y := -0.6
@@ -258,4 +259,20 @@ func test_my_step_is_the_low_point_of_the_hand() -> bool:
 	for at: int in steps:
 		t.check(heights[at] < -0.95, "the hand is low as the step is heard (%.2f)" % heights[at])
 	t.check(sway.on(flat, 0.0).at.is_finite(), "and the pose is sound")
+	return true
+
+
+# Drawn back at once, through, and then held: the hold is what makes it feel heavy.
+func test_a_heavy_swing_is_one_stiff_arm_that_holds() -> bool:
+	for has_bat: bool in [true, false]:
+		var home := HandMoves.rest(HeldItems.BAT, has_bat)
+		var clip := HandMoves.cut(home) if has_bat else HandMoves.haymaker(home)
+		var loosest := 1.0
+		for i in int(HandMoves.HEAVY_HOLD / CLOSE_LOOK):
+			loosest = minf(loosest, clip.at(i * CLOSE_LOOK).stiff)
+		t.check(loosest > 0.99, "the arm is straight until it goes home (%.2f)" % loosest)
+		var stopped := clip.at(HandMoves.HEAVY_END + HandMoves.HEAVY_STOP)
+		var held := clip.at(HandMoves.HEAVY_HOLD - HandMoves.HEAVY_STOP)
+		t.check(stopped.at.distance_to(held.at) < 0.001, "it holds where it stops")
+		t.check(is_zero_approx(clip.at(HandMoves.HEAVY_LENGTH).stiff), "and hangs loose again at rest")
 	return true

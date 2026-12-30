@@ -7,6 +7,8 @@ extends RefCounted
 
 var at := Vector3.ZERO
 var turn := Quaternion.IDENTITY
+## 1: shoulder, elbow and wrist are one straight line (a heavy swing). 0: the arm hangs loose.
+var stiff := 0.0
 
 
 ## A pose from the way the held item points and, roughly, the way the hand reaches.
@@ -23,6 +25,7 @@ static func between(a: HandPose, b: HandPose, share: float) -> HandPose:
 	var pose := HandPose.new()
 	pose.at = a.at.lerp(b.at, share)
 	pose.turn = a.turn.slerp(b.turn, share)
+	pose.stiff = lerpf(a.stiff, b.stiff, share)
 	return pose
 
 
@@ -32,6 +35,7 @@ func swung(turning: Quaternion, pivot: Vector3, shift: Vector3) -> HandPose:
 	var pose := HandPose.new()
 	pose.at = pivot + turning * (at - pivot) + shift
 	pose.turn = turning * turn
+	pose.stiff = stiff
 	return pose
 
 

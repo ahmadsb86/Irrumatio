@@ -37,8 +37,12 @@ const GIVE_SHAKE: Array[float] = [0.2, 0.4]
 const GIVE_STICK: Array[float] = [0.035, 0.07]
 ## A hit on a build is worth this much of one on a player.
 const BUILD_SHARE := 0.5
-## A heavy swing that meets nothing still pulls the head round a little.
-const MISS_TILT := deg_to_rad(0.35)
+## The whiplash of every heavy swing, hit or not: the head is pulled back with the arm, then
+## snaps past the middle as the swing goes through. Tilts, and metres to the side.
+const LASH_PEAK := 0.035
+const LASH_BACK := deg_to_rad(1.3)
+const LASH_THROUGH := deg_to_rad(2.6)
+const LASH_SIDE := 0.014
 ## Knocking somebody out.
 const KO_TILT := deg_to_rad(1.2)
 const KO_SHAKE := 0.55
@@ -72,6 +76,8 @@ var _knock := FeelSpring.new(KNOCK_PEAK)
 ## Its z is the tilt.
 var _turn := FeelSpring.new(KNOCK_PEAK)
 var _land := FeelSpring.new(LAND_PEAK)
+## Its x is the shift to the side, its z the tilt.
+var _lash := FeelSpring.new(LASH_PEAK)
 var _slide := 0.0
 var _lean := 0.0
 var _shake := 0.0
@@ -95,9 +101,14 @@ func give_hit(heavy: bool, on_player: bool) -> void:
 	shake(GIVE_SHAKE[i] * share)
 
 
-## A heavy swing met nothing.
-func miss() -> void:
-	_turn.kick(Vector3.BACK * MISS_TILT)
+## A heavy swing is drawn back.
+func wind_up() -> void:
+	_lash.kick(Vector3(-LASH_SIDE * 0.5, 0.0, -LASH_BACK))
+
+
+## A heavy swing goes through.
+func lash() -> void:
+	_lash.kick(Vector3(LASH_SIDE, 0.0, LASH_THROUGH))
 
 
 func knock_out() -> void:
@@ -132,20 +143,22 @@ func tick(delta: float, sliding: bool, wall_side := 0.0) -> void:
 	_knock.tick(delta)
 	_turn.tick(delta)
 	_land.tick(delta)
+	_lash.tick(delta)
 	_shake = maxf(_shake - SHAKE_FADE * delta, 0.0)
 	_slide = lerpf(_slide, float(sliding), 1.0 - exp(-(SLIDE_IN if sliding else SLIDE_OUT) * delta))
 	_lean = lerpf(_lean, wall_side, 1.0 - exp(-(WALL_IN if wall_side != 0.0 else WALL_OUT) * delta))
 	var strength := _shake * _shake
 	var at := _knock.value + _land.value + Vector3.DOWN * SLIDE_DIP * _slide
+	at.x += _lash.value.x
 	at += Vector3(_waver(0), _waver(1), 0.0) * SHAKE_SHIFT * strength
 	offset = at.clamp(Vector3(-SIDE_MOST, -DOWN_MOST, -FORWARD_MOST), Vector3(SIDE_MOST, UP_MOST, BACK_MOST))
-	tilt = clampf(_turn.value.z + _waver(2) * SHAKE_TILT * strength, -TILT_MOST, TILT_MOST)
+	tilt = clampf(_turn.value.z + _lash.value.z + _waver(2) * SHAKE_TILT * strength, -TILT_MOST, TILT_MOST)
 	tilt += WALL_LEAN * _lean
 
 
 ## At rest at once: a new life, or switched off.
 func stop() -> void:
-	for spring: FeelSpring in [_knock, _turn, _land]:
+	for spring: FeelSpring in [_knock, _turn, _land, _lash]:
 		spring.stop()
 	_slide = 0.0
 	_lean = 0.0

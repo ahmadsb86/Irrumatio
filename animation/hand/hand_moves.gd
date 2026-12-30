@@ -11,10 +11,21 @@ extends RefCounted
 
 ## Swings are home well before their cooldowns end, so the hand waits, not the player.
 const STAB_LENGTH := 0.3
-const HEAVY_LENGTH := 0.46
+const HEAVY_LENGTH := 0.62
 ## Seconds into a swing at which it meets what it hits.
 const LIGHT_CONTACT := 0.05
 const HEAVY_CONTACT := 0.075
+## A heavy swing: drawn back until HEAVY_BACK, through its arc by HEAVY_END, then held there
+## until HEAVY_HOLD, which is what makes it weigh something.
+const HEAVY_BACK := 0.035
+const HEAVY_END := 0.115
+const HEAVY_HOLD := 0.4
+## Seconds in which it stops dead: without it the curve carries the arm past its end.
+const HEAVY_STOP := 0.012
+## How far a heavy swing's grip gives way so that the hand goes on in the arm's own line.
+const GRIP_GIVES := 0.7
+## Less in the bat's sweep: there the bat goes on in the arm's line, as a table tennis bat does.
+const SWEEP_GIVES := 0.2
 ## What the whole arm swings about when it comes and goes.
 const SHOULDER := Vector3(0.3, -0.45, -0.2)
 
@@ -44,19 +55,15 @@ static func stab(home: HandPose) -> HandClip:
 	return clip.smear(0.015, 0.085)
 
 
-## The heavy swing: a table tennis backhand smash. The bat is across the body two frames
-## after the click, whips out to the right through the crosshair, and stops dead there.
+## The heavy swing: a table tennis backhand smash. The bat is drawn back low on the left,
+## close to the eye, sweeps flat over the ground, out and away, and stops pointing forward.
 static func cut(home: HandPose) -> HandClip:
-	var clip := HandClip.new()
-	clip.key(0.0, _pose(0.21, -0.215, -0.475, Vector3(-0.75, 0.6, -0.25), Vector3(-0.55, 0.1, -0.8)))
-	clip.key(0.03, _pose(0.135, -0.2, -0.495, Vector3(-0.88, 0.42, -0.35), Vector3(-0.6, 0.1, -0.75)))
-	clip.key(HEAVY_CONTACT, _pose(0.175, -0.165, -0.525, Vector3(-0.22, 0.72, -0.68), Vector3(-0.5, 0.15, -0.85)))
-	clip.key(0.105, _pose(0.265, -0.135, -0.52, Vector3(0.55, 0.68, -0.48), Vector3(-0.2, 0.2, -0.95)))
-	clip.key(0.135, _pose(0.31, -0.125, -0.505, Vector3(0.84, 0.5, -0.22), Vector3(-0.05, 0.25, -0.95)))
-	clip.key(0.23, _pose(0.313, -0.128, -0.5, Vector3(0.83, 0.52, -0.2), Vector3(-0.05, 0.25, -0.95)))
-	clip.key(0.37, _shifted(home, Vector3(0.006, 0.01, 0.0), 0.03))
-	clip.key(HEAVY_LENGTH, home)
-	return clip.smear(0.035, 0.145)
+	return _smash(
+		home,
+		_stiff(-0.03, -0.19, -0.345, Vector3(-0.82, 0.12, 0.55), SWEEP_GIVES),
+		_stiff(0.2, -0.205, -0.52, Vector3(-0.5, 0.3, -0.8), SWEEP_GIVES),
+		_stiff(0.43, -0.19, -0.565, Vector3(0.3, 0.36, -0.88), SWEEP_GIVES)
+	)
 
 
 ## A bare-fisted jab: a short straight punch from the guard, elbow still bent at its end.
@@ -70,17 +77,14 @@ static func punch(home: HandPose) -> HandClip:
 	return clip
 
 
-## The heavy punch: a short hook, the forearm turning in from the right in one piece.
+## The heavy punch: straight ahead, from drawn right back.
 static func haymaker(home: HandPose) -> HandClip:
-	var clip := HandClip.new()
-	clip.key(0.0, _pose(0.32, -0.15, -0.45, Vector3(-0.5, 0.8, 0.2), Vector3(-0.25, 0.3, -0.9)))
-	clip.key(0.03, _pose(0.29, -0.12, -0.5, Vector3(-0.5, 0.82, 0.15), Vector3(-0.45, 0.3, -0.84)))
-	clip.key(HEAVY_CONTACT, _pose(0.15, -0.12, -0.555, Vector3(-0.45, 0.88, 0.1), Vector3(-0.75, 0.3, -0.6)))
-	clip.key(0.11, _pose(0.09, -0.135, -0.54, Vector3(-0.4, 0.9, 0.1), Vector3(-0.85, 0.25, -0.5)))
-	clip.key(0.2, _pose(0.092, -0.138, -0.537, Vector3(-0.4, 0.9, 0.1), Vector3(-0.85, 0.25, -0.5)))
-	clip.key(0.36, _shifted(home, Vector3(-0.006, -0.008, 0.0), 0.0))
-	clip.key(HEAVY_LENGTH, home)
-	return clip
+	return _smash(
+		home,
+		_stiff(0.36, -0.27, -0.3, Vector3(-0.5, 0.8, 0.2)),
+		_stiff(0.15, -0.11, -0.5, Vector3(-0.85, 0.5, 0.1)),
+		_stiff(0.12, -0.095, -0.52, Vector3(-0.88, 0.45, 0.1))
+	)
 
 
 ## Drawn back over the shoulder, `far` 0..1 of the way (a throw being charged).
@@ -164,6 +168,31 @@ static func toss(home: HandPose) -> HandClip:
 
 static func _pose(x: float, y: float, z: float, points: Vector3, reaches: Vector3) -> HandPose:
 	return HandPose.make(Vector3(x, y, z), points, reaches)
+
+
+# A swing with the arm as one straight piece: back at once, through, and held at its end.
+static func _smash(home: HandPose, back: HandPose, meets: HandPose, end: HandPose) -> HandClip:
+	var clip := HandClip.new()
+	clip.key(0.0, back)
+	clip.key(HEAVY_BACK, back)
+	clip.key(HEAVY_CONTACT, meets)
+	clip.key(HEAVY_END, end)
+	clip.key(HEAVY_END + HEAVY_STOP, end)
+	clip.key(HEAVY_HOLD - HEAVY_STOP, end)
+	clip.key(HEAVY_HOLD, end)
+	clip.key(HEAVY_LENGTH - 0.05, _shifted(home, Vector3(0.004, 0.008, 0.0), 0.02))
+	clip.key(HEAVY_LENGTH, home)
+	return clip.smear(HEAVY_BACK, HEAVY_END + 0.01)
+
+
+# A pose whose wrist is in line with a straight arm; the grip gives a little for that.
+static func _stiff(x: float, y: float, z: float, points: Vector3, gives := GRIP_GIVES) -> HandPose:
+	var at := Vector3(x, y, z)
+	var along := (at - HandArm.stiff_shoulder(at)).normalized()
+	var held := points.normalized()
+	var pose := HandPose.make(at, held - along * held.dot(along) * gives, along)
+	pose.stiff = 1.0
+	return pose
 
 
 # A pose moved, and tipped back (radians) about the view's left-right axis.
