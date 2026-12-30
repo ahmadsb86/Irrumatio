@@ -1,14 +1,9 @@
 // The bat, standing on its grip: the hand holds it round z = 0.
-// facets: 0.05
+// facets: 0.03
 include <clay.scad>
+module turned(list, n = 12) for (i = [1:len(list) - 1]) translate([0, 0, list[i - 1][0]])
+	cylinder(h = list[i][0] - list[i - 1][0], r1 = list[i - 1][1], r2 = list[i][1], $fn = n);
 
-part("wood") {
-	translate([0, 0, 18]) cylinder(h = 14, r1 = 2.9, r2 = 3.9, $fn = 9);
-	translate([0, 0, 32]) cylinder(h = 30, r1 = 3.9, r2 = 6.6, $fn = 9);
-	translate([0, 0, 62]) cylinder(h = 10, r1 = 6.6, r2 = 6.9, $fn = 9);
-	translate([0, 0, 72]) cylinder(h = 4, r1 = 6.9, r2 = 5.2, $fn = 9);
-	translate([0, 0, 76]) cylinder(h = 1.8, r1 = 5.2, r2 = 2.4, $fn = 9);
-}
-part("wrap") for (i = [0:5]) translate([0, 0, -10 + i * 4.7]) rotate(i * 17) post(4.8, 3.2, 3, 9, 0.7);
-part("coral") translate([0, 0, 52]) post(5, 6.5, 7, 9, 0.5);
-part("wood_dark") translate([0, 0, -14]) post(4.4, 4.4, 4, 9, 1);
+part("wood") turned([[17, 3.6], [30, 4], [46, 6], [58, 7.6], [72, 8], [77, 7.2], [80, 4.6], [81, 2]]);
+part("cream") for (i = [0:7]) translate([0, 0, -22 + i * 5.1]) rotate(i * 11) post(5.3, 4.1, 3.9, 12, 0.6);
+part("wood_dark") turned([[-25, 4.2], [-24, 5.8], [-21.5, 6], [-19.5, 4]]);

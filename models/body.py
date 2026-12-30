@@ -1,10 +1,11 @@
 """Turns models/src/_body.scad into the player's skinned meshes.
 
-    python models/body.py      -> models/player_body.res, models/player_arm.res
+    python models/body.py      -> models/player_body.res
+    python models/body.py arm  -> models/player_arm.res, the first-person arm, from src/_arm.scad
 
 Each limb is rendered and shaded like any clay model (models/build.py), then
-models/body_skin.gd hangs it stiffly on the bone it is named after and saves the
-whole figure, and the right arm alone for the first person view, as one mesh each.
+models/body_skin.gd hangs it stiffly on the bone it is named after and saves them
+all as one mesh.
 Needs the engine: set SUMMER to its path if it isn't where models/import.sh looks.
 """
 
@@ -12,6 +13,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -19,7 +21,9 @@ from pathlib import Path
 import build
 import numpy as np
 
-SOURCE = build.HERE / "src" / "_body.scad"
+ARM = sys.argv[1:2] == ["arm"]
+# A name after "arm" tries another arm: src/_NAME.scad.
+SOURCE = build.HERE / "src" / f"_{(sys.argv[2:] or ['arm'])[0] if ARM else 'body'}.scad"
 ENGINE = os.environ.get("SUMMER") or str(
     Path(os.environ["LOCALAPPDATA"])
     / "Packages/Claude_pzs8sxrjxfjjc/LocalCache/Local/SummerEngine/current/Summer.exe"
@@ -60,7 +64,7 @@ def main() -> None:
         with ThreadPoolExecutor(4) as pool:
             made = dict(zip(limbs, pool.map(lambda limb: render(tmp, text, limb), limbs)))
         out = {}
-        for seed, group in enumerate([TOGETHER] + [(limb,) for limb in limbs if limb not in TOGETHER]):
+        for seed, group in enumerate(([] if ARM else [TOGETHER]) + [(limb,) for limb in limbs if ARM or limb not in TOGETHER]):
             tris = np.concatenate([made[limb][0] for limb in group])
             normals, colours = shaded(text, tris, np.concatenate([made[limb][1] for limb in group]), seed)
             start = 0
@@ -75,7 +79,7 @@ def main() -> None:
                 start = end
         limbs_file = tmp / "limbs.json"
         limbs_file.write_text(json.dumps(out))
-        script = ["--script", "res://models/body_skin.gd", "--", limbs_file.as_posix()]
+        script = ["--script", "res://models/body_skin.gd", "--", limbs_file.as_posix(), "arm" if ARM else "body"]
         subprocess.run([ENGINE, "--headless", "--path", str(build.HERE.parent), *script], timeout=100, check=False)
 
 
