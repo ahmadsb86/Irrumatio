@@ -1,14 +1,12 @@
 // The bat, standing on its grip: the hand holds it round z = 0.
+// colour: dark_oak #7d4a3c
 // facets: 0.05
+// shade: 0.4
 include <clay.scad>
+module turned(list, n = 8) for (i = [1:len(list) - 1]) translate([0, 0, list[i - 1][0]])
+	cylinder(h = list[i][0] - list[i - 1][0], r1 = list[i - 1][1], r2 = list[i][1], $fn = n);
 
-part("wood") {
-	translate([0, 0, 18]) cylinder(h = 14, r1 = 2.9, r2 = 3.9, $fn = 9);
-	translate([0, 0, 32]) cylinder(h = 30, r1 = 3.9, r2 = 6.6, $fn = 9);
-	translate([0, 0, 62]) cylinder(h = 10, r1 = 6.6, r2 = 6.9, $fn = 9);
-	translate([0, 0, 72]) cylinder(h = 4, r1 = 6.9, r2 = 5.2, $fn = 9);
-	translate([0, 0, 76]) cylinder(h = 1.8, r1 = 5.2, r2 = 2.4, $fn = 9);
-}
-part("wrap") for (i = [0:5]) translate([0, 0, -10 + i * 4.7]) rotate(i * 17) post(4.8, 3.2, 3, 9, 0.7);
-part("coral") translate([0, 0, 52]) post(5, 6.5, 7, 9, 0.5);
-part("wood_dark") translate([0, 0, -14]) post(4.4, 4.4, 4, 9, 1);
+part("dark_oak") turned([[14, 4], [28, 4.6], [42, 8.4], [66, 10.2], [74, 9.6], [78, 5.5]]);
+part("amber") { turned([[41, 8.6], [42, 9.6], [46, 10], [47, 9]]); turned([[65, 10.4], [66, 11.4], [70, 11.4], [71, 10.2]]); }
+part("wrap") turned([[-21, 4.2], [14, 4.2], [15, 3.6]]);
+part("amber") turned([[-26, 4.6], [-25, 6.4], [-21.5, 6.4], [-20, 4.4]]);
