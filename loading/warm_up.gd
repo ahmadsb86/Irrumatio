@@ -24,10 +24,15 @@ const SPACING := 1.3
 const NEAREST := 3.0
 ## Frames for the title to be on the screen before the wait.
 const SHOW_FIRST := 2
-## Frames without new work for the graphics card before it counts as ready, and the
-## most frames to wait for that.
+## Frames without new work for the graphics card before it counts as ready.
 const QUIET_FRAMES := 6
-const MOST_FRAMES := 600
+## And at least this long (ms): drawing has a thread of its own, so frames can pass here
+## while it is still busy with one program.
+const QUIET_MS := 150
+## The Mobile renderer's (fast graphics) programs aren't baked into the game and take longer.
+const QUIET_MS_MOBILE := 500
+## The longest to wait for that.
+const MOST_MS := 20000
 const PREVIEW := 0.5
 const WORLD_LAYER := 1
 const HAND_LAYER := 16
@@ -40,6 +45,8 @@ static var _kept: Dictionary[Material, bool] = {}
 
 var _view := SubViewport.new()
 var _placed := 0
+## Hits and blasts bring a lamp.
+var _spark := OmniLight3D.new()
 
 
 ## Not in a game without a window, and only the first time the main scene loads.
@@ -88,6 +95,13 @@ func _show_all(main: Node) -> void:
 	for thing in _things() + more_things():
 		_place(thing.call() as Node3D)
 	await _until_quiet()
+	if _mobile():
+		# It has programs of their own for what no lamp reaches. What is over by now shows again.
+		_spark.visible = false
+		var again: Array[Callable] = [_broken, _smoke, _blast, _hit]
+		for thing in again + more_things():
+			_place(thing.call() as Node3D)
+		await _until_quiet()
 	for node: Node in _view.find_children("*", "GeometryInstance3D", true, false):
 		_keep(node as GeometryInstance3D)
 
@@ -96,10 +110,9 @@ func _show_all(main: Node) -> void:
 func _light(main: Node) -> void:
 	for title: String in ["WorldEnvironment", "Sun", "Fill", "HandSun"]:
 		_view.add_child(main.get_node(title).duplicate())
-	var spark := OmniLight3D.new()  # hits and blasts bring one
-	spark.position = Vector3(0.0, 1.0, -NEAREST)
-	spark.omni_range = 20.0
-	_view.add_child(spark)
+	_spark.position = Vector3(0.0, 1.0, -NEAREST)
+	_spark.omni_range = 20.0
+	_view.add_child(_spark)
 	var camera := Camera3D.new()
 	camera.fov = 100.0
 	_view.add_child(camera)
@@ -338,15 +351,24 @@ func _draw_shapes(patch: Control) -> void:
 	patch.draw_style_box(HudStyle.panel_box(), Rect2(0, 0, 8, 8))
 
 
+static func _mobile() -> bool:
+	return RenderingServer.get_current_rendering_method() == "mobile"
+
+
 func _until_quiet() -> void:
 	var quiet := 0
 	var before := -1
-	for i in MOST_FRAMES:
+	var since := Time.get_ticks_msec()
+	var most := since + MOST_MS
+	var rest := QUIET_MS_MOBILE if _mobile() else QUIET_MS
+	while Time.get_ticks_msec() < most:
 		await get_tree().process_frame
 		var now := programs_made()
 		quiet = quiet + 1 if now == before else 0
+		if quiet == 0:
+			since = Time.get_ticks_msec()
 		before = now
-		if quiet >= QUIET_FRAMES:
+		if quiet >= QUIET_FRAMES and Time.get_ticks_msec() - since >= rest:
 			return
 
 
