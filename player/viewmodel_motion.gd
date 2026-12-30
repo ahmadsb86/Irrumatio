@@ -66,6 +66,7 @@ var _spin := Vector3.ZERO
 ## What is left of the move before.
 var _left := HandCarry.new()
 var _clock := 0.0
+var _turning := HandSpin.new()
 
 
 func _init(skeleton: Skeleton3D, windup: ArmWindup) -> void:
@@ -129,8 +130,9 @@ func play_drop() -> void:
 	made.emit(BodyMotion.Move.PLACE)
 
 
+## The arm stays as it is; only what it holds goes round.
 func play_place() -> void:
-	_start(Move.SMALL, HandMoves.place(_home()), CARRY_SWING)
+	_turning.start()
 	made.emit(BodyMotion.Move.PLACE)
 
 
@@ -251,6 +253,7 @@ func _swap() -> void:
 	_item = _next[1] as String
 	_has_bat = bool(_next[2])
 	_next = []
+	_turning.stop()
 	if _model:
 		_model.visible = true
 
@@ -282,6 +285,8 @@ func _draw(delta: float) -> void:
 		_model.transform = HandToss.at(_clip, _time)
 	elif _move == Move.RISE and _model:
 		_model.transform = HandToss.flourish(_item, _time / _clip.length)
+	elif _model:
+		_turning.turn(_model, delta)
 	_smear.tick(delta)
 	var smearing := _clip != null and _has_bat and _model and _time > _clip.smear_from and _time < _clip.smear_to
 	if smearing and _move in [Move.STAB, Move.HEAVY]:
@@ -290,7 +295,7 @@ func _draw(delta: float) -> void:
 			if _time - ago < _clip.smear_from:
 				continue
 			var pose := sway.on(_left.onto(_clip.at(_time - ago), float(i) / SMEAR_STEPS), calm)
-			var held := Transform3D(Basis(pose.turn) * HandArm.SIZE, pose.at)
+			var held := Transform3D(Basis(pose.held()) * HandArm.SIZE, pose.at)
 			_smear.mark(ago, held * SMEAR_INNER, held * SMEAR_OUTER)
 	_smear.draw()
 	_left.drawn()

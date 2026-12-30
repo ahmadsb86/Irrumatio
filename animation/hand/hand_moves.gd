@@ -41,18 +41,18 @@ static func rest(item: String, has_bat: bool) -> HandPose:
 	return HandPose.make(Vector3(0.33, -0.23, -0.46), Vector3(-0.277, 0.75, 0.6), Vector3(-0.266, 0.54, -0.8))
 
 
-## The light swing: a table tennis forehand, cut short. The elbow stays put and the
-## wrist flicks the bat from the right across the crosshair, stops dead, and comes home.
+## The light swing: the arm stays where it is and rises a little; the wrist tips the bat
+## forward, away from the eye, and back.
 static func stab(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
-	clip.key(0.0, _pose(0.33, -0.205, -0.475, Vector3(0.1, 0.88, -0.45), Vector3(-0.3, 0.2, -0.9)))
-	clip.key(0.025, _pose(0.295, -0.185, -0.5, Vector3(0.12, 0.75, -0.65), Vector3(-0.35, 0.15, -0.9)))
-	clip.key(LIGHT_CONTACT, _pose(0.235, -0.18, -0.515, Vector3(-0.42, 0.62, -0.66), Vector3(-0.45, 0.1, -0.88)))
-	clip.key(0.075, _pose(0.205, -0.185, -0.51, Vector3(-0.78, 0.5, -0.42), Vector3(-0.45, 0.1, -0.88)))
-	clip.key(0.12, _pose(0.203, -0.187, -0.508, Vector3(-0.8, 0.5, -0.4), Vector3(-0.45, 0.1, -0.88)))
-	clip.key(0.22, _shifted(home, Vector3(-0.012, -0.006, -0.004), -0.03))
+	clip.key(0.0, _tipped(home, Vector3(0.0, 0.004, 0.0), 0.2))
+	clip.key(0.025, _tipped(home, Vector3(-0.002, 0.012, -0.004), 0.62))
+	clip.key(LIGHT_CONTACT, _tipped(home, Vector3(-0.004, 0.018, -0.008), 1.05))
+	clip.key(0.075, _tipped(home, Vector3(-0.004, 0.02, -0.01), 1.2))
+	clip.key(0.12, _tipped(home, Vector3(-0.004, 0.019, -0.01), 1.2))
+	clip.key(0.22, _tipped(home, Vector3(0.0, 0.004, 0.0), 0.12))
 	clip.key(STAB_LENGTH, home)
-	return clip.smear(0.015, 0.085)
+	return clip.smear(0.0, 0.085)
 
 
 ## The heavy swing: a table tennis backhand smash. The bat is drawn back low on the left,
@@ -77,13 +77,13 @@ static func punch(home: HandPose) -> HandClip:
 	return clip
 
 
-## The heavy punch: straight ahead, from drawn right back.
+## The heavy punch: ahead and a little up, from low near the middle.
 static func haymaker(home: HandPose) -> HandClip:
 	return _smash(
 		home,
-		_stiff(0.36, -0.27, -0.3, Vector3(-0.5, 0.8, 0.2)),
-		_stiff(0.15, -0.11, -0.5, Vector3(-0.85, 0.5, 0.1)),
-		_stiff(0.12, -0.095, -0.52, Vector3(-0.88, 0.45, 0.1))
+		_stiff(0.24, -0.28, -0.36, Vector3(-0.5, 0.8, 0.2)),
+		_stiff(0.14, -0.13, -0.5, Vector3(-0.85, 0.5, 0.1)),
+		_stiff(0.115, -0.065, -0.52, Vector3(-0.88, 0.45, 0.1))
 	)
 
 
@@ -119,18 +119,6 @@ static func drop(home: HandPose) -> HandClip:
 	clip.key(0.14, _pose(0.17, -0.27, -0.52, Vector3(-0.7, 0.3, -0.65), Vector3(-0.4, -0.6, -0.65)))
 	clip.key(0.22, _pose(0.18, -0.29, -0.5, Vector3(-0.7, 0.35, -0.6), Vector3(-0.4, -0.5, -0.7)))
 	clip.key(0.42, home)
-	return clip
-
-
-## Puts a piece down: a short firm press toward the crosshair.
-static func place(home: HandPose) -> HandClip:
-	var clip := HandClip.new()
-	clip.key(0.0, home)
-	clip.key(0.05, _pose(0.235, -0.15, -0.55, Vector3(-0.45, 0.8, -0.4), Vector3(-0.4, 0.1, -0.9)))
-	clip.key(0.1, _pose(0.21, -0.185, -0.575, Vector3(-0.55, 0.55, -0.75), Vector3(-0.4, -0.15, -0.9)))
-	clip.key(0.15, _pose(0.225, -0.19, -0.56, Vector3(-0.52, 0.6, -0.65), Vector3(-0.4, -0.1, -0.9)))
-	clip.key(0.27, _shifted(home, Vector3(0.006, -0.008, 0.01), 0.04))
-	clip.key(0.35, home)
 	return clip
 
 
@@ -183,6 +171,13 @@ static func _smash(home: HandPose, back: HandPose, meets: HandPose, end: HandPos
 	clip.key(HEAVY_LENGTH - 0.05, _shifted(home, Vector3(0.004, 0.008, 0.0), 0.02))
 	clip.key(HEAVY_LENGTH, home)
 	return clip.smear(HEAVY_BACK, HEAVY_END + 0.01)
+
+
+# The hand at rest, moved, with the bat in it tipped forward by `by` radians.
+static func _tipped(home: HandPose, shift: Vector3, by: float) -> HandPose:
+	var pose := home.swung(Quaternion.IDENTITY, home.at, shift)
+	pose.flick = home.turn.inverse() * Quaternion(Vector3.RIGHT, -by) * home.turn
+	return pose
 
 
 # A pose whose wrist is in line with a straight arm; the grip gives a little for that.

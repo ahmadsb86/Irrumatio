@@ -49,5 +49,5 @@ func at(time: float) -> HandPose:
 	pose.turn = (
 		a.turn.spherical_cubic_interpolate_in_time(b.turn, before.turn, after.turn, share, span, pre, post).normalized()
 	)
-	pose.stiff = lerpf(a.stiff, b.stiff, share)
+	pose._copy_grip(a, b, share)
 	return pose

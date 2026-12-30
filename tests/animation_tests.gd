@@ -19,6 +19,8 @@ const TESTS: Array[String] = [
 	"test_feet_never_jump_when_a_run_stops",
 	"test_my_step_is_the_low_point_of_the_hand",
 	"test_a_heavy_swing_is_one_stiff_arm_that_holds",
+	"test_a_light_swing_is_all_wrist",
+	"test_building_never_moves_the_arm",
 ]
 
 const STAND_Y := -0.6
@@ -30,6 +32,8 @@ const FOOT_MOST := 0.001
 ## The furthest a wrist may turn (radians) in this many seconds of a swing.
 const CLOSE_LOOK := 0.005
 const WRIST_MOST := 0.35
+## The furthest a light swing may take the hand from its rest (view metres).
+const ARM_STILL := 0.03
 ## The furthest a foot goes in a frame (figure's units).
 const FOOT_FAST := 0.2
 
@@ -275,4 +279,35 @@ func test_a_heavy_swing_is_one_stiff_arm_that_holds() -> bool:
 		var held := clip.at(HandMoves.HEAVY_HOLD - HandMoves.HEAVY_STOP)
 		t.check(stopped.at.distance_to(held.at) < 0.001, "it holds where it stops")
 		t.check(is_zero_approx(clip.at(HandMoves.HEAVY_LENGTH).stiff), "and hangs loose again at rest")
+	return true
+
+
+func test_a_light_swing_is_all_wrist() -> bool:
+	var home := HandMoves.rest(HeldItems.BAT, true)
+	var clip := HandMoves.stab(home)
+	var furthest := 0.0
+	for i in int(clip.length / CLOSE_LOOK):
+		var pose := clip.at(i * CLOSE_LOOK)
+		furthest = maxf(furthest, pose.at.distance_to(home.at))
+		t.check(pose.turn.angle_to(home.turn) < 0.001, "the arm doesn't turn")
+	t.check(furthest < ARM_STILL, "and hardly moves (%.3f m)" % furthest)
+	var tipped := clip.at(HandMoves.LIGHT_CONTACT)
+	t.check((Basis(tipped.held()).y).z < -0.8, "while the bat tips forward, away from the eye")
+	return true
+
+
+func test_building_never_moves_the_arm() -> bool:
+	var held := t.player.held_items
+	held.equip(HeldItems.BUILD)
+	var motion := held.motion
+	motion.tick(1.0)
+	var before := motion._out.transform()
+	motion.play_build()
+	var turned := 0.0
+	for i in 40:
+		motion.tick(FRAME)
+		turned = maxf(turned, motion._model.transform.basis.get_rotation_quaternion().get_angle())
+		t.check(motion._out.transform().is_equal_approx(before), "the hand stays at rest")
+	t.check(turned > PI * 0.8, "the tool goes round")
+	t.check(motion._model.transform.is_equal_approx(Transform3D.IDENTITY), "and ends as it was")
 	return true
