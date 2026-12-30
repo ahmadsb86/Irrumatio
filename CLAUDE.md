@@ -224,7 +224,8 @@ net/router_port.gd             RouterPort: opens and closes the port on the rout
 loading/warm_up.gd             WarmUp: loading screen at launch, shows every piece and effect once unseen (every peer, no RPC)
 loading/warm/                  Scripts that add their things to the loading screen, one per subject (animation.gd: smears, held items, falls)
 animation/hand/                The first-person hand: HandMoves (every move's poses, contact times), HandClip and HandCarry
-                               (easing, no jumps), HandSway (steps, landings, hits, on springs), HandToss, HandArm (draws it) [owner only]
+                               (easing, no jumps), HandSway (steps, landings, hits, on springs), HandToss, HandSpin (the held
+                               tool's 360 as it puts something down; the arm stays still), HandArm (draws it) [owner only]
 animation/body/                The body others see: BodyMotion (puts it together), BodyGait (planted feet), BodyGround, BodyStance,
                                BodyMoves / BodyBlows (swings), BodyWeight (lean, squash, hits), BodyFall (knockout), BodyRig (IK) (every peer, no RPCs)
 animation/anim_spring.gd       AnimSpring: the spring both use; bat_smear.gd: the streak behind a bat
@@ -479,9 +480,10 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
-  (`attack`) is a light swing (a short table tennis forehand, `LIGHT_COOLDOWN` 0.4 s), right click
-  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`HEAVY_COOLDOWN` 0.75 s: with the bat a low
-  backhand sweep on a stiff arm, held until 0.4 s, with fists a straight punch);
+  (`attack`) is a light swing (the arm stays still, the wrist tips the bat forward; `LIGHT_COOLDOWN` 0.4 s), right click
+  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`HEAVY_COOLDOWN` 0.75 s: with the bat an
+  overarm wipe, the bat under the hand, ending with bat and arm in one straight line and held until 0.4 s;
+  with fists a punch that comes up a little, like an uppercut). The trail of the heavy must bend one way only;
   one move per attack, and the hand stays near its rest (`REACH_MOST` in tests/attack_tests.gd). The hit lands on the
   click. The hand's moves (`HandMoves`) only follow it: a light one has no wind-up, a heavy
   one a quick one for the eye (about 0.035 s). They meet the target 0.05 s
