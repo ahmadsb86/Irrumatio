@@ -35,6 +35,8 @@ const SMEAR_STEPS := 4
 ## Where on the bat the smear starts and ends (its own metres).
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
 const SMEAR_OUTER := Vector3(0.0, 0.78, 0.0)
+## A heavy swing's smear is at least this thick (view metres), even seen from its edge.
+const SMEAR_THICK := 0.05
 const TREMBLE := 0.003
 ## The first-person hand is drawn on this render layer.
 const VIEW_LAYER := 16
@@ -66,6 +68,7 @@ var _spin := Vector3.ZERO
 ## What is left of the move before.
 var _left := HandCarry.new()
 var _clock := 0.0
+var _turning := HandSpin.new()
 
 
 func _init(skeleton: Skeleton3D, windup: ArmWindup) -> void:
@@ -129,8 +132,9 @@ func play_drop() -> void:
 	made.emit(BodyMotion.Move.PLACE)
 
 
+## The arm stays as it is; only what it holds goes round.
 func play_place() -> void:
-	_start(Move.SMALL, HandMoves.place(_home()), CARRY_SWING)
+	_turning.start()
 	made.emit(BodyMotion.Move.PLACE)
 
 
@@ -216,6 +220,7 @@ func _finish() -> void:
 func _strike(move: Move, clip: HandClip, contact: float, stop: float) -> void:
 	_start(move, clip, CARRY_HEAVY if move == Move.HEAVY else CARRY_SWING)
 	_contact = contact
+	_smear.thick = SMEAR_THICK if move == Move.HEAVY else 0.0
 	_stopped = stop
 	_stop_left = stop
 	_hits = _player != null and _player.is_inside_tree() and _reaches_something()
@@ -251,6 +256,7 @@ func _swap() -> void:
 	_item = _next[1] as String
 	_has_bat = bool(_next[2])
 	_next = []
+	_turning.stop()
 	if _model:
 		_model.visible = true
 
@@ -282,6 +288,8 @@ func _draw(delta: float) -> void:
 		_model.transform = HandToss.at(_clip, _time)
 	elif _move == Move.RISE and _model:
 		_model.transform = HandToss.flourish(_item, _time / _clip.length)
+	elif _model:
+		_turning.turn(_model, delta)
 	_smear.tick(delta)
 	var smearing := _clip != null and _has_bat and _model and _time > _clip.smear_from and _time < _clip.smear_to
 	if smearing and _move in [Move.STAB, Move.HEAVY]:

@@ -16,6 +16,9 @@ const PIECES := 3
 ## far more of them than the crescent needs, and each costs time in every frame.
 const APART := 1.0 / 240.0
 
+## The least it is thick where it is freshest (view metres, downward): a flat sweep is seen
+## from its edge and would be a hair.
+var thick := 0.0
 var _mesh := ImmediateMesh.new()
 ## Oldest first: [age, near end, far end], in this node's own frame.
 var _marks: Array[Array] = []
@@ -82,4 +85,4 @@ func _edge(i: int, share: float) -> void:
 	# To a point at its tail, however young that is.
 	fresh = minf(fresh, sqrt((i + share) / (_marks.size() - 1)))
 	_mesh.surface_add_vertex(ends[1])
-	_mesh.surface_add_vertex(ends[1].lerp(ends[0], WIDEST * fresh))
+	_mesh.surface_add_vertex(ends[1].lerp(ends[0], WIDEST * fresh) + Vector3.DOWN * thick * fresh)

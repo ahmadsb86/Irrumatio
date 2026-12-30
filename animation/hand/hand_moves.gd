@@ -24,9 +24,8 @@ const HEAVY_HOLD := 0.4
 const HEAVY_STOP := 0.012
 ## How far a heavy swing's grip gives way so that the hand goes on in the arm's own line.
 const GRIP_GIVES := 0.7
-## How many poses a wipe is made of, and how late its flick comes (1: spread evenly).
+## How many poses a wipe is made of.
 const WIPE_POSES := 8
-const FLICK_LATE := 1.35
 ## What the whole arm swings about when it comes and goes.
 const SHOULDER := Vector3(0.3, -0.45, -0.2)
 
@@ -62,18 +61,20 @@ static func stab(home: HandPose) -> HandClip:
 ## One of two to choose from (TODO: keep the one Haiqa picks).
 static func cut(home: HandPose) -> HandClip:
 	if OS.get_environment("HEAVY") == "2":
-		# Over the top: the arm comes down across from higher up.
+		# Over the top, down across from higher up.
 		return _wipe(
 			home,
-			[Vector3(-0.06, -0.04, -0.36), Vector3(0.34, -0.17, -0.55), Vector3(0.02, 0.05, -0.05)],
-			[-110.0, 12.0],
-			[-45.0, -8.0]
+			[Vector3(-0.052, -0.042, -0.354), Vector3(0.34, -0.17, -0.55), Vector3(-0.015, 0.097, 0.0)],
+			[-101.0, 4.0],
+			[-52.0, -9.0],
+			1.34
 		)
 	return _wipe(
 		home,
-		[Vector3(-0.02, -0.15, -0.34), Vector3(0.38, -0.165, -0.55), Vector3(0.0, 0.02, -0.06)],
-		[-115.0, 12.0],
-		[-14.0, -8.0]
+		[Vector3(-0.025, -0.147, -0.325), Vector3(0.38, -0.165, -0.55), Vector3(-0.042, 0.061, -0.012)],
+		[-107.0, 10.0],
+		[-6.0, -5.0],
+		1.65
 	)
 
 
@@ -133,18 +134,6 @@ static func drop(home: HandPose) -> HandClip:
 	return clip
 
 
-## Puts a piece down: a short firm press toward the crosshair.
-static func place(home: HandPose) -> HandClip:
-	var clip := HandClip.new()
-	clip.key(0.0, home)
-	clip.key(0.05, _pose(0.235, -0.15, -0.55, Vector3(-0.45, 0.8, -0.4), Vector3(-0.4, 0.1, -0.9)))
-	clip.key(0.1, _pose(0.21, -0.185, -0.575, Vector3(-0.55, 0.55, -0.75), Vector3(-0.4, -0.15, -0.9)))
-	clip.key(0.15, _pose(0.225, -0.19, -0.56, Vector3(-0.52, 0.6, -0.65), Vector3(-0.4, -0.1, -0.9)))
-	clip.key(0.27, _shifted(home, Vector3(0.006, -0.008, 0.01), 0.04))
-	clip.key(0.35, home)
-	return clip
-
-
 ## Out of sight below, where one thing is swapped for another.
 static func below(home: HandPose) -> HandPose:
 	return home.swung(Quaternion(Vector3.RIGHT, -0.6), SHOULDER, Vector3(0.04, -0.19, 0.05))
@@ -198,13 +187,17 @@ static func _smash(home: HandPose, back: HandPose, meets: HandPose, end: HandPos
 
 # A swing whose bat goes round in one arc. `path`: the hand's start, its end, and how far it
 # bows out between them. `yaw`, `pitch`: where the bat points at the start and the end, in
-# degrees from straight ahead, to the right and up.
-static func _wipe(home: HandPose, path: Array[Vector3], yaw: Array[float], pitch: Array[float]) -> HandClip:
+# degrees from straight ahead, to the right and up. `late`: how much of the turning is left
+# for the flick at the end (1: none). These numbers go together: they were searched for so
+# that the tip's path, as seen, bends evenly one way. A wave in it looks weak.
+static func _wipe(
+	home: HandPose, path: Array[Vector3], yaw: Array[float], pitch: Array[float], late: float
+) -> HandClip:
 	var clip := HandClip.new()
 	for i in WIPE_POSES:
 		var share := float(i) / (WIPE_POSES - 1)
 		var at := path[0].lerp(path[1], share) + path[2] * 4.0 * share * (1.0 - share)
-		var round_by := deg_to_rad(lerpf(yaw[0], yaw[1], pow(share, FLICK_LATE)))
+		var round_by := deg_to_rad(lerpf(yaw[0], yaw[1], pow(share, late)))
 		var up := deg_to_rad(lerpf(pitch[0], pitch[1], share))
 		var points := Vector3(sin(round_by) * cos(up), sin(up), -cos(round_by) * cos(up))
 		var pose := HandPose.make(at, points, Vector3.UP)
