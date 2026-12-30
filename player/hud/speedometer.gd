@@ -18,11 +18,17 @@ const VERY_FAST := 7.0
 const BAR_HEIGHT := 3.0
 const SMOOTHING := 12.0
 const FLASH_TIME := 0.35
+## A smaller change of speed moves the bar by less than a fiftieth of a pixel.
+const UNSEEN := 0.002
 const TRACK_COLOR := Color(1.0, 1.0, 1.0, 0.12)
 
 var _speed := 0.0
 var _bhops := 0
 var _flash := 0.0
+## As last drawn.
+var _drawn_speed := -1.0
+var _drawn_size := Vector2.ZERO
+var _drawn_color := Color.TRANSPARENT
 var _number: Label
 var _streak: Label
 
@@ -47,13 +53,20 @@ func _ready() -> void:
 func update(delta: float, measured_speed: float, bhop_count: int) -> void:
 	var target := measured_speed
 	_speed = lerpf(_speed, target, 1.0 - exp(-SMOOTHING * delta))
+	var busy := _flash > 0.0 or bhop_count != _bhops or size != _drawn_size
 	if bhop_count > _bhops:
 		_flash = FLASH_TIME
 	_bhops = bhop_count
 	_flash = maxf(_flash - delta, 0.0)
+	if not busy and absf(_speed - _drawn_speed) < UNSEEN:
+		return
+	_drawn_speed = _speed
+	_drawn_size = size
 	var origin := _origin()
 	_number.text = "%.1f" % _speed
-	_number.add_theme_color_override("font_color", _color(_speed))
+	if _color(_speed) != _drawn_color:
+		_drawn_color = _color(_speed)
+		_number.add_theme_color_override("font_color", _drawn_color)
 	_number.position = origin + Vector2(12, 9)
 	_streak.visible = _bhops > 0
 	_streak.text = "Bhop ×%d" % _bhops

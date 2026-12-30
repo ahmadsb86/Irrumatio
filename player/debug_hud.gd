@@ -79,12 +79,18 @@ func _add_frame(seconds: float) -> void:
 func _refresh(tree: SceneTree) -> void:
 	var fps := roundi(_count / _age)
 	fps_label.text = "%d fps   1%% low %d" % [fps, roundi(low_fps(_frames))]
-	fps_label.add_theme_color_override("font_color", grade(fps < OK_FPS, fps < POOR_FPS))
+	_tint(fps_label, grade(fps < OK_FPS, fps < POOR_FPS))
 	var ping := _ping_ms(tree)
 	var players := tree.get_nodes_in_group("players").size()
 	var ping_text := "Host" if ping < 0 else "%d ms" % ping
 	net_label.text = "%s   %d player%s" % [ping_text, players, "" if players == 1 else "s"]
-	net_label.add_theme_color_override("font_color", grade(ping > OK_PING_MS, ping > POOR_PING_MS))
+	_tint(net_label, grade(ping > OK_PING_MS, ping > POOR_PING_MS))
+
+
+# An override lays the label out again even when it changes nothing.
+func _tint(label: Label, color: Color) -> void:
+	if label.get_theme_color("font_color") != color:
+		label.add_theme_color_override("font_color", color)
 
 
 ## The frame rate of the slowest 1% of these frames (lengths in seconds).

@@ -34,6 +34,7 @@ var _ghost := PlayerHealth.MAX_HEALTH
 var _ghost_wait := 0.0
 var _shake := 0.0
 var _flash := 0.0
+var _drawn_size := Vector2.ZERO
 var _number: Label
 var _knockback: Label
 
@@ -56,6 +57,9 @@ func _ready() -> void:
 
 ## Call once per frame.
 func update(health: float, delta: float) -> void:
+	# Asked before they fade, so the frame that ends a shake still clears it.
+	var busy := _shake > 0.0 or _flash > 0.0 or size != _drawn_size
+	var ghost_was := _ghost
 	if not is_equal_approx(health, _shown):
 		if _shown >= 0.0 and health < _shown:
 			_shake = SHAKE_TIME
@@ -64,6 +68,7 @@ func update(health: float, delta: float) -> void:
 		if health > _ghost:
 			_ghost = health  # healed or respawned: nothing to drain
 		_shown = health
+		busy = true
 		_number.text = str(ceili(health))
 		var knockback := PlayerHealth.knockback_multiplier(health)
 		_knockback.text = "Knockback ×%.1f" % knockback
@@ -75,6 +80,9 @@ func update(health: float, delta: float) -> void:
 		_ghost = move_toward(_ghost, _shown, GHOST_SPEED * delta)
 	_shake = maxf(_shake - delta, 0.0)
 	_flash = maxf(_flash - delta, 0.0)
+	if not busy and _shake <= 0.0 and _ghost == ghost_was:
+		return
+	_drawn_size = size
 	var low := _shown <= LOW_HEALTH
 	_number.add_theme_color_override("font_color", HudStyle.DANGER if low else HudStyle.TEXT)
 	var origin := _origin()

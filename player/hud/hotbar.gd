@@ -45,7 +45,9 @@ var _counts: Dictionary[String, Label] = {}
 ## On the build slot: what one piece costs now.
 var _price: PriceTag
 var _selected := -1
-var _shown_key := ""
+var _shown_item := ""
+var _shown_has: Array[bool] = []
+var _shown_counts: Array[int] = []
 
 
 func _init() -> void:
@@ -72,10 +74,11 @@ func update(items: HeldItems) -> void:
 	for item in HeldItems.ORDER:
 		has.append(items.has_bat if item == HeldItems.BAT else items.has(item))
 		counts.append(items.count(item))
-	var key := "%s|%s|%s" % [items.equipped, has, counts]
-	if key == _shown_key:
+	if items.equipped == _shown_item and has == _shown_has and counts == _shown_counts:
 		return
-	_shown_key = key
+	_shown_item = items.equipped
+	_shown_has = has
+	_shown_counts = counts
 	for i in _slots.size():
 		_slots[i].visible = has[i]
 		_icons[i].modulate = EMPTY_TINT if counts[i] == 0 else Color.WHITE

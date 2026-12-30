@@ -25,13 +25,7 @@ const ZOOM_SPEED := 6.0
 ## Half a beam's width with its halo, in pixels: thin, so many can cross and
 ## the tiles below stay readable.
 const BEAM_REACH := 2.5
-## The arrow, pointing right: tip, back corner, notch, back corner.
-const ARROW: Array[Vector2] = [Vector2(6.5, 0), Vector2(-4.5, -4.5), Vector2(-2, 0), Vector2(-4.5, 4.5)]
-## A flag's size in pixels; its pole's foot stands on its spot.
-const FLAG_SIZE := 15.0
 const MINT_FRAME := 2.0
-const ARROW_RIM := 1.7
-const ARROW_RIM_COLOR := Color(0.05, 0.03, 0.09)
 
 ## UV.y runs across the beam: 0 is its middle line, 1 and -1 the halo's ends.
 const GLOW_SHADER := """
@@ -50,21 +44,34 @@ static var _glow_material: ShaderMaterial
 
 ## The part of the board shown, in metres (x, z), and where it is heading.
 var view := Rect2()
-var tiles: Array[MinimapTiles.Tile] = []
+## Every tile shown.
+var tiles: Array[MinimapTiles.Tile]:
+	get:
+		return _columns.all()
 var links: Array[TeleportLink] = []
 ## Every placed teleporter, connected or not.
 var pieces: Array[TeleportPiece] = []
 var _target := Rect2()
 var _my_team := 0
-var _at := Vector2.ZERO
-var _facing := Vector2.RIGHT
+var _columns := MinimapColumns.new()
 var _builds: BuildWorld
 var _match: MatchState
 var _version := -1
+## The panel pixels of every half metre of the board, from _grid_from (in half metres) on.
+## While they stay the same, so does everything that lies on the grid, and it isn't drawn again.
+var _grid := PackedVector2Array()
+var _grid_from := Vector2i.ZERO
+## Mint cell -> team, as drawn.
+var _mints: Dictionary = {}
+var _drawn_scale := 0.0
 var _tile_layer: Control
+## Canvas items under _tile_layer: one for each strip of tiles with the same x, so that a
+## build draws one strip again and not the whole board.
+var _strips: Dictionary[float, RID] = {}
 var _beam_layer: Control
 var _sign_layer: Control
-var _arrow_layer: Control
+var _mint_layer: Control
+var _marks := MinimapMarks.new()
 
 
 func _init() -> void:
@@ -74,19 +81,27 @@ func _init() -> void:
 	size = PANEL_SIZE
 	clip_contents = true
 	material = HudStyle.glass_material()
-	_tile_layer = _layer(_draw_tiles)
+	_tile_layer = _layer(Callable())
 	_beam_layer = _layer(_draw_beams)
 	_beam_layer.material = glow_material()
 	_sign_layer = _layer(_draw_signs)
 	_sign_layer.material = MinimapSigns.material()
-	_arrow_layer = _layer(_draw_arrow)
+	_mint_layer = _layer(_draw_mints)
+	add_child(_marks)
 
 
 ## Call once per rendered frame with the local player.
 func update(player: Player, delta: float) -> void:
 	var tree := player.get_tree()
-	_my_team = SeedLayout.team_of(str(player.name).to_int())
-	_read_builds(BuildWorld.of(tree))
+	var team := SeedLayout.team_of(str(player.name).to_int())
+	var on_screen := get_global_transform().get_scale().x if is_inside_tree() else 1.0
+	if team != _my_team or on_screen != _drawn_scale:
+		_my_team = team
+		_drawn_scale = on_screen
+		_grid.clear()
+		_marks.redraw(team)
+	_match = MatchState.of(tree)
+	var changed := _read_builds(BuildWorld.of(tree))
 	var teleports := TeleportWorld.of(tree)
 	if not is_same(teleports.live, links):  # TeleportWorld makes a new array on every change
 		links = teleports.live
@@ -95,42 +110,67 @@ func update(player: Player, delta: float) -> void:
 	if not view.is_equal_approx(_target):
 		var share := 1.0 - exp(-ZOOM_SPEED * delta)
 		view = Rect2(view.position.lerp(_target.position, share), view.size.lerp(_target.size, share))
-		_tile_layer.queue_redraw()
-		_redraw_teleports()
-	_match = MatchState.of(tree)
-	_at = TeleportRules.flat(player.global_position)
-	_facing = TeleportRules.flat(-player.global_basis.z)
-	_arrow_layer.queue_redraw()
+		_fit_grid()
+	elif _grid.is_empty():
+		_fit_grid()
+	for x in changed:
+		_draw_strip(x)
+	if _mints != _match.mint_owner:
+		_mint_layer.queue_redraw()
+	_marks.place_flags(self, _match)
+	_marks.place_arrow(self, TeleportRules.flat(player.global_position), TeleportRules.flat(-player.global_basis.z))
 
 
 ## Where a board point (x, z) is on the panel. The far team's board is turned half a circle.
 func to_panel(point: Vector2) -> Vector2:
-	return PANEL_SIZE * 0.5 + (point - view.get_center()) * _pixels_per_metre() * _turn()
+	return PANEL_SIZE * 0.5 + (point - view.get_center()) * _pixels_per_metre() * turn()
 
 
-## The arena with its edge, and everything built past it.
-static func view_of(all: Array[MinimapTiles.Tile]) -> Rect2:
-	var arena := Rect2(TeleportRules.flat(SeedLayout.team_spawn_cell(0)), Vector2.ZERO)
-	arena = arena.expand(TeleportRules.flat(SeedLayout.team_spawn_cell(1)))
+## The arena with its edge, before anything is built past it.
+static func arena() -> Rect2:
+	var out := Rect2(TeleportRules.flat(SeedLayout.team_spawn_cell(0)), Vector2.ZERO)
+	out = out.expand(TeleportRules.flat(SeedLayout.team_spawn_cell(1)))
 	for cell in SeedLayout.mint_cells():
-		arena = arena.expand(TeleportRules.flat(cell))
-	arena = arena.grow(0.5)
-	if not all.is_empty():
-		arena = arena.merge(MinimapTiles.bounds(all))
-	return arena.grow(EDGE)
+		out = out.expand(TeleportRules.flat(cell))
+	return out.grow(0.5)
 
 
-func _read_builds(builds: BuildWorld) -> void:
+# Returns the strips (x) that changed.
+func _read_builds(builds: BuildWorld) -> Array[float]:
+	var changed: Array[float] = []
 	if builds == _builds and builds.version == _version:
-		return
+		return changed
+	if builds != _builds:
+		_columns.follow(builds, arena())
+		_grid.clear()
+	else:
+		changed = _columns.catch_up()
 	_builds = builds
 	_version = builds.version
-	tiles = MinimapTiles.from_registry(builds.registry)
-	_target = view_of(tiles)
+	_target = _columns.bounds().grow(EDGE)
 	if not view.has_area():
 		view = _target
-	_tile_layer.queue_redraw()
+	return changed
+
+
+# Draws all that lies on the grid again if its lines have moved on the panel.
+func _fit_grid() -> void:
+	var from := Vector2i((view.position.min(_target.position) * 2.0).floor())
+	var to := Vector2i((view.end.max(_target.end) * 2.0).ceil())
+	var grid := PackedVector2Array()
+	for step in maxi(to.x - from.x, to.y - from.y) + 1:
+		grid.append(to_panel(Vector2(from + Vector2i.ONE * step) * 0.5).round())
+	if grid == _grid and from == _grid_from:
+		return
+	_grid = grid
+	_grid_from = from
+	for x: float in _strips.keys():
+		if not _columns.strips.has(x):
+			_draw_strip(x)
+	for x in _columns.strips:
+		_draw_strip(x)
 	_redraw_teleports()
+	_mint_layer.queue_redraw()
 
 
 func _redraw_teleports() -> void:
@@ -142,20 +182,37 @@ func _draw() -> void:
 	HudStyle.panel_box().draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
 
 
-func _draw_tiles() -> void:
-	for tile in tiles:
-		_tile_layer.draw_rect(_panel_rect(tile.rect), SHADES[tile.level])
+func _draw_strip(x: float) -> void:
+	var strip := _strips.get(x, RID()) as RID
+	if not strip.is_valid():
+		strip = RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(strip, _tile_layer.get_canvas_item())
+		_strips[x] = strip
+	RenderingServer.canvas_item_clear(strip)
+	for tile in _columns.strip(x):
+		RenderingServer.canvas_item_add_rect(strip, _panel_rect(tile.rect), SHADES[tile.level])
 
 
-# Whole pixels, with a gap between cells but none between a ramp's two halves.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for strip: RID in _strips.values():
+			RenderingServer.free_rid(strip)
+
+
+# Whole pixels, with a gap between cells but none between a ramp's two halves. `rect` has its
+# sides on half metres.
 func _panel_rect(rect: Rect2) -> Rect2:
-	var a := to_panel(rect.position).round()
-	var b := to_panel(rect.end).round()
+	var from := Vector2i(rect.position * 2.0)
+	var to := Vector2i(rect.end * 2.0)
+	var a := Vector2(_grid[from.x - _grid_from.x].x, _grid[from.y - _grid_from.y].y)
+	var b := Vector2(_grid[to.x - _grid_from.x].x, _grid[to.y - _grid_from.y].y)
 	var out := Rect2(a, b - a).abs()
-	var far := rect.end if _turn() > 0.0 else rect.position
-	for axis in 2:
-		if is_zero_approx(fposmod(far[axis] + 0.5, 1.0)):
-			out.size[axis] = maxf(out.size[axis] - TILE_GAP, 1.0)
+	# A cell ends in the middle between two whole metres, where the half metres are odd.
+	var far := to if _my_team == 0 else from
+	if far.x & 1:
+		out.size.x = maxf(out.size.x - TILE_GAP, 1.0)
+	if far.y & 1:
+		out.size.y = maxf(out.size.y - TILE_GAP, 1.0)
 	return out
 
 
@@ -190,47 +247,16 @@ func _beam_end(piece: TeleportPiece) -> Vector2:
 
 
 func _draw_mints() -> void:
-	for cell: Vector3 in _match.mint_owner:
-		var at := TeleportRules.flat(cell)
-		var tile := _panel_rect(Rect2(at - Vector2.ONE * 0.5, Vector2.ONE))
-		_arrow_layer.draw_rect(tile, CreditsChip.COIN)
-		var team := _match.mint_owner[cell]
-		if team != MatchRules.NO_TEAM:
-			_arrow_layer.draw_rect(tile.grow(MINT_FRAME * 0.5), MatchView.team_color(team, _my_team), false, MINT_FRAME)
-
-
-func _draw_flags() -> void:
-	for team in MatchRules.TEAMS:
-		var at := _match.flag_position[team]
-		if _match.flag_state[team] == MatchState.Flag.CARRIED:
-			for node: Node in get_tree().get_nodes_in_group("players"):
-				if str(node.name).to_int() == _match.flag_carrier[team]:
-					at = (node as Node3D).global_position
-		var inset := Vector2.ONE * PADDING
-		var foot := to_panel(TeleportRules.flat(at)).clamp(inset + Vector2(0, FLAG_SIZE), PANEL_SIZE - inset)
-		var origin := foot - Vector2(FlagModel.GLYPH_POLE_FOOT.x, -FlagModel.GLYPH_POLE_FOOT.y) * FLAG_SIZE
-		var cloth := PackedVector2Array()
-		for point in FlagModel.GLYPH_CLOTH:
-			cloth.append(origin + Vector2(point.x, -point.y) * FLAG_SIZE)
-		HudStyle.draw_shape(_arrow_layer, cloth, MatchView.team_color(team, _my_team))
-		var top := origin + Vector2(FlagModel.GLYPH_POLE_TOP.x, -FlagModel.GLYPH_POLE_TOP.y) * FLAG_SIZE
-		_arrow_layer.draw_line(top, foot, Color.WHITE, 1.5, true)
-
-
-# Held at the edge while you are off the map.
-func _draw_arrow() -> void:
 	if _match == null:
 		return
-	_draw_mints()
-	_draw_flags()
-	var inset := Vector2.ONE * PADDING
-	var at := to_panel(_at).clamp(inset, PANEL_SIZE - inset)
-	var place := Transform2D((_facing * _turn()).angle(), at)
-	for rim: bool in [true, false]:
-		var points := PackedVector2Array()
-		for corner in ARROW:
-			points.append(place * (corner * (ARROW_RIM if rim else 1.0)))
-		HudStyle.draw_shape(_arrow_layer, points, ARROW_RIM_COLOR if rim else Color.WHITE)
+	_mints = _match.mint_owner.duplicate()
+	for cell: Vector3 in _mints:
+		var at := TeleportRules.flat(cell)
+		var tile := _panel_rect(Rect2(at - Vector2.ONE * 0.5, Vector2.ONE))
+		_mint_layer.draw_rect(tile, CreditsChip.COIN)
+		var team: int = _mints[cell]
+		if team != MatchRules.NO_TEAM:
+			_mint_layer.draw_rect(tile.grow(MINT_FRAME * 0.5), MatchView.team_color(team, _my_team), false, MINT_FRAME)
 
 
 func _pixels_per_metre() -> float:
@@ -238,7 +264,8 @@ func _pixels_per_metre() -> float:
 	return minf(room.x, room.y)
 
 
-func _turn() -> float:
+## 1, or -1 for the far team, whose board is turned half a circle.
+func turn() -> float:
 	return 1.0 if _my_team == 0 else -1.0
 
 
@@ -246,7 +273,8 @@ func _layer(draw_it: Callable) -> Control:
 	var layer := Control.new()
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.draw.connect(draw_it)
+	if draw_it.is_valid():
+		layer.draw.connect(draw_it)
 	add_child(layer)
 	return layer
 

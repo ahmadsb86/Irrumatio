@@ -26,6 +26,10 @@ var _state: MatchState
 var _my_team := MatchRules.NO_TEAM
 ## By flag: the instance id of the body its marker is on (0 = none).
 var _marked: Array[int] = [NOBODY, NOBODY]
+## The builds the mints were last dressed in, and their version: mint pieces come and go
+## only with it.
+var _dressed_world: BuildWorld
+var _dressed_version := -1
 
 
 ## This machine's MatchView, created on first use.
@@ -79,8 +83,13 @@ func refresh() -> void:
 			_unmark(team)
 		_show_flag(team)
 		_mark_carrier(team)
+	var world := get_tree().root.get_node_or_null(BuildWorld.NODE_NAME) as BuildWorld
+	if world and world == _dressed_world and world.version == _dressed_version and not recolor:
+		return
+	_dressed_world = world
+	_dressed_version = world.version if world else -1
 	for cell: Vector3 in _state.mint_owner:
-		_dress_mint(cell)
+		_dress_mint(cell, world)
 		if recolor:
 			_color_mint(cell)
 
@@ -126,8 +135,7 @@ func _body_of(peer: int) -> Node3D:
 
 
 # Puts the mint look on the piece now in this cell, unless it has it already.
-func _dress_mint(cell: Vector3) -> void:
-	var world := get_tree().root.get_node_or_null(BuildWorld.NODE_NAME) as BuildWorld
+func _dress_mint(cell: Vector3, world: BuildWorld) -> void:
 	var piece := world.piece_at(cell) as Floor if world else null
 	var fx: Variant = mint_fx.get(cell)
 	if is_instance_valid(fx) and piece and (fx as Node).get_parent() == piece:
