@@ -11,6 +11,9 @@ extends Node
 ## what is heard; MusicDirector and Ambience go on by themselves.
 
 const NODE_NAME := "GameSound"
+## The sound is looked after this often (seconds), not every frame of a fast game: it is mixed
+## in longer pieces than this anyway.
+const LOOK_EVERY := 0.005
 ## The room round the listener is looked at this often (seconds), this far (cells).
 const ROOM_WAIT := 0.25
 const ROOM_REACH := 2
@@ -29,6 +32,7 @@ var _arena: ArenaSounds
 ## By the player's instance id.
 var _bodies: Dictionary[int, PlayerSounds] = {}
 var _room_wait := 0.0
+var _since_look := 0.0
 var _enclosed := 0.0
 
 
@@ -70,6 +74,11 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not GameSession.launched:
 		return  # the loading screen
+	_since_look += delta
+	if _since_look < LOOK_EVERY:
+		return
+	delta = _since_look
+	_since_look = 0.0
 	var me := _find_me()
 	if me != _me or (_me == null and _own != null):
 		_change_player(me)
