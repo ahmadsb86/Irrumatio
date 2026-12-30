@@ -8,11 +8,14 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_graphics_level_for_card",
 	"test_graphics_levels_take_effects_away",
+	"test_fast_graphics_can_be_undone",
+	"test_fast_graphics_ask_for_their_renderer",
 	"test_graphics_guard_needs_most_frames_slow",
 	"test_the_hand_pays_for_no_effects",
 	"test_clouds_stay_low_and_far",
 	"test_land_melts_into_the_same_haze",
 ]
+const LAND_SHADER := "res://scenery/far_clay.gdshader"
 const NEAREST_CLOUD := 150.0
 ## How high the sun's lower edge stands, in degrees.
 const SUN_EDGE := 19.7
@@ -42,6 +45,47 @@ func test_graphics_levels_take_effects_away() -> bool:
 	t.check_eq(t.root.scaling_3d_scale, 1.0, "high draws the whole picture")
 	Graphics.level = before
 	Graphics.apply(t.root)
+	return true
+
+
+func test_fast_graphics_can_be_undone() -> bool:
+	var before := Graphics.level
+	var clay := load("res://models/clay_tile.tres") as StandardMaterial3D
+	var land := load(LAND_SHADER) as Shader
+	Graphics.level = Graphics.Level.HIGH
+	Graphics.apply(t.root)
+	var code := land.code
+	var shading := clay.shading_mode
+	var prints := clay.normal_enabled
+	Graphics.level = Graphics.Level.FAST
+	Graphics.apply(t.root)
+	var copy := FastLook.copy_of(clay)
+	t.check(not Graphics.environment.ssao_enabled and not Graphics.environment.glow_enabled, "fast has no extras")
+	t.check_eq(t.root.scaling_3d_scale, 1.0, "fast still draws the whole picture")
+	t.check_eq(clay.shading_mode, BaseMaterial3D.SHADING_MODE_PER_VERTEX, "clay is lit at its corners")
+	t.check("vertex_lighting, shadows_disabled" in land.code, "and so is the land")
+	Graphics.level = Graphics.Level.HIGH
+	Graphics.apply(t.root)
+	t.check_eq(clay.shading_mode, shading, "the clay is as it was")
+	t.check_eq(copy.shading_mode, shading, "a copy made meanwhile too")
+	t.check_eq(clay.normal_enabled, prints, "with or without finger prints, as before")
+	t.check_eq(copy.normal_enabled, prints, "a copy too")
+	t.check_eq(land.code, code, "the land is as it was")
+	Graphics.level = before
+	Graphics.apply(t.root)
+	return true
+
+
+func test_fast_graphics_ask_for_their_renderer() -> bool:
+	const FILE := "user://test_renderer.cfg"
+	Settings.save_renderer(true, FILE)
+	var file := ConfigFile.new()
+	t.check_eq(file.load(FILE), OK, "the engine has a file to read")
+	t.check_eq(file.get_value("rendering", "renderer/rendering_method", ""), "mobile", "that names the renderer")
+	Settings.save_renderer(false, FILE)
+	t.check(not FileAccess.file_exists(FILE), "without fast graphics there is none")
+	var wanted: String = ProjectSettings.get_setting("application/config/project_settings_override.template", "")
+	t.check_eq(wanted, Settings.RENDERER_PATH, "and the exported game looks for it there")
 	return true
 
 
@@ -75,7 +119,7 @@ func test_clouds_stay_low_and_far() -> bool:
 
 # The land mixes its own fog (scenery/far_clay.gdshader), so its numbers must follow the world's.
 func test_land_melts_into_the_same_haze() -> bool:
-	var code := (load("res://scenery/far_clay.gdshader") as Shader).code
+	var code := (load(LAND_SHADER) as Shader).code
 	var fog := Graphics.environment
 	var glow := fog.fog_light_color
 	var wanted: Dictionary[String, String] = {

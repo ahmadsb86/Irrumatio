@@ -118,6 +118,15 @@ expensive kind of bug in this project, so:
 
 ### 4b. Graphics
 
+- "Fast graphics" (pause menu, `Settings.fast_graphics`, `Graphics.Level.FAST`) is the plain look for
+  the most frames: `FastLook`, plus the Mobile renderer over DirectX 12 from the next launch
+  (`user://renderer.cfg`, read through `project_settings_override`). Copy a clay with `FastLook.copy_of`,
+  not `.duplicate()`, so the copy follows it. Check a new effect in both looks (`tools/hitch_test.ps1 -Fast`).
+- Drawing runs on a thread of its own (`thread_model=2`): anything that asks the RenderingServer for an
+  answer (measured times, reading a picture back) makes the game wait for it. Don't kill a game that is
+  closing: it then stays stuck in the graphics driver and slows down the next ones.
+- Frame rate: `tools/match_bench.ps1` measures the middle of a match in the exported game.
+  Run it before and after anything that could cost frames, `-Level 0` for the fast look.
 - The renderer is Forward+ with 4x MSAA (2x on a built-in graphics chip). Colours written
   out as numbers in a shader are linear light, not what a colour picker shows; use
   `uniform vec3 x : source_color` for picked colours.
@@ -224,8 +233,9 @@ effects/                       Clay bursts, trails and player dust: PlayerDust, 
 feel/feel_camera.gd            FeelCamera: the drawn camera; Player.camera stays the true eye for aiming [owner only]
 feel/                          camera_moves.gd (all shake sizes), camera_feel.gd (what triggers them), feel_spring.gd, ease.gd,
                                jump_assist.gd (coyote time, jump buffer); studio/ films and measures the camera (sh feel/studio/feel_reel.sh)
-lighting/graphics.gd           Graphics: what each PC level (LOW, MEDIUM, HIGH) turns on; costly new effects check Graphics.level
+lighting/graphics.gd           Graphics: what each PC level (FAST, LOW, MEDIUM, HIGH) turns on; costly new effects check Graphics.level
 lighting/graphics_guard.gd     GraphicsGuard: lowers the level when the card is too slow
+lighting/fast_look.gd          FastLook: what FAST changes in the clay, the land and the HUD
 lighting/clouds.gd             Clouds (with cloud_mesh.gd, cloud_clay.gdshader)
 scenery/far_clay.gdshader       The land's own quiet clay and haze; its haze numbers follow models/golden_hour.tres (LightingTests checks)
 menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
@@ -286,6 +296,7 @@ player/charge_bar.gd           ChargeBar: throw charge under the crosshair while
 player/debug_hud.gd            DebugHud: FPS with 1% low, ping, players, under the minimap; F3 hides it [owner only]
 player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it, the shop and the menus sit in one each [owner only]
 player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links, mints, flags [owner only]
+player/hud/minimap_columns.gd  MinimapColumns: the tiles, kept up to date piece by piece; minimap_marks.gd: flags and your arrow
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
 player/hud/hud_style.gd        HudStyle: fonts, colours, panels, labels; all caps, no text shadows; draw_shape for smooth filled shapes  [owner only]
@@ -358,6 +369,8 @@ tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refi
 tests/tool_hint_tests.gd       ToolHints: every tool has hints, and they match what the buttons do
 tests/cost_test.gd             What a frame costs and what each part adds; after tools/export.ps1 run
                                tools/cost_test.ps1 [-Parts] [-GpuIndex 1] [-Exe other build]
+tests/match_bench.gd           MatchBench (+ match_bench_mark.gd): frame rate in the middle of a match (tools/match_bench.ps1)
+tests/same_answer_tests.gd     The faster ways give the same answers as the plain ones
 tests/hitch_test.gd            HitchTest: the lag test's steps (--hitch-test), run by tools/hitch_test.ps1
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both

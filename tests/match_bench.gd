@@ -60,6 +60,11 @@ var _sums: Dictionary[String, PackedFloat32Array] = {}
 var _shaded: Array[RID] = []
 ## When (usec) the last stage of the frame ended; the processor's time is split by these.
 var _stage := 0
+## From one frame handed to the drawing thread to the next (seconds). The engine hands one over
+## when the one before is drawn, so this is how evenly the picture comes; _frames also has the
+## physics steps moving the scripts' clock back and forth.
+var _handed: PackedFloat32Array = []
+var _handed_at := 0
 ## Each timed frame's stages, to tell what the slow ones spend their time on.
 var _stages: Dictionary[String, float] = {}
 var _records: Array[Dictionary] = []
@@ -290,8 +295,16 @@ func _watch_stages() -> void:
 	last.process_priority = FAR_FIRST
 	last.reached.connect(_end_stage.bind("scripts"))
 	add_child(last)
+	RenderingServer.frame_pre_draw.connect(_hand_over)
 	RenderingServer.frame_pre_draw.connect(_end_stage.bind("after scripts"))
 	RenderingServer.frame_post_draw.connect(_end_stage.bind("draw"))
+
+
+func _hand_over() -> void:
+	var now := Time.get_ticks_usec()
+	if _timing and _handed_at > 0:
+		_handed.append((now - _handed_at) / 1000000.0)
+	_handed_at = now
 
 
 func _end_stage(what: String) -> void:
@@ -339,6 +352,18 @@ func _report() -> void:
 				sorted[count * 99 / 100],
 				sorted[-1],
 				count
+			]
+		)
+	)
+	var even := _handed.duplicate()
+	even.sort()
+	print(
+		(
+			"[bench] picture by picture = 1%% low %.0f, 99th %.3f ms, 99.9th %.3f ms"
+			% [
+				DebugHud.low_fps(_handed),
+				even[even.size() * 99 / 100] * 1000.0,
+				even[even.size() * 999 / 1000] * 1000.0
 			]
 		)
 	)
