@@ -7,6 +7,9 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_knockback_grows_as_health_drops",
 	"test_five_hits_kill_and_respawn",
+	"test_respawns_are_instant_for_now",
+	"test_the_wait_can_be_turned_back_on",
+	"test_instant_respawn_does_not_cover_the_view_first",
 	"test_no_hits_just_after_a_spawn",
 	"test_hit_into_a_build_does_no_extra_damage",
 	"test_old_slam_reports_score_nothing",
@@ -40,11 +43,49 @@ func test_five_hits_kill_and_respawn() -> bool:
 	t.check(pushes[3] > pushes[0] * 1.3, "knockback grows as health drops")
 	t.player.perform_attack_attempt(false)
 	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "the 5th hit kills: back to full")
-	t.check(other.respawn_pending, "the killed player waits out the respawn countdown")
+	t.check(other.respawn_pending, "nothing else happens to the killed player until it is back")
 	other.global_position = Vector3(5, 3, 5)
-	await t._physics_frames(ceili((PlayerHealth.RESPAWN_DELAY + 0.3) * Engine.physics_ticks_per_second))
+	await t._physics_frames(ceili((PlayerHealth.respawn_delay + 0.3) * Engine.physics_ticks_per_second))
 	t.check(other.global_position.is_equal_approx(SeedLayout.spawn_position(2)), "killed player respawns")
 	other.free()
+	return true
+
+
+func test_respawns_are_instant_for_now() -> bool:
+	t.player.global_position = Vector3(5, 3, 5)
+	t.player._server_respawn()
+	t.check(t.player.movement.respawn_left <= 0.0, "no countdown")
+	await t._physics_frames(5)
+	var spawn := SeedLayout.spawn_position(1)
+	t.check(t.player.global_position.distance_to(spawn) < 0.5, "at the spawn within a few frames")
+	t.check(t.player.spawn_protection_left > 0.0, "and still safe for a moment")
+	return true
+
+
+func test_the_wait_can_be_turned_back_on() -> bool:
+	var usual := PlayerHealth.respawn_delay
+	PlayerHealth.respawn_delay = 0.5
+	t.player.global_position = Vector3(5, 3, 5)
+	t.player._server_respawn()
+	PlayerHealth.respawn_delay = usual
+	t.check(is_equal_approx(t.player.movement.respawn_left, 0.5), "the countdown runs")
+	await t._physics_frames(5)
+	t.check(t.player.global_position.is_equal_approx(Vector3(5, 3, 5)), "frozen where it was")
+	await t.create_timer(0.6).timeout
+	t.check(t.player.global_position.distance_to(SeedLayout.spawn_position(1)) < 0.5, "then at the spawn")
+	return true
+
+
+func test_instant_respawn_does_not_cover_the_view_first() -> bool:
+	var wipe := DeathWipe.new()
+	t.root.add_child(wipe)
+	wipe.update(0.1, Vector3(0, PlayerMovement.RESPAWN_Y - 1.0, 0), false)
+	t.check(not wipe._black.visible, "still falling: nothing covers the view yet")
+	wipe.on_respawned()
+	t.check_eq(wipe._state, DeathWipe.State.REVEALING, "back: black, and already sliding away")
+	await t.create_timer(DeathWipe.REVEAL_TIME + 0.1).timeout
+	t.check(not wipe._black.visible, "and gone")
+	wipe.free()
 	return true
 
 

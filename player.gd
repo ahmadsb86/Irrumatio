@@ -278,7 +278,7 @@ func end_thrown_bat(pos: Vector3) -> void:
 ## (frozen, buying), then gets what it bought and moves to its spawn floor. A
 ## `restart` (a capture, a new match) starts the countdown over even when one is
 ## already running, so everyone comes back at the same time. A flag it carried drops.
-func _server_respawn(restart := false, seconds := PlayerHealth.RESPAWN_DELAY) -> void:
+func _server_respawn(restart := false, seconds := PlayerHealth.respawn_delay) -> void:
 	if respawn_pending and not restart:
 		return
 	_server_drop_flag()

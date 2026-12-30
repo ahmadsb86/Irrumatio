@@ -8,7 +8,9 @@ extends Control
 ## (a death, a point by anyone, or a fall), so after a point every player who
 ## respawns gets it, not only the scorer. Falls start it as soon as you drop
 ## below PlayerMovement.RESPAWN_Y, before the server answers. A respawn that
-## comes with no countdown runs the wipe over a still of the last frame.
+## comes with no countdown runs the wipe over a still of the last frame. With
+## instant respawns (PlayerHealth.respawn_delay 0) nothing covers the view first:
+## the spawn is there at once, under black that is already sliding away.
 
 const COVER_TIME := 0.12
 const HOLD_TIME := 0.08
@@ -50,7 +52,8 @@ func _ready() -> void:
 ## Call once per frame with the local player's position and whether it is
 ## waiting out the respawn countdown.
 func update(delta: float, player_position: Vector3, waiting: bool) -> void:
-	if _state == State.IDLE and (waiting or player_position.y < PlayerMovement.RESPAWN_Y):
+	var fell := player_position.y < PlayerMovement.RESPAWN_Y and not _is_instant()
+	if _state == State.IDLE and (waiting or fell):
 		_cover(false)
 	if _state == State.COVERED:
 		if not waiting:  # the buying time before a match is longer than any timeout
@@ -63,7 +66,24 @@ func update(delta: float, player_position: Vector3, waiting: bool) -> void:
 func on_respawned() -> void:
 	_respawned = true
 	if _state == State.IDLE or _state == State.REVEALING:
-		_cover(true)
+		if _is_instant():
+			_cut()
+		else:
+			_cover(true)
+
+
+func _is_instant() -> bool:
+	return PlayerHealth.respawn_delay <= 0.0
+
+
+# Black at once and straight off again. No still: reading the last frame back stalls the game.
+func _cut() -> void:
+	if _tween:
+		_tween.kill()
+	_black.visible = true
+	_black.position = Vector2.ZERO
+	_black.size = size
+	_reveal(0.0)
 
 
 func _cover(freeze: bool) -> void:
@@ -90,11 +110,11 @@ func _on_covered() -> void:
 	_state = State.COVERED
 
 
-func _reveal() -> void:
+func _reveal(hold := HOLD_TIME) -> void:
 	_state = State.REVEALING
 	_respawned = false
 	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_tween.tween_interval(HOLD_TIME)
+	_tween.tween_interval(hold)
 	# Top edge moves down while the bottom stays put: it shrinks from the top.
 	_tween.tween_property(_black, "position:y", size.y, REVEAL_TIME)
 	_tween.parallel().tween_property(_black, "size:y", 0.0, REVEAL_TIME)

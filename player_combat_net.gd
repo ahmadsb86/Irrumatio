@@ -138,7 +138,7 @@ func _take_hit_damage(amount: float) -> void:
 
 
 ## Server only: start the respawn countdown (Player implements it).
-func _server_respawn(_restart := false, _seconds := PlayerHealth.RESPAWN_DELAY) -> void:
+func _server_respawn(_restart := false, _seconds := PlayerHealth.respawn_delay) -> void:
 	pass
 
 

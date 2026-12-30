@@ -165,7 +165,7 @@ func _server_capture(p: PlayerMatchNet) -> void:
 	for team in MatchRules.TEAMS:
 		_server_send_flag_home(team)
 	p.set_points.rpc(p.points + 1)
-	var wait := PlayerHealth.RESPAWN_DELAY
+	var wait := PlayerHealth.respawn_delay
 	if MatchState.of(get_tree()).winner() != MatchRules.NO_TEAM:
 		_win_left = MatchRules.WIN_TIME
 		wait = MatchRules.WIN_TIME * 2.0  # outlasts the banner; the next match restarts it

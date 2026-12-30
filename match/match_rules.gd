@@ -7,7 +7,7 @@ extends RefCounted
 
 ## Captures that win a match.
 const CAPTURES_TO_WIN := 3
-## Seconds everyone waits (buying) before a match starts.
+## Seconds everyone waits (buying) before a match starts; `buy_time` is the one in force.
 const BUY_TIME := 10.0
 ## Seconds the winner is shown before the next match's buying time.
 const WIN_TIME := 4.0
@@ -33,8 +33,9 @@ const TOUCH_ABOVE := 1.0
 const TEAMS := 2
 const NO_TEAM := -1
 
-## The buying time in force (dev runs shorten it).
-static var buy_time := BUY_TIME
+## The buying time in force. 0 for now, like PlayerHealth.respawn_delay; put BUY_TIME
+## here to turn it back on. Dev runs set their own.
+static var buy_time := 0.0
 
 
 ## What a build costs, and breaking one pays, this many seconds into a match.

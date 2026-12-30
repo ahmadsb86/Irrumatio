@@ -63,6 +63,7 @@ var _respawns := 0
 ## Starts this peer's half of the script. Call before it connects.
 static func start(main: Node, is_host: bool) -> void:
 	MatchRules.buy_time = BUY_TIME
+	PlayerHealth.respawn_delay = PlayerHealth.RESPAWN_DELAY  # the script plays with the waits on
 	var smoke := MatchSmoke.new()
 	smoke.name = "MatchSmoke"
 	smoke._role = "host" if is_host else "client"

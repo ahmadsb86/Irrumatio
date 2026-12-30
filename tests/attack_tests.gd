@@ -237,11 +237,11 @@ func test_no_hit_through_a_ramp() -> bool:
 # so everyone comes back at the same time.
 func test_a_point_restarts_every_countdown() -> bool:
 	var other := _player("2", Vector3(5, STAND_Y, 0))
-	other._server_respawn()
+	other._server_respawn(false, PlayerHealth.RESPAWN_DELAY)
 	t.check(other.respawn_pending, "waiting to respawn")
 	other.movement.respawn_left = 1.0  # as if two seconds had passed
 	await t.create_timer(1.0).timeout
-	other._server_respawn(true)  # someone scored
+	other._server_respawn(true, PlayerHealth.RESPAWN_DELAY)  # someone scored
 	t.check(is_equal_approx(other.movement.respawn_left, PlayerHealth.RESPAWN_DELAY), "the countdown starts over")
 	await t.create_timer(PlayerHealth.RESPAWN_DELAY - 0.5).timeout
 	t.check(other.respawn_pending, "the first countdown's end no longer respawns it")

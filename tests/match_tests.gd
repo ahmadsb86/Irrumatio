@@ -245,7 +245,7 @@ func test_third_capture_ends_the_match() -> bool:
 	t.check_eq(t.player.credits, ShopRules.START_CREDITS, "with the starting credits")
 	t.check(not t.player.owns_bat, "and no bat")
 	t.check(not world.has_piece(Vector3(1, -1, 0)), "on a clean arena")
-	t.check(t.player.movement.respawn_left > MatchRules.WIN_TIME, "and time to buy")
+	t.check(t.player.movement.respawn_left <= 0.0, "and no wait to buy first")
 	return true
 
 
