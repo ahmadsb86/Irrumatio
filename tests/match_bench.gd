@@ -17,7 +17,7 @@ const SETTLE := 6.0
 const SECONDS := 30.0
 const ENEMY := 2
 const Y := -1.0
-const USEC := 1000000.0
+const FAR_FIRST := 100000
 ## The player's lap, and how sharply it looks about on the way.
 const LAP: Array[Vector2] = [Vector2(20, -2), Vector2(20, 2), Vector2(3, 2), Vector2(3, -2)]
 const NEAR := 0.7
@@ -50,6 +50,8 @@ var _last := 0
 var _frames: PackedFloat32Array = []
 var _sums: Dictionary[String, PackedFloat32Array] = {}
 var _shaded: Array[RID] = []
+## When (usec) the last stage of the frame ended; the processor's time is split by these.
+var _stage := 0
 
 
 static func start(main: Node) -> void:
@@ -98,6 +100,7 @@ func _run() -> void:
 	]
 	for rid in _shaded:
 		RenderingServer.viewport_set_measure_render_time(rid, true)
+	_watch_stages()
 	_frames.clear()
 	_sums.clear()
 	_last = 0
@@ -231,6 +234,26 @@ func _process(_delta: float) -> void:
 	for rid in _shaded:
 		drawing += RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	_note("drawing", drawing)
+
+
+# What each part of a frame takes on the processor, in the order they come.
+func _watch_stages() -> void:
+	var first := MatchBenchMark.new()
+	first.process_priority = -FAR_FIRST
+	first.reached.connect(_end_stage.bind("wait and physics"))
+	add_child(first)
+	var last := MatchBenchMark.new()
+	last.process_priority = FAR_FIRST
+	last.reached.connect(_end_stage.bind("scripts"))
+	add_child(last)
+	RenderingServer.frame_pre_draw.connect(_end_stage.bind("after scripts"))
+	RenderingServer.frame_post_draw.connect(_end_stage.bind("draw"))
+
+
+func _end_stage(what: String) -> void:
+	var now := Time.get_ticks_usec()
+	_note(what, (now - _stage) / 1000.0)
+	_stage = now
 
 
 func _note(what: String, value: float) -> void:

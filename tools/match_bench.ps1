@@ -19,6 +19,9 @@ if ($GpuIndex) { $all += @("--gpu-index", $GpuIndex) }
 $all += @("--", "--host", "--port=$Port", "--hitch-test", "--match-bench") + $GameArgs
 if ($Level) { $all += "--bench-level=$Level" }
 if ($Look) { $all += "`"--bench-look=$Look`"" }
+# One benchmark at a time on this PC: two at once would measure each other.
+$turn = New-Object System.Threading.Mutex($false, "IrrumatioBench")
+try { [void]$turn.WaitOne(1800000) } catch [System.Threading.AbandonedMutexException] { }
 foreach ($run in 1..$Runs) {
     foreach ($one in $Exe) {
         if (-not (Test-Path $one)) { Write-Host "No $one. Run tools\export.ps1 first." -ForegroundColor Red; exit 2 }
@@ -30,3 +33,4 @@ foreach ($run in 1..$Runs) {
             ForEach-Object { $_.Line }
     }
 }
+$turn.ReleaseMutex()
