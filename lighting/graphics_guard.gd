@@ -27,7 +27,12 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0 or not get_window().has_focus():
 		return
-	_times.append(RenderingServer.viewport_get_measured_render_time_gpu(get_window().get_viewport_rid()))
+	# A frame can't be shorter than the card's work for it. Only then is the card asked, because
+	# the answer comes from the drawing thread and the game stands still for it.
+	var took := delta * 1000.0
+	if took > MOST_MS:
+		took = RenderingServer.viewport_get_measured_render_time_gpu(get_window().get_viewport_rid())
+	_times.append(took)
 	if _times.size() < FRAMES:
 		return
 	_slow = _slow + 1 if too_slow(_times) else 0

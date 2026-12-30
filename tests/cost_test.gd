@@ -33,6 +33,18 @@ func _process(_delta: float) -> void:
 		me.camera.rotation.x = deg_to_rad(LOOK.y)
 
 
+## For MatchBench: takes these parts away for good.
+func take_from(main: Node, player: Player, titles: PackedStringArray) -> void:
+	_main = main
+	me = player
+	_hand = me.get_node("HUD/SubViewportContainer/SubViewport") as SubViewport
+	main.add_child(self)
+	set_process(false)
+	var parts := _parts()
+	for title in titles:
+		parts[title].call()
+
+
 func _run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -139,6 +151,7 @@ func _parts() -> Dictionary[String, Callable]:
 		"half msaa": _swap.bind(window, &"msaa_3d", Viewport.MSAA_2X),
 		"msaa": _swap.bind(window, &"msaa_3d", Viewport.MSAA_DISABLED),
 		"ssao": _swap.bind(look, &"ssao_enabled", false),
+		"small shadow maps": _small_shadows,
 		"glow": _swap.bind(look, &"glow_enabled", false),
 		"colour adjustment": _swap.bind(look, &"adjustment_enabled", false),
 		"fog": _swap.bind(look, &"fog_enabled", false),
@@ -165,6 +178,11 @@ func _cheap_shadows() -> void:
 	var full := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	_restore.append(RenderingServer.directional_soft_shadow_filter_set_quality.bind(full))
+
+
+func _small_shadows() -> void:
+	RenderingServer.directional_shadow_atlas_set_size(2048, false)
+	_restore.append(RenderingServer.directional_shadow_atlas_set_size.bind(4096, true))
 
 
 func _cheap_ssao() -> void:

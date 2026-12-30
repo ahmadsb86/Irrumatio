@@ -10,11 +10,15 @@ extends Node
 ##   [bench] frame rate = AVERAGE (1% low LOW), frame MEDIAN ms, 99th P ms
 ##   [bench] card W + H ms (world + hand), drawing D ms, scripts S ms, physics P ms ...
 ## --bench-look=FOLDER saves pictures of a few fixed views instead, to compare the look of
-## two versions, and --bench-level=N plays at Graphics.Level N.
+## two versions, --bench-level=N plays at Graphics.Level N, and --bench-without=A,B leaves out
+## parts of the picture (their names are in tests/cost_test.gd).
 ## It calls what the server would broadcast, on this machine only; it adds no RPCs.
 
 const SETTLE := 6.0
-const SECONDS := 30.0
+const SECONDS := 24.0
+## After the frame rate, this long is spent asking the card for its times. Not together:
+## asking makes the processor wait for the card's thread.
+const CARD_SECONDS := 8.0
 const ENEMY := 2
 const Y := -1.0
 const FAR_FIRST := 100000
@@ -41,6 +45,8 @@ const VIEWS: Array[Array] = [
 var me: Player
 var _main: Node
 var _running := false
+## The frame rate is being taken.
+var _timing := false
 var _clock := 0.0
 var _next: Dictionary[String, float] = {}
 var _corner := 0
@@ -85,6 +91,10 @@ func _run() -> void:
 		Graphics.apply(get_window())
 	build_board(me)
 	_add_enemy()
+	var without := _flag("--bench-without=")
+	if without:
+		var parts := CostTest.new()
+		parts.take_from(_main, me, without.split(","))
 	var folder := _flag("--bench-look=")
 	if folder:
 		await _take_pictures(folder)
@@ -99,12 +109,17 @@ func _run() -> void:
 		(me.get_node("HUD/SubViewportContainer/SubViewport") as SubViewport).get_viewport_rid()
 	]
 	for rid in _shaded:
-		RenderingServer.viewport_set_measure_render_time(rid, true)
+		RenderingServer.viewport_set_measure_render_time(rid, false)
 	_watch_stages()
 	_frames.clear()
 	_sums.clear()
+	_timing = true
 	_last = 0
 	await get_tree().create_timer(SECONDS).timeout
+	_timing = false
+	for rid in _shaded:
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+	await get_tree().create_timer(CARD_SECONDS).timeout
 	_running = false
 	_report()
 	get_tree().quit()
@@ -223,10 +238,10 @@ func _process(_delta: float) -> void:
 	me.rotation.y = _yaw + LOOK_WIDE * sin(_clock * 1.7)
 	me.camera.rotation.x = -0.12 + 0.3 * sin(_clock * 0.8)
 	var now := Time.get_ticks_usec()
-	if _last > 0:
+	if _last > 0 and _timing:
 		_frames.append((now - _last) / 1000.0)
 	_last = now
-	if _shaded.is_empty():
+	if _shaded.is_empty() or _timing:
 		return
 	_note("card, world", RenderingServer.viewport_get_measured_render_time_gpu(_shaded[0]))
 	_note("card, hand", RenderingServer.viewport_get_measured_render_time_gpu(_shaded[1]))
@@ -252,7 +267,8 @@ func _watch_stages() -> void:
 
 func _end_stage(what: String) -> void:
 	var now := Time.get_ticks_usec()
-	_note(what, (now - _stage) / 1000.0)
+	if _timing:
+		_note(what, (now - _stage) / 1000.0)
 	_stage = now
 
 
