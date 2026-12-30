@@ -6,6 +6,7 @@ extends RefCounted
 
 const TESTS: Array[String] = [
 	"test_walls_are_few_and_fair",
+	"test_a_streak_is_one_solid_block",
 	"test_a_wall_stops_the_body_from_every_side",
 	"test_holding_w_runs_along_the_wall",
 	"test_without_keys_the_player_slips_down",
@@ -54,6 +55,33 @@ func test_walls_are_few_and_fair() -> bool:
 			var tile := AABB(cell - Vector3(0.5, 0.1, 0.5), Vector3(1, 1.5, 1))
 			t.check(not tile.intersects(box), "clear of the spawns and mints")
 	t.check(heights.size() >= 3, "at different heights")
+	return true
+
+
+func test_a_streak_is_one_solid_block() -> bool:
+	var view := WallView.new()
+	var streaks := WallLayout.streaks()
+	t.check(view.get_child_count() == streaks.size(), "one body for each streak")
+	for i in streaks.size():
+		var box := streaks[i]
+		var body := view.get_child(i) as Node3D
+		var looks := body.find_children("*", "MeshInstance3D", true, false)
+		t.check(looks.size() == 1, "drawn as one block (%d)" % looks.size())
+		var mesh := (looks[0] as MeshInstance3D).mesh
+		var seen := mesh.get_aabb()
+		seen.position += body.position
+		t.check(seen.is_equal_approx(box), "exactly as big as what stops the player")
+		# Every face looks outward, and together they leave no hole.
+		var points := mesh.get_faces()
+		var volume := 0.0
+		for j in range(0, points.size(), 3):
+			volume -= points[j].dot(points[j + 1].cross(points[j + 2])) / 6.0
+		t.check(absf(volume - box.get_volume()) < 0.001, "closed all round (%.3f)" % volume)
+		var way := WallLayout.along(box)
+		for edge in WallLayout.cell_edges(box.size.dot(way)):
+			var at := box.get_center().dot(way) + edge
+			t.check(absf(fposmod(at, 1.0) - 0.5) < 0.001, "lines where two cells meet (%.2f)" % at)
+	view.free()
 	return true
 
 

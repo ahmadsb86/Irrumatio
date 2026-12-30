@@ -4,7 +4,7 @@ extends RefCounted
 ## The brown walls of the starting arena, which players run along (WallRun). Pure data,
 ## no networking: every peer has the same ones, and nobody can build, break or move them.
 ## They stand on the lines between the grid's cells, so they take no building spot.
-## Five streaks of 2 or 3 walls, each wall 1 m long.
+## Five streaks, each one solid block 2 or 3 cells long.
 
 const HEIGHT := 1.5
 const THICKNESS := 0.2
@@ -38,3 +38,11 @@ static func turned(box: AABB) -> AABB:
 ## The way a streak runs: +X or +Z.
 static func along(box: AABB) -> Vector3:
 	return Vector3.RIGHT if box.size.x > box.size.z else Vector3.BACK
+
+
+## Where a streak `length` long crosses from one cell to the next, measured from its middle.
+static func cell_edges(length: float) -> Array[float]:
+	var out: Array[float] = []
+	for i in range(1, roundi(length)):
+		out.append(i - roundi(length) * 0.5)
+	return out
