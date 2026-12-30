@@ -408,6 +408,11 @@ func _report() -> void:
 
 # What frames with and without a physics step spend, and the slowest ones.
 func _report_slow() -> void:
+	for goal: int in [800, 600, 400]:
+		var slower := 0
+		for frame in _frames:
+			slower += int(frame > 1000.0 / goal)
+		print("[bench] frames of at least %d fps: %.1f %%" % [goal, 100.0 - 100.0 * slower / maxi(_frames.size(), 1)])
 	print("[bench] programs made late ", " ".join(_late))
 	var by_second: Dictionary[int, PackedFloat32Array] = {}
 	for record in _records:
