@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_hit_into_a_build_does_no_extra_damage",
 	"test_old_slam_reports_score_nothing",
 	"test_dead_player_disappears_for_others",
+	"test_others_see_it_come_back_without_gliding",
 ]
 
 const STAND_Y := -0.6
@@ -156,6 +157,23 @@ func test_dead_player_disappears_for_others() -> bool:
 	other.presence.tick(0.02)
 	t.check(other.body_mesh.visible, "shows again at its spawn")
 	t.check(other.collision_layer == layer, "with its collision back")
+	other.free()
+	return true
+
+
+func test_others_see_it_come_back_without_gliding() -> bool:
+	var other := t.PLAYER_SCENE.instantiate() as Player
+	other.name = "2"  # owned by peer 2, not this test's peer
+	t.root.add_child(other)
+	other.set_physics_process(false)
+	other.global_position = Vector3(5, 3, 5)
+	other.sync_position = other.global_position
+	other.respawn_countdown(0.0)
+	other.sync_position = SeedLayout.spawn_position(2)
+	other.animation.update_remote(0.02)
+	other.presence.tick(0.02)
+	t.check(other.body_mesh.visible, "shown as soon as it is back")
+	t.check(other.global_position.distance_to(other.sync_position) < 0.1, "standing at its spawn, not on the way")
 	other.free()
 	return true
 

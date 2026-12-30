@@ -95,6 +95,10 @@ func update_remote(delta: float) -> void:
 	_show_news()
 	if _went_through_link():
 		player.global_position = player.sync_position  # there at once, no gliding across
+	if player.presence != null and player.presence.is_hidden():
+		# Not seen until it is back at its spawn: be there already, no gliding from where it died.
+		player.global_position = player.sync_position
+		player.rotation.y = player.sync_rotation
 	player.global_position += player.sync_velocity * delta
 	player.global_position = player.global_position.lerp(player.sync_position, REMOTE_LERP_SPEED * delta)
 	player.rotation.y = lerp_angle(player.rotation.y, player.sync_rotation, REMOTE_LERP_SPEED * delta)
