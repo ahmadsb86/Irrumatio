@@ -42,8 +42,17 @@ const BREAK_MASK := 8
 ## its head (the collision cylinder spans -0.38..0.22).
 const CORE_BOTTOM := -0.3
 const CORE_TOP := 0.2
+## No part of a player's body is further than this from its origin (metres), nor, seen from
+## above, than BODY_WIDTH. A little more than the collision cylinder has.
+const BODY_REACH := 0.5
+const BODY_WIDTH := 0.27
 ## Teammates a single ray may pass through before giving up.
 const MAX_TEAMMATES_SKIPPED := 3
+
+## ray_points of the last box asked for, and the same ones from the middle outwards.
+static var _points_box := Rect2()
+static var _points: Array[Vector2] = []
+static var _points_middle_first: Array[Vector2] = []
 
 
 ## The grid cell of the built piece a swing breaks, or null. Only used when
@@ -64,41 +73,86 @@ static func screen_box(viewport_size: Vector2) -> Rect2:
 
 
 ## The opponent this swing hits, or null. Teammates are never hit, and rays
-## pass through them (players pass through each other anyway).
+## pass through them (players pass through each other anyway). The HUD asks every frame,
+## so rays that no opponent's body is in the way of are not cast: they could only miss.
 static func find_target(attacker: Player) -> Player:
 	var camera := attacker.camera
 	var box := screen_box(camera.get_viewport().get_visible_rect().size)
+	var eye := camera.project_ray_origin(box.get_center())
+	var near := _bodies_near(attacker, eye)
+	if near.is_empty():
+		return null
 	var space := attacker.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(eye, eye, RAY_MASK)
+	# Players pass through each other: an opponent standing inside you is hit.
+	query.hit_from_inside = true
+	var mine: Array[RID] = [attacker.get_rid()]
 	var best: Player = null
 	var best_dist := INF
-	for point in ray_points(box):
+	# With one opponent about, the first ray that reaches it settles it, and the middle
+	# ones are the likeliest.
+	var alone := near.size() == 1
+	_list_points(box)
+	for point in _points_middle_first if alone else _points:
+		var way := camera.project_ray_normal(point)
+		if not _passes_any(near, way):
+			continue
 		var from := camera.project_ray_origin(point)
-		var to := from + camera.project_ray_normal(point) * RANGE
-		var exclude: Array[RID] = [attacker.get_rid()]
-		var hit := _first_opponent_hit(space, from, to, attacker, exclude)
+		query.from = from
+		query.to = from + way * RANGE
+		query.exclude = mine
+		var hit := _first_opponent_hit(space, query, attacker)
 		var other := hit.get("collider") as Player
 		if other == null:
 			continue  # missed, or stopped by a built piece
 		var dist := from.distance_to(hit.position)
 		if dist < best_dist and core_visible(space, from, other, hit.position):
+			if alone:
+				return other
 			best = other
 			best_dist = dist
 	return best
 
 
+# Where the opponents' bodies within reach of `eye` stand, seen from it. Asks the physics
+# server, because that is where the rays look: a node that has just moved is ahead of it.
+static func _bodies_near(attacker: Player, eye: Vector3) -> PackedVector3Array:
+	var near := PackedVector3Array()
+	for node: Node in attacker.get_tree().get_nodes_in_group("players"):
+		var other := node as Player
+		if other == null or other == attacker or is_teammate(attacker, other):
+			continue
+		var body: Transform3D = PhysicsServer3D.body_get_state(other.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM)
+		var at := body.origin - eye
+		if at.length() < RANGE + BODY_REACH:
+			near.append(at)
+	return near
+
+
+# Whether a ray that way passes over or under or through one of these bodies, seen from above.
+static func _passes_any(near: PackedVector3Array, way: Vector3) -> bool:
+	var flat := Vector2(way.x, way.z)
+	var steep := maxf(flat.length_squared(), 0.000001)
+	for at in near:
+		var there := Vector2(at.x, at.z)
+		var along := clampf(there.dot(flat) / steep, 0.0, RANGE)
+		if there.distance_squared_to(flat * along) < BODY_WIDTH * BODY_WIDTH:
+			return true
+	return false
+
+
 # The ray's first hit that is not a teammate (teammates are skipped, re-casting past them).
 static func _first_opponent_hit(
-	space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, attacker: Player, exclude: Array[RID]
+	space: PhysicsDirectSpaceState3D, query: PhysicsRayQueryParameters3D, attacker: Player
 ) -> Dictionary:
 	for i in MAX_TEAMMATES_SKIPPED + 1:
-		var query := PhysicsRayQueryParameters3D.create(from, to, RAY_MASK, exclude)
-		# Players pass through each other: an opponent standing inside you is hit.
-		query.hit_from_inside = true
 		var hit := space.intersect_ray(query)
 		var other := hit.get("collider") as Player
 		if other == null or not is_teammate(attacker, other):
 			return hit
-		exclude.append(other.get_rid())
+		var passed := query.exclude
+		passed.append(other.get_rid())
+		query.exclude = passed
 	return {}
 
 
@@ -136,6 +190,18 @@ static func ray_points(box: Rect2) -> Array[Vector2]:
 			var share := Vector2(float(col) / (RAY_GRID.x - 1), float(row) / (RAY_GRID.y - 1))
 			points.append(box.position + box.size * share)
 	return points
+
+
+static func _list_points(box: Rect2) -> void:
+	if box == _points_box and not _points.is_empty():
+		return
+	_points_box = box
+	_points = ray_points(box)
+	_points_middle_first = _points.duplicate()
+	var middle := box.get_center()
+	_points_middle_first.sort_custom(
+		func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(middle) < b.distance_squared_to(middle)
+	)
 
 
 ## Server: true when an attacker at `from`, facing yaw `attacker_yaw`, can be
