@@ -13,6 +13,9 @@ const TESTS: Array[String] = [
 	"test_minimap_tower_has_four_levels",
 	"test_minimap_follows_builds_and_links",
 	"test_minimap_own_spawn_is_left",
+	"test_minimap_shades_are_even_steps",
+	"test_minimap_zoom_follows_you",
+	"test_map_and_graphics_settings",
 ]
 const GROUND := float(SeedLayout.LINE_Y)
 
@@ -71,6 +74,10 @@ func test_minimap_ramp_is_two_halves() -> bool:
 
 func test_minimap_bounds() -> bool:
 	t.check_eq(MinimapTiles.bounds(MinimapTiles.from_registry({})), Rect2(), "no builds, no bounds")
+	var mint := SeedLayout.mint_cells()[0]
+	t.check_eq(MinimapTiles.from_registry({mint: PlacementRules.FLOOR}).size(), 0, "a mint is no tile")
+	var above := {mint: PlacementRules.FLOOR, mint + Vector3.UP: PlacementRules.FLOOR}
+	t.check_eq(MinimapTiles.from_registry(above).size(), 1, "a floor over it is")
 	var tiles := MinimapTiles.from_registry(
 		{Vector3(-2, GROUND, 5): PlacementRules.FLOOR, Vector3(4, GROUND, -1): PlacementRules.FLOOR}
 	)
@@ -135,4 +142,59 @@ func test_minimap_own_spawn_is_left() -> bool:
 		t.check(own.x < far.x and is_equal_approx(own.y, far.y), "team %d sees its own spawn on the left" % team)
 		map.free()
 	other.queue_free()
+	return true
+
+
+func test_minimap_shades_are_even_steps() -> bool:
+	var steps: Array[float] = []
+	for i in Minimap.SHADES.size() - 1:
+		steps.append(_lightness(Minimap.SHADES[i + 1]) - _lightness(Minimap.SHADES[i]))
+	for step in steps:
+		t.check(absf(step - steps[0]) < 1.0, "a step of %.1f looks like the first, %.1f" % [step, steps[0]])
+	return true
+
+
+# CIELAB lightness: how bright a colour looks, 0 to 100.
+func _lightness(color: Color) -> float:
+	return 116.0 * pow(color.srgb_to_linear().get_luminance(), 1.0 / 3.0) - 16.0
+
+
+func test_minimap_zoom_follows_you() -> bool:
+	var map := Minimap.new()
+	var from := t.player.global_position
+	t.player.global_position = Vector3(11, 0, 0)
+	map.update(t.player, 0.0)
+	var cell_size := map.to_panel(Vector2(1, 0)).x - map.to_panel(Vector2.ZERO).x
+	Settings.map_zoom = 3.0
+	map.update(t.player, 0.0)
+	var zoomed := map.to_panel(Vector2(1, 0)).x - map.to_panel(Vector2.ZERO).x
+	t.check(is_equal_approx(zoomed, cell_size * 3.0), "three times the zoom, three times the size")
+	t.check(map.to_panel(Vector2(11, 0)).is_equal_approx(Minimap.PANEL_SIZE * 0.5), "you are in the middle")
+	t.player.global_position = Vector3(-200, 0, 0)
+	map.update(t.player, 0.0)
+	var left := map.to_panel(map.view.position).x
+	t.check(is_equal_approx(left, Minimap.PADDING), "but it stops at the arena's edge")
+	Settings.map_zoom = 1.0
+	t.player.global_position = from
+	map.free()
+	return true
+
+
+func test_map_and_graphics_settings() -> bool:
+	const FILE := "user://map_settings_test.cfg"
+	Settings.load_all("user://no_such_file.cfg")
+	t.check_eq(Settings.look, Settings.Look.NORMAL, "a fresh install starts on normal graphics")
+	t.check(Settings.vsync, "with vsync")
+	t.check_eq(Settings.map_zoom, 1.0, "and the whole arena on the map")
+	Settings.map_size = 1.1
+	Settings.map_zoom = 2.5
+	Settings.save(FILE)
+	Settings.load_all("user://no_such_file.cfg")
+	Settings.load_all(FILE)
+	t.check(is_equal_approx(Settings.map_size, 1.1), "the map's size is kept")
+	t.check(is_equal_approx(Settings.map_zoom, 2.5), "and its zoom")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	Settings.load_all()
+	Settings.map_size = 1.0
+	Settings.map_zoom = 1.0
 	return true

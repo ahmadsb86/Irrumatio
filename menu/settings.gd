@@ -2,8 +2,8 @@ class_name Settings
 extends RefCounted
 
 ## This player's own settings, kept in user://settings.cfg: mouse sensitivity,
-## fullscreen, vsync, the frame rate limit, the camera's shake (FeelCamera.shake_on) and
-## the address last joined. Local only.
+## fullscreen, vsync, the frame rate limit, the camera's shake (FeelCamera.shake_on), the
+## minimap's size and zoom, and the address last joined. Local only.
 ## Middle and fast graphics need another renderer, which the engine can only choose at launch: it
 ## reads RENDERER_PATH then (project.godot's project_settings_override, exported games only).
 
@@ -26,6 +26,10 @@ const MIN_FPS := 30
 const FPS_STEP := 10
 ## The slider's far end: as many frames as the PC can draw.
 const NO_FPS_LIMIT := 500
+const MIN_MAP_SIZE := 0.6
+## Beside the pause menu, which shows the minimap too, there is no room for more.
+const MAX_MAP_SIZE := 1.2
+const MAX_MAP_ZOOM := 4.0
 
 ## Times PlayerInput.MOUSE_SENSITIVITY.
 static var sensitivity := 1.0
@@ -37,6 +41,10 @@ static var fps_limit := NO_FPS_LIMIT
 static var look := Look.NORMAL
 ## The one this launch began with.
 static var look_now := Look.NORMAL
+## Times Minimap.PANEL_SIZE.
+static var map_size := 1.0
+## 1 shows the whole arena; above that, a part of it around the player.
+static var map_zoom := 1.0
 static var address := ""
 
 
@@ -51,6 +59,8 @@ static func load_all(path := PATH) -> void:
 	var before := Look.FAST if file.get_value(SECTION, "fast_graphics", false) else Look.NORMAL
 	look = clampi(file.get_value(SECTION, "look", before) as int, Look.NORMAL, Look.FAST) as Look
 	FeelCamera.shake_on = file.get_value(SECTION, "shake", true) as bool
+	map_size = clampf(file.get_value(SECTION, "map_size", 1.0) as float, MIN_MAP_SIZE, MAX_MAP_SIZE)
+	map_zoom = clampf(file.get_value(SECTION, "map_zoom", 1.0) as float, 1.0, MAX_MAP_ZOOM)
 	address = file.get_value(SECTION, "address", "") as String
 
 
@@ -62,6 +72,8 @@ static func save(path := PATH) -> void:
 	file.set_value(SECTION, "fps_limit", fps_limit)
 	file.set_value(SECTION, "look", look)
 	file.set_value(SECTION, "shake", FeelCamera.shake_on)
+	file.set_value(SECTION, "map_size", map_size)
+	file.set_value(SECTION, "map_zoom", map_zoom)
 	file.set_value(SECTION, "address", address)
 	file.save(path)
 

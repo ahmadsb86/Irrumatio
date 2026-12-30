@@ -2,30 +2,33 @@ class_name Minimap
 extends Control
 
 ## Top left: the arena seen from above. Every tile is one of four purples by its
-## height (MinimapTiles: dark is low, light is high), whoever built it; the
+## height (MinimapTiles: dark is low, light is high), whoever built it, and tiles side by
+## side at one height are one shape; the
 ## teleport connections are thin glowing lines in their team's colour, every
 ## teleporter, connected or not, is its sign on its tile, and a white arrow is you.
-## Mints are orange, framed in their holder's colour, and both flags show where they
-## are, on whoever carries them too (carriers are visible to everyone anyway).
-## Your own spawn is always on the left. The view covers the whole arena
-## and widens when somebody builds past its edges. Owning peer only; it only reads
+## Both flags show where they are, on whoever carries them too (carriers are visible to
+## everyone anyway). Your own spawn is always on the left. The view covers the whole arena
+## and widens when somebody builds past its edges; zoomed in (Settings.map_zoom) it is a part
+## of that around you. Settings.map_size enlarges all of it. Owning peer only; it only reads
 ## BuildWorld and TeleportWorld and never sends RPCs.
 
 const MARGIN := Vector2(16, 14)
-const PANEL_SIZE := Vector2(272, 162)
+const PANEL_SIZE := Vector2(462, 275)
 const PADDING := 6.0
-## By level, lowest first.
+## Inside the padding.
+const ROOM := PANEL_SIZE - Vector2(PADDING, PADDING) * 2.0
+## By level, lowest first: each looks as much brighter than the last as the second does than
+## the first (15.4 in CIELAB lightness; equal steps in the numbers here look far from equal).
 const SHADES: Array[Color] = [
-	Color(0.32, 0.16, 0.6), Color(0.5, 0.27, 0.85), Color(0.69, 0.49, 0.97), Color(0.89, 0.81, 1.0)
+	Color(0.32, 0.16, 0.6), Color(0.5, 0.27, 0.85), Color(0.69, 0.43, 1.0), Color(0.83, 0.65, 1.0)
 ]
 ## Empty cells kept around the arena, and around anything built past it.
 const EDGE := 1.0
-const TILE_GAP := 1.0
+const ANYWHERE := Rect2(-100000, -100000, 200000, 200000)
 const ZOOM_SPEED := 6.0
 ## Half a beam's width with its halo, in pixels: thin, so many can cross and
 ## the tiles below stay readable.
-const BEAM_REACH := 2.5
-const MINT_FRAME := 2.0
+const BEAM_REACH := 3.5
 
 ## UV.y runs across the beam: 0 is its middle line, 1 and -1 the halo's ends.
 const GLOW_SHADER := """
@@ -40,27 +43,23 @@ void fragment() {
 }
 """
 
-## Tiles are drawn in half metres of the board, and this puts them on the panel the way
-## _panel_rect does: on whole pixels, with a gap where a cell ends. So while the view widens,
-## the card moves them all and none is drawn again.
+## Tiles are drawn in half metres of the board, and this puts them where _board_point does: on
+## the screen's whole pixels, so neighbours share an edge. So while the view widens, the card
+## moves them all and none is drawn again.
 const TILE_SHADER := """
 shader_type canvas_item;
 render_mode unshaded;
-uniform vec2 centre;
-uniform vec2 middle;
 uniform float scale = 1.0;
-uniform float gap = 1.0;
+uniform float on_screen = 1.0;
 void vertex() {
-	vec2 far = scale > 0.0 ? step(0.5, UV) : 1.0 - step(0.5, UV);
-	vec2 ends = step(0.5, mod(abs(VERTEX), 2.0)) * far;
-	VERTEX = floor(middle + (VERTEX * 0.5 - centre) * scale + 0.5) - ends * gap;
+	VERTEX = floor(VERTEX * 0.5 * scale * on_screen + 0.5) / on_screen;
 }
 """
 
 static var _glow_material: ShaderMaterial
 static var _tile_material: ShaderMaterial
 
-## The part of the board shown, in metres (x, z), and where it is heading.
+## The board with all that is built, in metres (x, z): what shows when not zoomed in.
 var view := Rect2()
 ## Every tile shown.
 var tiles: Array[MinimapTiles.Tile]:
@@ -69,26 +68,27 @@ var tiles: Array[MinimapTiles.Tile]:
 var links: Array[TeleportLink] = []
 ## Every placed teleporter, connected or not.
 var pieces: Array[TeleportPiece] = []
+## Where `view` is heading.
 var _target := Rect2()
+## The board point in the middle of the panel, and the scale.
+var _centre := Vector2.ZERO
+var _pixels_per_metre := 0.0
 var _my_team := 0
 var _columns := MinimapColumns.new()
 var _builds: BuildWorld
 var _match: MatchState
 var _version := -1
-## The panel pixels of every half metre of the board, from _grid_from (in half metres) on.
-## While they stay the same, so does everything that lies on the grid, and it isn't drawn again.
-var _grid := PackedVector2Array()
-var _grid_from := Vector2i.ZERO
-## Mint cell -> team, as drawn.
-var _mints: Dictionary = {}
-var _drawn_scale := 0.0
-var _tile_layer: Control
+## Screen pixels for each of the panel's own.
+var _drawn_scale := 1.0
+## Holds all that lies on the board, whose origin is its own. Following you only moves it, so
+## nothing on it is drawn again.
+var _board := Node2D.new()
+var _tile_layer: Node2D
 ## Canvas items under _tile_layer: one for each strip of tiles with the same x, so that a
 ## build draws one strip again and not the whole board.
 var _strips: Dictionary[float, RID] = {}
-var _beam_layer: Control
-var _sign_layer: Control
-var _mint_layer: Control
+var _beam_layer: Node2D
+var _sign_layer: Node2D
 var _marks := MinimapMarks.new()
 
 
@@ -97,15 +97,20 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	position = MARGIN
 	size = PANEL_SIZE
-	clip_contents = true
 	material = HudStyle.glass_material()
+	var frame := Control.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.position = Vector2.ONE * PADDING
+	frame.size = ROOM
+	frame.clip_contents = true
+	add_child(frame)
+	frame.add_child(_board)
 	_tile_layer = _layer(Callable())
 	_tile_layer.material = tile_material()
 	_beam_layer = _layer(_draw_beams)
 	_beam_layer.material = glow_material()
 	_sign_layer = _layer(_draw_signs)
 	_sign_layer.material = MinimapSigns.material()
-	_mint_layer = _layer(_draw_mints)
 	add_child(_marks)
 
 
@@ -113,11 +118,13 @@ func _init() -> void:
 func update(player: Player, delta: float) -> void:
 	var tree := player.get_tree()
 	var team := SeedLayout.team_of(str(player.name).to_int())
+	if not is_equal_approx(scale.x, Settings.map_size):
+		scale = Vector2.ONE * Settings.map_size
 	var on_screen := get_global_transform().get_scale().x if is_inside_tree() else 1.0
 	if team != _my_team or on_screen != _drawn_scale:
 		_my_team = team
 		_drawn_scale = on_screen
-		_grid.clear()
+		_pixels_per_metre = 0.0
 		_marks.redraw(team)
 	_match = MatchState.of(tree)
 	var changed := _read_builds(BuildWorld.of(tree))
@@ -129,20 +136,18 @@ func update(player: Player, delta: float) -> void:
 	if not view.is_equal_approx(_target):
 		var share := 1.0 - exp(-ZOOM_SPEED * delta)
 		view = Rect2(view.position.lerp(_target.position, share), view.size.lerp(_target.size, share))
-		_fit_grid()
-	elif _grid.is_empty():
-		_fit_grid()
+	_fit_scale()
+	var at := TeleportRules.flat(player.global_position)
+	_follow(at)
 	for x in changed:
 		_draw_strip(x)
-	if _mints != _match.mint_owner:
-		_mint_layer.queue_redraw()
 	_marks.place_flags(self, _match)
-	_marks.place_arrow(self, TeleportRules.flat(player.global_position), TeleportRules.flat(-player.global_basis.z))
+	_marks.place_arrow(self, at, TeleportRules.flat(-player.global_basis.z))
 
 
 ## Where a board point (x, z) is on the panel. The far team's board is turned half a circle.
 func to_panel(point: Vector2) -> Vector2:
-	return PANEL_SIZE * 0.5 + (point - view.get_center()) * _pixels_per_metre() * turn()
+	return PANEL_SIZE * 0.5 + (point - _centre) * _pixels_per_metre * turn()
 
 
 ## The arena with its edge, before anything is built past it.
@@ -161,7 +166,6 @@ func _read_builds(builds: BuildWorld) -> Array[float]:
 		return changed
 	if builds != _builds:
 		_columns.follow(builds, arena())
-		_grid.clear()
 		for x: float in _strips.keys():
 			changed.append(x)
 		for x in _columns.strips:
@@ -177,24 +181,33 @@ func _read_builds(builds: BuildWorld) -> Array[float]:
 	return changed
 
 
-# Draws all that lies on the grid again if its lines have moved on the panel.
-func _fit_grid() -> void:
-	var from := Vector2i((view.position.min(_target.position) * 2.0).floor())
-	var to := Vector2i((view.end.max(_target.end) * 2.0).ceil())
-	var grid := PackedVector2Array()
-	for step in maxi(to.x - from.x, to.y - from.y) + 1:
-		grid.append(to_panel(Vector2(from + Vector2i.ONE * step) * 0.5).round())
-	if grid == _grid and from == _grid_from:
+# Teleporters are drawn again only when the scale changes; the card does the tiles.
+func _fit_scale() -> void:
+	var shown := view.size / Settings.map_zoom
+	var fitting := minf(ROOM.x / shown.x, ROOM.y / shown.y)
+	if is_equal_approx(fitting, _pixels_per_metre):
 		return
-	_grid = grid
-	_grid_from = from
+	_pixels_per_metre = fitting
 	var clay := tile_material()
-	clay.set_shader_parameter("centre", view.get_center())
-	clay.set_shader_parameter("middle", PANEL_SIZE * 0.5)
-	clay.set_shader_parameter("scale", _pixels_per_metre() * turn())
-	clay.set_shader_parameter("gap", TILE_GAP)
+	clay.set_shader_parameter("scale", fitting * turn())
+	clay.set_shader_parameter("on_screen", _drawn_scale)
 	_redraw_teleports()
-	_mint_layer.queue_redraw()
+
+
+# Puts `at` in the middle, or as near to it as shows no more emptiness past the edges.
+func _follow(at: Vector2) -> void:
+	var middle := view.get_center()
+	var reach := ((view.size - ROOM / _pixels_per_metre) * 0.5).max(Vector2.ZERO)
+	_centre = at.clamp(middle - reach, middle + reach)
+	var spot := ROOM * 0.5 - _board_point(_centre)
+	if not spot.is_equal_approx(_board.position):
+		_board.position = spot
+
+
+# Where a board point (x, z) is on _board, on a whole pixel of the screen.
+func _board_point(point: Vector2) -> Vector2:
+	var pixels := point * _pixels_per_metre * turn() * _drawn_scale
+	return (pixels + Vector2.ONE * 0.5).floor() / _drawn_scale
 
 
 func _redraw_teleports() -> void:
@@ -212,8 +225,8 @@ func _draw_strip(x: float) -> void:
 		strip = RenderingServer.canvas_item_create()
 		RenderingServer.canvas_item_set_parent(strip, _tile_layer.get_canvas_item())
 		RenderingServer.canvas_item_set_use_parent_material(strip, true)
-		# The engine can't tell from the half metres where on the panel they end up.
-		RenderingServer.canvas_item_set_custom_rect(strip, true, Rect2(Vector2.ZERO, PANEL_SIZE))
+		# The engine can't tell from the half metres where they end up, so it never skips them.
+		RenderingServer.canvas_item_set_custom_rect(strip, true, ANYWHERE)
 		_strips[x] = strip
 	RenderingServer.canvas_item_clear(strip)
 	for tile in _columns.strip(x):
@@ -226,23 +239,6 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for strip: RID in _strips.values():
 			RenderingServer.free_rid(strip)
-
-
-# Whole pixels, with a gap between cells but none between a ramp's two halves. `rect` has its
-# sides on half metres.
-func _panel_rect(rect: Rect2) -> Rect2:
-	var from := Vector2i(rect.position * 2.0)
-	var to := Vector2i(rect.end * 2.0)
-	var a := Vector2(_grid[from.x - _grid_from.x].x, _grid[from.y - _grid_from.y].y)
-	var b := Vector2(_grid[to.x - _grid_from.x].x, _grid[to.y - _grid_from.y].y)
-	var out := Rect2(a, b - a).abs()
-	# A cell ends in the middle between two whole metres, where the half metres are odd.
-	var far := to if _my_team == 0 else from
-	if far.x & 1:
-		out.size.x = maxf(out.size.x - TILE_GAP, 1.0)
-	if far.y & 1:
-		out.size.y = maxf(out.size.y - TILE_GAP, 1.0)
-	return out
 
 
 func _draw_beams() -> void:
@@ -258,9 +254,11 @@ func _draw_beams() -> void:
 		)
 
 
-## The panel rectangle a teleporter's sign fills: exactly its tile.
+## The rectangle a teleporter's sign fills on the board: exactly its tile.
 func sign_rect(piece: TeleportPiece) -> Rect2:
-	return _panel_rect(Rect2(TeleportRules.flat(piece.cell) - Vector2.ONE * 0.5, Vector2.ONE))
+	var middle := TeleportRules.flat(piece.cell)
+	var corner := _board_point(middle - Vector2.ONE * 0.5)
+	return Rect2(corner, _board_point(middle + Vector2.ONE * 0.5) - corner).abs()
 
 
 # Over the beams, so their ends don't blur the signs.
@@ -272,25 +270,7 @@ func _draw_signs() -> void:
 
 # The pixel in the middle of its sign: a beam between two of them stays thin and sharp.
 func _beam_end(piece: TeleportPiece) -> Vector2:
-	return sign_rect(piece).get_center().floor() + Vector2.ONE * 0.5
-
-
-func _draw_mints() -> void:
-	if _match == null:
-		return
-	_mints = _match.mint_owner.duplicate()
-	for cell: Vector3 in _mints:
-		var at := TeleportRules.flat(cell)
-		var tile := _panel_rect(Rect2(at - Vector2.ONE * 0.5, Vector2.ONE))
-		_mint_layer.draw_rect(tile, CreditsChip.COIN)
-		var team: int = _mints[cell]
-		if team != MatchRules.NO_TEAM:
-			_mint_layer.draw_rect(tile.grow(MINT_FRAME * 0.5), MatchView.team_color(team, _my_team), false, MINT_FRAME)
-
-
-func _pixels_per_metre() -> float:
-	var room := (PANEL_SIZE - Vector2.ONE * PADDING * 2.0) / view.size
-	return minf(room.x, room.y)
+	return ((sign_rect(piece).get_center() * _drawn_scale).floor() + Vector2.ONE * 0.5) / _drawn_scale
 
 
 ## 1, or -1 for the far team, whose board is turned half a circle.
@@ -298,13 +278,11 @@ func turn() -> float:
 	return 1.0 if _my_team == 0 else -1.0
 
 
-func _layer(draw_it: Callable) -> Control:
-	var layer := Control.new()
-	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+func _layer(draw_it: Callable) -> Node2D:
+	var layer := Node2D.new()
 	if draw_it.is_valid():
 		layer.draw.connect(draw_it)
-	add_child(layer)
+	_board.add_child(layer)
 	return layer
 
 

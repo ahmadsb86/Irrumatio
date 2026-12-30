@@ -78,6 +78,8 @@ func _on_piece(node: Node) -> void:
 
 
 func _note(cell: Vector3) -> void:
+	if not MinimapTiles.shows(cell):
+		return
 	var column := Vector2(cell.x, cell.z)
 	_changed[column] = true
 	var heights: Array = _heights.get_or_add(column, [])

@@ -27,10 +27,17 @@ static func level_of(height: float) -> int:
 	return clampi(roundi(height - SeedLayout.LINE_Y), 0, LEVELS - 1)
 
 
+## The mints' own floors are left out: they would look like somebody's builds.
+static func shows(cell: Vector3) -> bool:
+	return not SeedLayout.mint_cells().has(cell)
+
+
 ## The tiles of a building registry (BuildWorld.registry).
 static func from_registry(registry: Dictionary) -> Array[MinimapTiles.Tile]:
 	var tops: Dictionary[Vector2, Vector3] = {}
 	for cell: Vector3 in registry:
+		if not shows(cell):
+			continue
 		var column := Vector2(cell.x, cell.z)
 		if not tops.has(column) or cell.y > tops[column].y:
 			tops[column] = cell

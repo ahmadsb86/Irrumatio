@@ -25,6 +25,8 @@ var panel: PanelContainer
 var fps_label: Label
 var net_label: Label
 var _toggle_held := false
+## The minimap's size as last placed under it.
+var _map_size := 0.0
 ## The latest frames' lengths in seconds, oldest overwritten first.
 var _frames: PackedFloat32Array = []
 var _next_frame := 0
@@ -37,7 +39,7 @@ var _count := 0
 func _init(hud: Node) -> void:
 	# On glass, or the letters get lost against a bright sky.
 	panel = HudStyle.panel()
-	panel.position = Minimap.MARGIN + Vector2(0, Minimap.PANEL_SIZE.y + GAP)
+	_place()
 	hud.add_child(panel)
 	var rows := VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -55,6 +57,8 @@ func update(tree: SceneTree) -> void:
 	if held and not _toggle_held:
 		panel.visible = not panel.visible
 	_toggle_held = held
+	if _map_size != Settings.map_size:
+		_place()
 	# The real clock: the frame time the engine hands out is capped after a freeze.
 	var now := Time.get_ticks_usec()
 	if _last_usec > 0:
@@ -64,6 +68,11 @@ func update(tree: SceneTree) -> void:
 		_refresh(tree)
 		_age = 0.0
 		_count = 0
+
+
+func _place() -> void:
+	_map_size = Settings.map_size
+	panel.position = Minimap.MARGIN + Vector2(0, Minimap.PANEL_SIZE.y * _map_size + GAP)
 
 
 func _add_frame(seconds: float) -> void:

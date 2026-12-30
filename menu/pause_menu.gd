@@ -2,9 +2,9 @@ class_name PauseMenu
 extends CanvasLayer
 
 ## Escape during a game: the host's addresses (a click copies one), mouse sensitivity,
-## volumes, frame rate limit, vsync, camera shake, graphics, fullscreen, leave. The game goes on
-## behind it. One per machine, made by Main, which does the leaving; PlayerInput opens
-## and closes it.
+## volumes, frame rate limit, the minimap's size and zoom (it shows beside the menu), vsync,
+## camera shake, graphics, fullscreen, leave. The game goes on behind it. One per machine,
+## made by Main, which does the leaving; PlayerInput opens and closes it.
 
 signal leave_pressed
 
@@ -24,6 +24,8 @@ var addresses: HostAddress:
 		if value:
 			value.changed.connect(_build)
 var _root: Control
+## The HUD, with its own minimap, is hidden while this is open.
+var _map: Minimap
 
 
 ## This machine's pause menu, or null (tests, replays).
@@ -47,6 +49,13 @@ func _ready() -> void:
 	_root = HudScale.new()
 	add_child(_root)
 	_root.resized.connect(_build)
+
+
+func _process(delta: float) -> void:
+	var player := _local_player() if visible else null
+	if player and is_instance_valid(_map):
+		_map.show()
+		_map.update(player, delta)
 
 
 func toggle() -> void:
@@ -83,6 +92,9 @@ func _build() -> void:
 	scrim.color = SCRIM
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(scrim)
+	_map = Minimap.new()
+	_map.hide()  # until there is a player to show it for
+	_root.add_child(_map)
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(centre)
@@ -98,9 +110,13 @@ func _build() -> void:
 	_add_volume(column, "Music", SoundSettings.MUSIC, unit)
 	_add_volume(column, "Effects", SoundSettings.EFFECTS, unit)
 	_add_frame_rate(column, unit)
+	_add_map(column, unit)
 	_add_view(column, unit)
-	_add_button(column, "Resume", unit, _resume)
-	_add_button(column, "Leave", unit, leave_pressed.emit)
+	var resume := MenuKit.button("Resume", unit)
+	resume.pressed.connect(_resume)
+	var leave := MenuKit.button("Leave", unit)
+	leave.pressed.connect(leave_pressed.emit)
+	_add_pair(column, resume, leave, unit)
 
 
 func _add_volume(column: VBoxContainer, text: String, kind: String, unit: float) -> void:
@@ -120,15 +136,24 @@ func _add_frame_rate(column: VBoxContainer, unit: float) -> void:
 	column.add_child(MenuKit.slider_row("Max fps", slider, _fps_text(), unit, changed))
 
 
+func _add_map(column: VBoxContainer, unit: float) -> void:
+	var size := MenuKit.slider(Settings.MIN_MAP_SIZE, Settings.MAX_MAP_SIZE, Settings.map_size, unit)
+	var resized := func(value: float) -> String:
+		Settings.map_size = value
+		return _percent(value)
+	column.add_child(MenuKit.slider_row("Map size", size, _percent(Settings.map_size), unit, resized))
+	var zoom := MenuKit.slider(1.0, Settings.MAX_MAP_ZOOM, Settings.map_zoom, unit)
+	var zoomed := func(value: float) -> String:
+		Settings.map_zoom = value
+		return _percent(value)
+	column.add_child(MenuKit.slider_row("Map zoom", zoom, _percent(Settings.map_zoom), unit, zoomed))
+
+
 func _fps_text() -> String:
 	return "∞" if Settings.fps_limit >= Settings.NO_FPS_LIMIT else str(Settings.fps_limit)
 
 
-# Side by side, so a host with many addresses still has it all on screen.
 func _add_view(column: VBoxContainer, unit: float) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", roundi(GAP * unit))
-	column.add_child(row)
 	var fullscreen := MenuKit.button("Fullscreen", unit)
 	fullscreen.pressed.connect(func() -> void: Settings.toggle_fullscreen(get_window()))
 	var vsync := MenuKit.button(_vsync_text(), unit)
@@ -150,10 +175,7 @@ func _add_view(column: VBoxContainer, unit: float) -> void:
 			look.text = _look_text().to_upper()
 			vsync.text = _vsync_text().to_upper()
 	)
-	for button: Button in [fullscreen, vsync]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.x = roundf(HALF * unit)
-		row.add_child(button)
+	_add_pair(column, fullscreen, vsync, unit)
 	column.add_child(shake)
 	column.add_child(look)
 
@@ -182,11 +204,16 @@ func _on_sensitivity(value: float) -> String:
 
 
 func _resume() -> void:
-	var shop_open := false
+	var player := _local_player()
+	close(player != null and player.player_hud.shop.is_open())
+
+
+# The one with a HUD.
+func _local_player() -> Player:
 	for node: Node in get_tree().get_nodes_in_group("players"):
-		var hud := (node as Player).player_hud
-		shop_open = shop_open or (hud != null and hud.shop.is_open())
-	close(shop_open)
+		if (node as Player).player_hud != null:
+			return node as Player
+	return null
 
 
 func _add_address(column: VBoxContainer, kind: String, address: String, unit: float) -> void:
@@ -208,7 +235,12 @@ func _copy(button: Button, address: String) -> void:
 		button.text = address
 
 
-func _add_button(column: VBoxContainer, text: String, unit: float, action: Callable) -> void:
-	var button := MenuKit.button(text, unit)
-	button.pressed.connect(action)
-	column.add_child(button)
+# Side by side, so a host with many addresses still has it all on screen.
+func _add_pair(column: VBoxContainer, left: Button, right: Button, unit: float) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(GAP * unit))
+	column.add_child(row)
+	for button: Button in [left, right]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.x = roundf(HALF * unit)
+		row.add_child(button)

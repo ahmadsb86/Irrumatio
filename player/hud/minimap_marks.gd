@@ -6,11 +6,13 @@ extends Node2D
 ## peer only; it only draws.
 
 ## The arrow, pointing right: tip, back corner, notch, back corner.
-const ARROW: Array[Vector2] = [Vector2(6.5, 0), Vector2(-4.5, -4.5), Vector2(-2, 0), Vector2(-4.5, 4.5)]
-const ARROW_RIM := 1.7
+const ARROW: Array[Vector2] = [Vector2(9.5, 0), Vector2(-6.5, -6.5), Vector2(-3, 0), Vector2(-6.5, 6.5)]
+const ARROW_RIM := 1.5
 const ARROW_RIM_COLOR := Color(0.05, 0.03, 0.09)
 ## A flag's size in pixels; its pole's foot stands on its spot.
-const FLAG_SIZE := 15.0
+const FLAG_SIZE := 22.0
+## How far its cloth reaches right of the foot.
+const FLAG_REACH := 14.0
 const INSET := Vector2.ONE * Minimap.PADDING
 
 var _my_team := 0
@@ -40,7 +42,9 @@ func place_flags(map: Minimap, state: MatchState) -> void:
 				if str(node.name).to_int() == state.flag_carrier[team]:
 					at = (node as Node3D).global_position
 		var foot := map.to_panel(TeleportRules.flat(at))
-		_flags[team].position = foot.clamp(INSET + Vector2(0, FLAG_SIZE), Minimap.PANEL_SIZE - INSET)
+		_flags[team].position = foot.clamp(
+			INSET + Vector2(0, FLAG_SIZE), Minimap.PANEL_SIZE - INSET - Vector2(FLAG_REACH, 0)
+		)
 
 
 ## Held at the edge while you are off the map.
@@ -57,7 +61,7 @@ func _draw_flag(team: int) -> void:
 		cloth.append(origin + Vector2(point.x, -point.y) * FLAG_SIZE)
 	HudStyle.draw_shape(_flags[team], cloth, MatchView.team_color(team, _my_team))
 	var top := origin + Vector2(FlagModel.GLYPH_POLE_TOP.x, -FlagModel.GLYPH_POLE_TOP.y) * FLAG_SIZE
-	_flags[team].draw_line(top, Vector2.ZERO, Color.WHITE, 1.5, true)
+	_flags[team].draw_line(top, Vector2.ZERO, Color.WHITE, 2.0, true)
 
 
 func _draw_arrow() -> void:
