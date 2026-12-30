@@ -188,7 +188,7 @@ expensive kind of bug in this project, so:
   2. `summer_runtime_call /root/Main/GameSession host`.
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
-     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1-5 / Q / E
+     ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / X / V / Z / Q / E
      pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
@@ -297,7 +297,7 @@ player/health_bar.gd           HealthBar: health number, segmented bar          
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: FPS with 1% low, ping, players, under the minimap; F3 hides it [owner only]
 player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it, the shop and the menus sit in one each [owner only]
-player/hud/minimap.gd          Minimap: top-left arena from above, 4 purples by height, glowing teleport links, mints, flags [owner only]
+player/hud/minimap.gd          Minimap: top-left arena from above, joined tiles in 4 purples by height, glowing teleport links, flags; size and zoom in Settings [owner only]
 player/hud/minimap_columns.gd  MinimapColumns: the tiles, kept up to date piece by piece; minimap_marks.gd: flags and your arrow
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
@@ -461,7 +461,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 
 ### Items in hand
 - `HeldItems` (rules in its header): every item has its own slot and key: 1 bat (or
-  fists), 2 build tool, 3 cross, 4 ortho, 5 zone, Q impulse, E smoke. The wheel goes
+  fists), 2 build tool, X cross, V ortho, Z zone, Q impulse, E smoke. The wheel goes
   through them in slot order. What you have none of can't be taken out and is skipped.
 - The hand changes only when you switch or when what it holds runs out: then it goes
   back to what was held before that can still be used, else to the bat slot.
@@ -480,9 +480,11 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
   (`attack`) is a light swing (a short table tennis forehand, `LIGHT_COOLDOWN` 0.4 s), right click
-  (`PlayerInput.HEAVY_BUTTON`) a heavy one (a backhand smash, `HEAVY_COOLDOWN` 0.75 s);
+  (`PlayerInput.HEAVY_BUTTON`) a heavy one (`HEAVY_COOLDOWN` 0.75 s: with the bat a low
+  backhand sweep on a stiff arm, held until 0.4 s, with fists a straight punch);
   one move per attack, and the hand stays near its rest (`REACH_MOST` in tests/attack_tests.gd). The hit lands on the
-  click, so the hand's moves (`HandMoves`) have no wind-up: they meet the target 0.05 s
+  click. The hand's moves (`HandMoves`) only follow it: a light one has no wind-up, a heavy
+  one a quick one for the eye (about 0.035 s). They meet the target 0.05 s
   (light) or 0.075 s (heavy) in, stick there for a moment if they hit, and are home before the
   cooldown ends. The camera's shake uses the same times. A click up to
   `PlayerInput.SWING_BUFFER` before the cooldown ends swings as it ends. Switching items
@@ -594,9 +596,11 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   - A capture respawns everyone together; builds, credits and mints stay. The
     third (`CAPTURES_TO_WIN`) shows the winner for `WIN_TIME`, then
     `_server_start_match` starts over on a clean arena.
-  - A match also starts when the second player joins, with `BUY_TIME` (10 s) to buy.
-- Respawns: every respawn (death, fall, capture) waits `PlayerHealth.RESPAWN_DELAY`
-  (3 s); a capture restarts every player's countdown, including ones already
+  - A match also starts when the second player joins, with `MatchRules.buy_time` to buy:
+    0 for now (Haiqa is trying it), `BUY_TIME` (10 s) before.
+- Respawns: every respawn (death, fall, capture) waits `PlayerHealth.respawn_delay`:
+  0 for now, so it is instant (Haiqa is trying it), `RESPAWN_DELAY` (3 s) before. With a wait on,
+  a capture restarts every player's countdown, including ones already
   running (`_server_respawn(true)`, `_respawn_round`). The server broadcasts
   `respawn_countdown` (the owner freezes, `DeathWipe` covers, the buy screen
   opens; every other peer hides the body and its collision until its synced
@@ -628,7 +632,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   when either reaches the other. Nothing blocks or cuts a link (Haiqa removed those
   rules); of several pieces in one direction the nearest is the destination. The arena
   is seen from above: height makes no difference.
-- With a kind in hand (keys 3 / 4 / 5), left click places one on a floor YOU built
+- With a kind in hand (keys X / V / Z), left click places one on a floor YOU built
   and right click picks up your own, of any kind. The server checks the sender, stun, reach,
   stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
   no ramp goes on top of it.

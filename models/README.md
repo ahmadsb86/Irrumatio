@@ -15,7 +15,8 @@ is a few lines of text.
 - `sh models/studio/shot.sh MODE key=value...` takes a picture in the game's light
   (modes: `item`, `arena`, `play`, `menu`; see `studio/shot.gd`).
 
-- The player and the first-person arm are skinned: `python models/body.py`, from `src/_body.scad`.
+- The player is skinned: `python models/body.py`, from `src/_body.scad`. So is the first-person
+  arm: `python models/body.py arm`, from `src/_arm.scad`.
 - The land below the arena is baked by `python scenery/make_landscape.py`, its shadows
   too, so run it again if the sun moves.
 
