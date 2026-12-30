@@ -1,15 +1,18 @@
 // The first-person arm, in the figure's own frame like _body.scad (models/body.py arm):
-// the right arm lies along X, the hand (-X) shut round a handle along Y through GRIP,
-// thumb side -Y. The arm is one stiff piece on the forearm's bone, long enough to leave
-// the view, so nothing in it can bend: there is no upper arm.
+// the right arm lies along X, its hand (-X) round a handle along Y through GRIP, thumb
+// side -Y. Hand and arm are ONE stiff piece on the forearm's bone, on one straight line
+// through the grip, so no wrist or elbow can bend. Long enough to leave the view.
 // colour: skin #ffd68c
 // colour: knit #f2b035
 // colour: knit_dark #d0702c
 // facets: 0.035
+// shade: 0.4
 include <clay.scad>
 limb = "";
-WRIST = [-71.3, 0, 110.7];
 GRIP = [-88.3, 0, 104.9];
+// The middle of the hand, a little toward the butt of what it holds.
+HAND = GRIP + [0, 6, 0];
+WRIST = HAND + [17, 0, 0];
 FAR = 190;  // how far back it reaches from the wrist
 
 module at_limb(name) { if (limb == "" || limb == name) children(); }
@@ -23,9 +26,9 @@ at_limb("lowerarm.r") {
 		tube([[2, 10.5], [3.5, 12.4], [8, 12.4], [9.5, 11]]);
 		tube([[8.5, 11.5], [10, 13.6], [15, 13.6], [16.5, 12]]);
 	}
-}
-// No fingers and no thumb, only a ball of clay (Haiqa, 2026-12-30).
-at_limb("hand.r") part("skin") hull() {
-	translate(GRIP + [1, 4, 0]) rotate([20, 15, 0]) scale([14, 15, 14]) sphere(1, $fn = 10);
-	translate(WRIST) sphere(8.6, $fn = 8);
+	// No fingers and no thumb, only a ball of clay (Haiqa, 2026-12-30).
+	part("skin") hull() {
+		translate(HAND + [1, 0, 0]) rotate([20, 15, 0]) sphere(14.5, $fn = 10);
+		translate(WRIST) rotate([0, 90, 0]) rotate(12) cylinder(h = 4, r = 10, $fn = 9);
+	}
 }
