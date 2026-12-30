@@ -15,6 +15,10 @@ var _was_buying := false
 var _was_won := false
 ## Closed, but this window hasn't had the focus since to take the mouse back.
 var _recapture := false
+## player.teleports_owned(), and what it was counted from.
+var _owned: Dictionary[String, int] = {}
+var _counted_live: Array[TeleportLink] = []
+var _counted_stock: Array[TeleportPiece] = []
 
 
 ## `layer` is the HUD; the screen goes on top of what is already in it, enlarged like it.
@@ -69,7 +73,17 @@ func update(won: bool) -> void:
 	_was_buying = buying
 	_was_won = won
 	_take_mouse()
-	screen.update(player.credits, player.owns_bat, player.pending, respawn_left, player.teleports_owned())
+	screen.update(player.credits, player.owns_bat, player.pending, respawn_left, _teleports_owned())
+
+
+# Counted again only when a teleporter was bought, placed or lost.
+func _teleports_owned() -> Dictionary[String, int]:
+	var live := TeleportWorld.of(player.get_tree()).live
+	if _owned.is_empty() or not is_same(live, _counted_live) or player.teleport_stock != _counted_stock:
+		_counted_live = live
+		_counted_stock = player.teleport_stock.duplicate()
+		_owned = player.teleports_owned()
+	return _owned
 
 
 # A spawn closes the screen in every window at once: one in the background must

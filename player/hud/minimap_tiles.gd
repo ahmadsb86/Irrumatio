@@ -36,17 +36,19 @@ static func from_registry(registry: Dictionary) -> Array[MinimapTiles.Tile]:
 			tops[column] = cell
 	var out: Array[MinimapTiles.Tile] = []
 	for column in tops:
-		var cell := tops[column]
-		var data := String(registry[cell]).split(":")
-		var square := Rect2(column - CELL * 0.5, CELL)
-		if data[0] == PlacementRules.RAMP and data.size() > 1:
-			var dir := PlacementRules.parse_dir(data[1])
-			var up := Vector2(dir.x, dir.z)
-			out.append(Tile.new(_half(square, -up), level_of(cell.y - 1.0)))
-			out.append(Tile.new(_half(square, up), level_of(cell.y)))
-		else:
-			out.append(Tile.new(square, level_of(cell.y)))
+		out.append_array(of_piece(tops[column], registry[tops[column]] as String))
 	return out
+
+
+## What one piece looks like from above.
+static func of_piece(cell: Vector3, type: String) -> Array[MinimapTiles.Tile]:
+	var data := type.split(":")
+	var square := Rect2(Vector2(cell.x, cell.z) - CELL * 0.5, CELL)
+	if data[0] == PlacementRules.RAMP and data.size() > 1:
+		var dir := PlacementRules.parse_dir(data[1])
+		var up := Vector2(dir.x, dir.z)
+		return [Tile.new(_half(square, -up), level_of(cell.y - 1.0)), Tile.new(_half(square, up), level_of(cell.y))]
+	return [Tile.new(square, level_of(cell.y))]
 
 
 ## The rectangle around all of them, empty when there are none.
