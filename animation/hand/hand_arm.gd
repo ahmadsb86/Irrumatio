@@ -37,6 +37,12 @@ const HAND_REST_X := 0.3
 ## From the wrist to the middle of the round hand, and how far a hand on top is above its grip.
 const WRIST_TO_MIDDLE := 0.045
 const HAND_OVER := 0.024
+## The middle of the hand and the way the arm runs, in the forearm bone's frame: the modelled
+## arm (models/player_arm.res) lies beside its bone.
+const HAND_MIDDLE := Vector3(0.065, 0.4, -0.057)
+## In line, the hand holds the bat this much further up, which hides all of its handle.
+const GRIP_DEEP := 0.03
+const ARM_LINE := Vector3(0.051, 1.0, 0.0)
 
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}
@@ -80,12 +86,17 @@ func draw(pose: HandPose) -> void:
 		along = along.slerp(straight, pose.stiff)
 		wrist = wrist.lerp(middle - straight * WRIST_TO_MIDDLE, pose.stiff)
 	var elbow := wrist - along * FORE_LENGTH
+	var fore := _limb(along, grip.z)
+	if pose.in_line > 0.0:
+		var onto := Quaternion((fore * ARM_LINE).normalized(), grip.y)
+		fore = Basis(Quaternion.IDENTITY.slerp(onto, pose.in_line)) * fore
+		elbow = elbow.lerp(pose.at + grip.y * GRIP_DEEP - fore * HAND_MIDDLE, pose.in_line)
 	var sleeve := _limb((elbow - shoulder).normalized(), grip.z)
 	var to_skeleton := _skeleton.global_transform.affine_inverse() * camera.global_transform
 	# The hand bone's own axes: along the hand is Y, the grip's -Y is its X.
 	_put(HAND, to_skeleton, Basis(-grip.y, grip.x, grip.z).scaled(Vector3.ONE * SIZE), hand_at)
 	_put(SLOT, to_skeleton, Basis(pose.held()).scaled(Vector3.ONE * SIZE), pose.at)
-	_put(FORE, to_skeleton, _limb(along, grip.z), elbow)
+	_put(FORE, to_skeleton, fore, elbow)
 	_put(UPPER, to_skeleton, sleeve, elbow - sleeve.y * UPPER_LENGTH / SIZE)
 	var root := Transform3D(sleeve, shoulder) * _root_offset
 	_put(ROOT, to_skeleton, root.basis, root.origin)

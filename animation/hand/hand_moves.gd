@@ -24,8 +24,11 @@ const HEAVY_HOLD := 0.4
 const HEAVY_STOP := 0.012
 ## How far a heavy swing's grip gives way so that the hand goes on in the arm's own line.
 const GRIP_GIVES := 0.7
-## Less in the bat's sweep: there the bat goes on in the arm's line, as a table tennis bat does.
-const SWEEP_GIVES := 0.2
+## The bat's heavy: how many poses its arc is made of, and how late in it the bat comes round
+## and flicks up into the arm's line (1: evenly all the way).
+const WIPE_POSES := 8
+const SWEEP_LATE := 1.66
+const FLICK_LATE := 2.61
 ## What the whole arm swings about when it comes and goes.
 const SHOULDER := Vector3(0.3, -0.45, -0.2)
 
@@ -55,15 +58,40 @@ static func stab(home: HandPose) -> HandClip:
 	return clip.smear(0.0, 0.085)
 
 
-## The heavy swing: a table tennis backhand smash. The bat is drawn back low on the left,
-## close to the eye, sweeps flat over the ground, out and away, and stops pointing forward.
+## The heavy swing: an overarm wipe, like mopping a floor with a towel. The hand is on top
+## with the bat hanging under it, drawn back low on the left and close to the eye. The bat's
+## tip goes round in one arc, trailing behind the hand, and flicks out at the very end until
+## bat and arm are one straight line, the grip in the middle of the hand.
+## These numbers go together: they were searched for so that the tip's path, as seen, bends
+## evenly one way. A wave in it looks weak.
 static func cut(home: HandPose) -> HandClip:
-	return _smash(
-		home,
-		_stiff(-0.03, -0.19, -0.345, Vector3(-0.82, 0.12, 0.55), SWEEP_GIVES),
-		_stiff(0.2, -0.205, -0.52, Vector3(-0.5, 0.3, -0.8), SWEEP_GIVES),
-		_stiff(0.43, -0.19, -0.565, Vector3(0.3, 0.36, -0.88), SWEEP_GIVES)
-	)
+	var from := Vector3(-0.025, -0.147, -0.325)
+	var to := Vector3(0.417, -0.183, -0.555)
+	var bow := Vector3(-0.057, 0.059, -0.018)
+	# Where the bat points, to the right and up from straight ahead.
+	var back := Vector2(deg_to_rad(-107.0), deg_to_rad(-6.0))
+	var arm := (to - HandArm.stiff_shoulder(to)).normalized()
+	var straight := Vector2(atan2(arm.x, -arm.z), asin(arm.y))
+	var clip := HandClip.new()
+	for i in WIPE_POSES:
+		var share := float(i) / (WIPE_POSES - 1)
+		var at := from.lerp(to, share) + bow * 4.0 * share * (1.0 - share)
+		var flick := pow(share, FLICK_LATE)
+		var yaw := lerpf(back.x, straight.x, pow(share, SWEEP_LATE))
+		var pitch := lerpf(back.y, straight.y, flick)
+		var points := Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+		var pose := HandPose.make(at, points, Vector3.UP)
+		pose.stiff = 1.0
+		pose.over = 1.0 - flick
+		pose.in_line = flick
+		if i == 0:
+			clip.key(0.0, pose)
+		clip.key(lerpf(HEAVY_BACK, HEAVY_END, share), pose)
+		if i == WIPE_POSES - 1:
+			clip.key(HEAVY_END + HEAVY_STOP, pose)
+			clip.key(HEAVY_HOLD - HEAVY_STOP, pose)
+			clip.key(HEAVY_HOLD, pose)
+	return _home_after_heavy(clip, home).smear(HEAVY_BACK, HEAVY_END + 0.01)
 
 
 ## A bare-fisted jab: a short straight punch from the guard, elbow still bent at its end.
@@ -168,9 +196,12 @@ static func _smash(home: HandPose, back: HandPose, meets: HandPose, end: HandPos
 	clip.key(HEAVY_END + HEAVY_STOP, end)
 	clip.key(HEAVY_HOLD - HEAVY_STOP, end)
 	clip.key(HEAVY_HOLD, end)
+	return _home_after_heavy(clip, home).smear(HEAVY_BACK, HEAVY_END + 0.01)
+
+
+static func _home_after_heavy(clip: HandClip, home: HandPose) -> HandClip:
 	clip.key(HEAVY_LENGTH - 0.05, _shifted(home, Vector3(0.004, 0.008, 0.0), 0.02))
-	clip.key(HEAVY_LENGTH, home)
-	return clip.smear(HEAVY_BACK, HEAVY_END + 0.01)
+	return clip.key(HEAVY_LENGTH, home)
 
 
 # The hand at rest, moved, with the bat in it tipped forward by `by` radians.
@@ -181,11 +212,11 @@ static func _tipped(home: HandPose, shift: Vector3, by: float) -> HandPose:
 
 
 # A pose whose wrist is in line with a straight arm; the grip gives a little for that.
-static func _stiff(x: float, y: float, z: float, points: Vector3, gives := GRIP_GIVES) -> HandPose:
+static func _stiff(x: float, y: float, z: float, points: Vector3) -> HandPose:
 	var at := Vector3(x, y, z)
 	var along := (at - HandArm.stiff_shoulder(at)).normalized()
 	var held := points.normalized()
-	var pose := HandPose.make(at, held - along * held.dot(along) * gives, along)
+	var pose := HandPose.make(at, held - along * held.dot(along) * GRIP_GIVES, along)
 	pose.stiff = 1.0
 	return pose
 

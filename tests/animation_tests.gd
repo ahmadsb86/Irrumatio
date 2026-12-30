@@ -20,6 +20,7 @@ const TESTS: Array[String] = [
 	"test_my_step_is_the_low_point_of_the_hand",
 	"test_a_heavy_swing_is_one_stiff_arm_that_holds",
 	"test_a_light_swing_is_all_wrist",
+	"test_the_heavy_bat_goes_round_in_one_arc",
 	"test_building_never_moves_the_arm",
 ]
 
@@ -310,4 +311,24 @@ func test_building_never_moves_the_arm() -> bool:
 		t.check(motion._out.transform().is_equal_approx(before), "the hand stays at rest")
 	t.check(turned > PI * 0.8, "the tool goes round")
 	t.check(motion._model.transform.is_equal_approx(Transform3D.IDENTITY), "and ends as it was")
+	return true
+
+
+# What the eye follows is the tip's path on the screen: a wave in it makes the swing look weak.
+func test_the_heavy_bat_goes_round_in_one_arc() -> bool:
+	var clip := HandMoves.cut(HandMoves.rest(HeldItems.BAT, true))
+	var seen: Array[Vector2] = []
+	var steps := 24
+	for i in steps + 1:
+		var pose := clip.at(lerpf(HandMoves.HEAVY_BACK, HandMoves.HEAVY_END, float(i) / steps))
+		var tip := pose.at + Basis(pose.held()) * ViewmodelMotion.SMEAR_OUTER * HandArm.SIZE
+		seen.append(Vector2(tip.x, tip.y) / -tip.z)
+	var bent_back := 0.0
+	for i in range(2, seen.size() - 1):
+		bent_back = maxf(bent_back, (seen[i] - seen[i - 1]).angle_to(seen[i + 1] - seen[i]))
+	t.check(bent_back < 0.01, "the trail only ever bends one way (%.3f)" % bent_back)
+	var end := clip.at(HandMoves.HEAVY_HOLD)
+	var arm := (end.at - HandArm.stiff_shoulder(end.at)).normalized()
+	t.check((Basis(end.held()).y).angle_to(arm) < 0.02, "and ends with bat and arm in one line")
+	t.check(end.in_line > 0.99, "the grip in the middle of the hand")
 	return true

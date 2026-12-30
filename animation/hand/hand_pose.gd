@@ -11,6 +11,9 @@ var turn := Quaternion.IDENTITY
 var stiff := 0.0
 ## 1: the hand is on top and what it holds hangs under it. 0: it sits in the middle of the hand.
 var over := 0.0
+## 1: what is held goes on in the arm's own line, its grip in the very middle of the hand, so
+## the end of its handle is hidden in the arm.
+var in_line := 0.0
 ## What is held turned further inside the hand, which itself stays as it is: a flick of the
 ## wrist that never bends the arm.
 var flick := Quaternion.IDENTITY
@@ -52,6 +55,7 @@ func held() -> Quaternion:
 func _copy_grip(a: HandPose, b: HandPose, share: float) -> void:
 	stiff = lerpf(a.stiff, b.stiff, share)
 	over = lerpf(a.over, b.over, share)
+	in_line = lerpf(a.in_line, b.in_line, share)
 	flick = a.flick.slerp(b.flick, share)
 
 

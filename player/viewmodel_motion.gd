@@ -35,6 +35,8 @@ const SMEAR_STEPS := 4
 ## Where on the bat the smear starts and ends (its own metres).
 const SMEAR_INNER := Vector3(0.0, 0.3, 0.0)
 const SMEAR_OUTER := Vector3(0.0, 0.78, 0.0)
+## A heavy swing's smear is at least this thick (view metres), even seen from its edge.
+const SMEAR_THICK := 0.05
 const TREMBLE := 0.003
 ## The first-person hand is drawn on this render layer.
 const VIEW_LAYER := 16
@@ -218,6 +220,7 @@ func _finish() -> void:
 func _strike(move: Move, clip: HandClip, contact: float, stop: float) -> void:
 	_start(move, clip, CARRY_HEAVY if move == Move.HEAVY else CARRY_SWING)
 	_contact = contact
+	_smear.thick = SMEAR_THICK if move == Move.HEAVY else 0.0
 	_stopped = stop
 	_stop_left = stop
 	_hits = _player != null and _player.is_inside_tree() and _reaches_something()
