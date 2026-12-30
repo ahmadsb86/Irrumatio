@@ -27,32 +27,35 @@ const SPENT := Color(0.02, 0.04, 0.05, 0.6)
 ## Darkens the glass, so mint lines read over a mint floor too.
 const SHADE := Color(0.02, 0.04, 0.05, 0.5)
 
-## The glass draws apart from what lies on it: its material eats black.
+## The glass draws apart from what lies on it: its material eats black. All are drawn once
+## for each tool and then only moved: drawing them again took 1 ms, every frame of a slide.
 var _glass := Control.new()
+var _pointer := Control.new()
 var _content := Control.new()
 var _hints: Array[ToolHints.Hint] = []
 var _shown: Array = []
 var _slide: Tween
-## The panel's left edge and width, and the middle of the held slot.
+## The panel's left edge and width.
 var _left := 0.0
 var _width := 0.0
-var _slot_x := 0.0
 
 
 func _init() -> void:
 	name = "ToolHintPanel"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	for part: Control in [_glass, _content]:
+	for part: Control in [_glass, _pointer, _content]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		part.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(part)
 	_glass.draw.connect(_draw_glass)
+	_pointer.draw.connect(_draw_pointer)
 	_content.draw.connect(_draw_content)
 
 
 func _ready() -> void:
 	_glass.material = HudStyle.glass_material()
+	_pointer.material = HudStyle.glass_material()
 
 
 ## Call once per frame. `slot` is the held slot on screen (empty: nothing to
@@ -70,6 +73,8 @@ func update(items: HeldItems, slot: Rect2, bar: Rect2) -> void:
 	_width = _cells_width() + PAD.x * 2.0
 	# Over the slot, but not past the bar's ends, where the other panels are.
 	var left := clampf(slot.get_center().x - _width * 0.5, bar.position.x, maxf(bar.position.x, bar.end.x - _width))
+	for part: Control in [_glass, _pointer, _content]:
+		part.queue_redraw()
 	if _slide:
 		_slide.kill()
 	if slides:
@@ -81,14 +86,15 @@ func update(items: HeldItems, slot: Rect2, bar: Rect2) -> void:
 
 func _move(left: float, slot_x: float) -> void:
 	_left = roundf(left)
-	_slot_x = slot_x
-	_glass.queue_redraw()
-	_content.queue_redraw()
+	_glass.position.x = _left
+	_content.position.x = _left
+	_pointer.position.x = slot_x
 
 
+# Where the panel is within its own parts, which _move puts in place.
 func _box() -> Rect2:
 	var slot := _shown[3] as Rect2
-	return Rect2(_left, slot.position.y - ABOVE_SLOT - HEIGHT, _width, HEIGHT)
+	return Rect2(0.0, slot.position.y - ABOVE_SLOT - HEIGHT, _width, HEIGHT)
 
 
 func _cells_width() -> float:
@@ -107,9 +113,14 @@ func _draw_glass() -> void:
 		return
 	var box := _box()
 	HudStyle.panel_box().draw(_glass.get_canvas_item(), box)
-	var tip := Vector2(_slot_x, box.end.y + POINTER)
+
+
+func _draw_pointer() -> void:
+	if _hints.is_empty():
+		return
+	var tip := Vector2(0.0, _box().end.y + POINTER)
 	var points: PackedVector2Array = [tip + Vector2(-POINTER, -POINTER), tip + Vector2(POINTER, -POINTER), tip]
-	HudStyle.draw_shape(_glass, points, HudStyle.ACCENT)
+	HudStyle.draw_shape(_pointer, points, HudStyle.ACCENT)
 
 
 func _draw_content() -> void:

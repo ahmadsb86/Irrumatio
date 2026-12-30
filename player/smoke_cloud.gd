@@ -36,6 +36,8 @@ var _lifetime := SmokeThrow.CLOUD_TIME
 var _body: MeshInstance3D
 var _puffs: SmokePuffs
 var _breaking := false
+## The size it was last given, as a share of full.
+var _share := -1.0
 
 
 ## Every peer: fill around the cell `cell`, from now for `lifetime` seconds.
@@ -48,7 +50,7 @@ func pop(cell: Vector3, lifetime := SmokeThrow.CLOUD_TIME) -> void:
 	global_basis = Basis.IDENTITY  # grid-aligned whatever the thrower faced
 	_body = MeshInstance3D.new()
 	_body.mesh = MESH
-	_body.material_override = _shared_material()
+	_body.material_override = shared_material()
 	_body.layers = WORLD_RENDER_LAYER
 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(_body)
@@ -111,14 +113,21 @@ func _camera_inside() -> bool:
 
 
 func _apply_scale() -> void:
-	if _body:
-		_body.scale = Vector3.ONE * size_share() * VISUAL_SIZE / MODEL_SIZE
-		_puffs.set_size(size_share() * VISUAL_SIZE / MODEL_SIZE)
-		_body.visible = _camera_inside()
-		_puffs.visible = not _body.visible
+	if _body == null:
+		return
+	var share := size_share()
+	if share != _share:  # it holds one size for most of its life
+		_share = share
+		_body.scale = Vector3.ONE * share * VISUAL_SIZE / MODEL_SIZE
+		_puffs.set_size(share * VISUAL_SIZE / MODEL_SIZE)
+	var inside := _camera_inside()
+	if inside != _body.visible or inside == _puffs.visible:
+		_body.visible = inside
+		_puffs.visible = not inside
 
 
-static func _shared_material() -> ShaderMaterial:
+## What the camera sees from inside (the loading screen shows it once).
+static func shared_material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER

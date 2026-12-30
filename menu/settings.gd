@@ -66,6 +66,8 @@ static func apply_graphics(window: Window) -> void:
 	if not GameSession.launched:
 		var fitting := Graphics.level_for(RenderingServer.get_video_adapter_type())
 		Graphics.level = Graphics.Level.FAST if fast_graphics else fitting
+		if MatchBench.asked_level() >= 0:
+			Graphics.level = MatchBench.asked_level() as Graphics.Level
 	Graphics.apply(window)
 	apply_frame_rate()
 

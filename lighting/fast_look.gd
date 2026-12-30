@@ -14,12 +14,19 @@ const CLAYS: Array[StandardMaterial3D] = [
 	preload("res://models/clay_print.tres"),
 ]
 
-const LAND_LOOK := "diffuse_lambert_wrap, specular_disabled"
-const LAND_FAST := LAND_LOOK + ", vertex_lighting, shadows_disabled"
+## Shaders lit at their corners, with what is added to each one's render_mode.
+const LIGHTER: Dictionary[String, String] = {
+	"res://scenery/far_clay.gdshader": ", vertex_lighting, shadows_disabled",
+	"res://effects/smoke_puffs.gdshader": ", vertex_lighting",
+	"res://player/smoke_cloud.gdshader": ", vertex_lighting, shadows_disabled",  # only seen from inside
+	"res://effects/clay_burst.gdshader": ", vertex_lighting",
+	"res://player/impulse_blast.gdshader": ", vertex_lighting",
+}
+## What each of their render_modes has, so where to add it.
+const WRAP := "diffuse_lambert_wrap"
 
 static var on := false
-## Not a constant, because the script changes it.
-static var _land: Shader = preload("res://scenery/far_clay.gdshader")
+static var _shaders: Dictionary[String, Shader] = {}
 static var _copies: Array[WeakRef] = []
 
 
@@ -28,7 +35,12 @@ static func apply(fast: bool) -> void:
 		return
 	on = fast
 	HudStyle.set_plain_glass(fast)
-	_land.code = _land.code.replace(LAND_LOOK, LAND_FAST) if fast else _land.code.replace(LAND_FAST, LAND_LOOK)
+	for path in LIGHTER:
+		if not _shaders.has(path):
+			_shaders[path] = load(path) as Shader
+		var shader := _shaders[path]
+		var lighter := WRAP + LIGHTER[path]
+		shader.code = shader.code.replace(WRAP, lighter) if fast else shader.code.replace(lighter, WRAP)
 	for clay in CLAYS:
 		_change(clay)
 	var alive: Array[WeakRef] = []

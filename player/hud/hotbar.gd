@@ -202,9 +202,17 @@ func _select(index: int, on: bool) -> void:
 	var slot := _slots[index]
 	slot.add_theme_stylebox_override("panel", _slot_box(on))
 	slot.material = HudStyle.glass_material(on)
+	var height := _slot_y(on)
+	var alpha := 1.0 if on else IDLE_ALPHA
+	if not slot.visible:  # nobody sees it move, and each moving slot costs time
+		slot.position.y = height
+		slot.modulate.a = alpha
+		return
+	if is_equal_approx(slot.position.y, height) and is_equal_approx(slot.modulate.a, alpha):
+		return
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_property(slot, "position:y", _slot_y(on), ANIM_TIME)
-	tween.tween_property(slot, "modulate:a", 1.0 if on else IDLE_ALPHA, ANIM_TIME)
+	tween.tween_property(slot, "position:y", height, ANIM_TIME)
+	tween.tween_property(slot, "modulate:a", alpha, ANIM_TIME)
 
 
 func _slot_box(on: bool) -> StyleBoxFlat:

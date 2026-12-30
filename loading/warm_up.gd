@@ -98,7 +98,7 @@ func _show_all(main: Node) -> void:
 	if _mobile():
 		# It has programs of their own for what no lamp reaches. What is over by now shows again.
 		_spark.visible = false
-		var again: Array[Callable] = [_broken, _smoke, _blast, _hit]
+		var again: Array[Callable] = [_broken, _smoke, _inside_smoke, _blast, _hit]
 		for thing in again + more_things():
 			_place(thing.call() as Node3D)
 		await _until_quiet()
@@ -166,6 +166,7 @@ func _things() -> Array[Callable]:
 	things.append(_beam.bind(PREVIEW))
 	things.append(_outline)
 	things.append(_smoke)
+	things.append(_inside_smoke)
 	things.append(_blast)
 	things.append(_hit)
 	things.append(_carrier)
@@ -252,6 +253,14 @@ func _smoke() -> Node3D:
 	_view.add_child(cloud)
 	cloud.pop(Vector3.ZERO)
 	return cloud
+
+
+# What a camera in the cloud sees. The cloud itself shows it only then.
+func _inside_smoke() -> Node3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = SmokeCloud.MESH
+	mesh.material_override = SmokeCloud.shared_material()
+	return mesh
 
 
 func _blast() -> Node3D:

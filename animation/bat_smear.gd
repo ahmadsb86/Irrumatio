@@ -12,6 +12,9 @@ const COLOR := Color(1.0, 0.9, 0.74)
 const WIDEST := 0.62
 ## The path between two marks is drawn in this many pieces, curved like its neighbours.
 const PIECES := 3
+## Seconds between two marks with fast graphics. At many hundred frames a second there are
+## far more of them than the crescent needs, and each costs time in every frame.
+const APART := 1.0 / 240.0
 
 var _mesh := ImmediateMesh.new()
 ## Oldest first: [age, near end, far end], in this node's own frame.
@@ -31,7 +34,11 @@ func _init(render_layer: int) -> void:
 
 ## Marks the bat's place `age` seconds ago, from `inner` to `outer`.
 func mark(age: float, inner: Vector3, outer: Vector3) -> void:
-	_marks.append([age, inner, outer])
+	# The newest one goes with the bat until the one before it is far enough behind.
+	if FastLook.on and _marks.size() > 1 and float(_marks[-2][0]) - age < APART:
+		_marks[-1] = [age, inner, outer]
+	else:
+		_marks.append([age, inner, outer])
 
 
 func clear() -> void:

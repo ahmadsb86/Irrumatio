@@ -13,7 +13,7 @@ extends Node
 ## two versions, --bench-level=N plays at Graphics.Level N, and --bench-without=A,B leaves out
 ## parts of the picture (their names are in tests/cost_test.gd).
 ## --bench-quiet=A,B leaves out things that happen: build, smoke, blast, swing, hit, enemy (its
-## body), me (the player's body and rules), hud, sound.
+## body), me (the player's body and rules), physics (the engine's own step), hud, sound.
 ## It calls what the server would broadcast, on this machine only; it adds no RPCs.
 
 const SETTLE := 6.0
@@ -70,6 +70,12 @@ var _stages: Dictionary[String, float] = {}
 var _records: Array[Dictionary] = []
 var _ticks := 0
 var _quiet: PackedStringArray = []
+var _programs := 0
+## When a program had to be made during the match, and how many.
+var _late: PackedStringArray = []
+## --bench-shots=FOLDER: a picture every fifth of a second of the lap.
+var _shots := ""
+var _next_shot := INF
 
 
 static func start(main: Node) -> void:
@@ -87,6 +93,13 @@ static func _flag(prefix: String) -> String:
 	return ""
 
 
+## The level to play at, or -1. Settings asks at launch, because the loading screen makes the
+## graphics card's programs for the level there is then.
+static func asked_level() -> int:
+	var level := _flag("--bench-level=")
+	return level.to_int() if level else -1
+
+
 func _run() -> void:
 	seed(7)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -97,10 +110,6 @@ func _run() -> void:
 	var guard := _main.get_node_or_null("GraphicsGuard")
 	if guard:
 		guard.set_process(false)  # it must not change the level in between
-	var level := _flag("--bench-level=")
-	if level:
-		Graphics.level = level.to_int() as Graphics.Level
-		Graphics.apply(get_window())
 	build_board(me)
 	_add_enemy()
 	var without := _flag("--bench-without=")
@@ -108,6 +117,9 @@ func _run() -> void:
 		var parts := CostTest.new()
 		parts.take_from(_main, me, without.split(","))
 	_silence(_flag("--bench-quiet=").split(",", false))
+	_shots = _flag("--bench-shots=")
+	if _shots:
+		_next_shot = 0.0
 	var folder := _flag("--bench-look=")
 	if folder:
 		await _take_pictures(folder)
@@ -148,6 +160,8 @@ func _silence(things: PackedStringArray) -> void:
 		me.set_physics_process(false)
 	if "hud" in things:
 		me.set_process(false)
+	if "physics" in things:
+		PhysicsServer3D.set_active(false)
 	if "sound" in things:
 		get_node("/root/GameSound").process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -265,12 +279,18 @@ func _process(_delta: float) -> void:
 		return
 	me.rotation.y = _yaw + LOOK_WIDE * sin(_clock * 1.7)
 	me.camera.rotation.x = -0.12 + 0.3 * sin(_clock * 0.8)
+	if _clock >= _next_shot:
+		_shoot()
 	var now := Time.get_ticks_usec()
 	if _last > 0 and _timing:
 		_frames.append((now - _last) / 1000.0)
 		_stages["frame"] = (now - _last) / 1000.0
 		_stages["at"] = _clock
 		_stages["ticks"] = _ticks
+		var made := WarmUp.programs_made()
+		if made != _programs:
+			_late.append("%.2f:+%d" % [_clock, made - _programs])
+		_programs = made
 		_records.append(_stages)
 		_stages = {}
 		_ticks = 0
@@ -371,6 +391,13 @@ func _report() -> void:
 	for what: String in _sums:
 		parts.append("%s %.3f ms" % [what, _middle(_sums[what])])
 	print("[bench] " + ", ".join(parts))
+	var uneven: Array[String] = []
+	for what: String in ["card, world", "card, hand", "drawing"]:
+		var values := _sums.get(what, PackedFloat32Array([0.0])) as PackedFloat32Array
+		var ordered := values.duplicate()
+		ordered.sort()
+		uneven.append("%s %.3f ms" % [what, ordered[ordered.size() * 99 / 100]])
+	print("[bench] 99th of " + ", ".join(uneven))
 	_report_slow()
 	# The engine's own clocks hold the longest frame of the last second.
 	var calls := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
@@ -381,6 +408,7 @@ func _report() -> void:
 
 # What frames with and without a physics step spend, and the slowest ones.
 func _report_slow() -> void:
+	print("[bench] programs made late ", " ".join(_late))
 	var by_second: Dictionary[int, PackedFloat32Array] = {}
 	for record in _records:
 		var second := floori(record["at"] as float)
@@ -425,3 +453,10 @@ func _take_pictures(folder: String) -> void:
 		await RenderingServer.frame_post_draw
 		get_window().get_texture().get_image().save_png(folder.path_join("view%d.png" % i))
 	print("[bench] pictures saved")
+
+
+func _shoot() -> void:
+	var at := _next_shot
+	_next_shot += 0.2
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(_shots.path_join("%05.1f.jpg" % at))
