@@ -10,6 +10,7 @@ const TESTS: Array[String] = [
 	"test_graphics_levels_take_effects_away",
 	"test_fast_graphics_can_be_undone",
 	"test_fast_graphics_ask_for_their_renderer",
+	"test_old_settings_still_mean_fast",
 	"test_graphics_guard_needs_most_frames_slow",
 	"test_the_hand_pays_for_no_effects",
 	"test_clouds_stay_low_and_far",
@@ -86,6 +87,28 @@ func test_fast_graphics_ask_for_their_renderer() -> bool:
 	t.check(not FileAccess.file_exists(FILE), "without fast graphics there is none")
 	var wanted: String = ProjectSettings.get_setting("application/config/project_settings_override.template", "")
 	t.check_eq(wanted, Settings.RENDERER_PATH, "and the exported game looks for it there")
+	return true
+
+
+func test_old_settings_still_mean_fast() -> bool:
+	const FILE := "user://test_settings.cfg"
+	var before := Settings.look
+	var vsync := Settings.vsync
+	var limit := Settings.fps_limit
+	var file := ConfigFile.new()
+	file.set_value(Settings.SECTION, "fast_graphics", true)
+	file.save(FILE)
+	Settings.load_all(FILE)
+	t.check_eq(Settings.look, Settings.Look.FAST, "saved before there was a middle one")
+	Settings.look = Settings.Look.MIDDLE
+	Settings.save(FILE)
+	Settings.look = Settings.Look.NORMAL
+	Settings.load_all(FILE)
+	t.check_eq(Settings.look, Settings.Look.MIDDLE, "and the middle one is kept")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	Settings.look = before
+	Settings.vsync = vsync
+	Settings.fps_limit = limit
 	return true
 
 

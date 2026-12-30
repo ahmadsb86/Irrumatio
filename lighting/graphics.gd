@@ -6,7 +6,7 @@ extends RefCounted
 ## on at full strength is written in Main.tscn, models/golden_hour.tres and
 ## project.godot; this only takes things away. Every peer for itself, no RPCs.
 
-## FAST is only for who asks for it (Settings.fast_graphics): as many frames as can be, on any
+## FAST is only for who asks for it (Settings.look): as many frames as can be, on any
 ## card. The others are what a card starts with.
 enum Level { FAST, LOW, MEDIUM, HIGH }
 

@@ -2,7 +2,7 @@ class_name PauseMenu
 extends CanvasLayer
 
 ## Escape during a game: the host's addresses (a click copies one), mouse sensitivity,
-## volumes, frame rate limit, vsync, camera shake, fast graphics, fullscreen, leave. The game goes on
+## volumes, frame rate limit, vsync, camera shake, graphics, fullscreen, leave. The game goes on
 ## behind it. One per machine, made by Main, which does the leaving; PlayerInput opens
 ## and closes it.
 
@@ -143,11 +143,11 @@ func _add_view(column: VBoxContainer, unit: float) -> void:
 			Settings.toggle_shake()
 			shake.text = _shake_text().to_upper()
 	)
-	var fast := MenuKit.button(_fast_text(), unit)
-	fast.pressed.connect(
+	var look := MenuKit.button(_look_text(), unit)
+	look.pressed.connect(
 		func() -> void:
-			Settings.toggle_fast_graphics()
-			fast.text = _fast_text().to_upper()
+			Settings.next_look()
+			look.text = _look_text().to_upper()
 			vsync.text = _vsync_text().to_upper()
 	)
 	for button: Button in [fullscreen, vsync]:
@@ -155,7 +155,7 @@ func _add_view(column: VBoxContainer, unit: float) -> void:
 		button.custom_minimum_size.x = roundf(HALF * unit)
 		row.add_child(button)
 	column.add_child(shake)
-	column.add_child(fast)
+	column.add_child(look)
 
 
 func _vsync_text() -> String:
@@ -163,10 +163,9 @@ func _vsync_text() -> String:
 
 
 # What was picked, and that it waits for the next launch.
-func _fast_text() -> String:
-	var text := "Fast graphics on" if Settings.fast_graphics else "Fast graphics off"
-	var waits := Settings.fast_graphics != (Graphics.level == Graphics.Level.FAST)
-	return text + (" · restart" if waits else "")
+func _look_text() -> String:
+	var text := "Graphics %s" % (Settings.Look.find_key(Settings.look) as String).to_lower()
+	return text + (" · restart" if Settings.look != Settings.look_now else "")
 
 
 func _shake_text() -> String:

@@ -118,10 +118,12 @@ expensive kind of bug in this project, so:
 
 ### 4b. Graphics
 
-- "Fast graphics" (pause menu, `Settings.fast_graphics`, `Graphics.Level.FAST`) is the plain look for
-  the most frames: `FastLook`, plus the Mobile renderer over DirectX 12 from the next launch
-  (`user://renderer.cfg`, read through `project_settings_override`). Copy a clay with `FastLook.copy_of`,
-  not `.duplicate()`, so the copy follows it. Check a new effect in both looks (`tools/hitch_test.ps1 -Fast`).
+- The pause menu picks normal, middle or fast graphics (`Settings.look`). Middle and fast use the
+  Mobile renderer over DirectX 12 from the next launch (`user://renderer.cfg`, read through
+  `project_settings_override`). Middle is otherwise the normal look, but that renderer has no soft
+  shade in corners (SSAO) and harder shadow edges. Fast (`Graphics.Level.FAST`) also has
+  `FastLook`, the plain look. Copy a clay with `FastLook.copy_of`, not `.duplicate()`, so the copy
+  follows it. Check a new effect in all three (`tools/hitch_test.ps1`, `-Middle`, `-Fast`).
 - Drawing runs on a thread of its own (`thread_model=2`): anything that asks the RenderingServer for an
   answer (measured times, reading a picture back) makes the game wait for it. Don't kill a game that is
   closing: it then stays stuck in the graphics driver and slows down the next ones.

@@ -4,14 +4,19 @@ extends RefCounted
 ## This player's own settings, kept in user://settings.cfg: mouse sensitivity,
 ## fullscreen, vsync, the frame rate limit, the camera's shake (FeelCamera.shake_on) and
 ## the address last joined. Local only.
-## Fast graphics also need another renderer, which the engine can only choose at launch: it
+## Middle and fast graphics need another renderer, which the engine can only choose at launch: it
 ## reads RENDERER_PATH then (project.godot's project_settings_override, exported games only).
+
+## NORMAL is what the card can carry. MIDDLE is the same picture from the engine's lighter
+## renderer, which has no soft shade in corners and harder shadows. FAST is Graphics.Level.FAST on that
+## renderer: a plainer picture for as many frames as can be.
+enum Look { NORMAL, MIDDLE, FAST }
 
 const PATH := "user://settings.cfg"
 const SECTION := "game"
 const RENDERER_PATH := "user://renderer.cfg"
 ## The engine's lighter renderer, over DirectX 12, which shows a frame quicker than Vulkan.
-const FAST_RENDERER: Dictionary[String, String] = {
+const LIGHT_RENDERER: Dictionary[String, String] = {
 	"renderer/rendering_method": "mobile",
 	"rendering_device/driver.windows": "d3d12",
 }
@@ -28,8 +33,10 @@ static var fullscreen := false
 ## Waits for the screen, so the frame rate stops at its refresh rate.
 static var vsync := true
 static var fps_limit := NO_FPS_LIMIT
-## Graphics.Level.FAST: a plainer picture for as many frames as can be. Works from the next launch.
-static var fast_graphics := false
+## Works from the next launch.
+static var look := Look.NORMAL
+## The one this launch began with.
+static var look_now := Look.NORMAL
 static var address := ""
 
 
@@ -40,7 +47,9 @@ static func load_all(path := PATH) -> void:
 	fullscreen = file.get_value(SECTION, "fullscreen", OS.has_feature("template")) as bool
 	vsync = file.get_value(SECTION, "vsync", true) as bool
 	fps_limit = clampi(file.get_value(SECTION, "fps_limit", NO_FPS_LIMIT) as int, MIN_FPS, NO_FPS_LIMIT)
-	fast_graphics = file.get_value(SECTION, "fast_graphics", false) as bool
+	# Before there was a middle one, a file only said whether they were fast.
+	var before := Look.FAST if file.get_value(SECTION, "fast_graphics", false) else Look.NORMAL
+	look = clampi(file.get_value(SECTION, "look", before) as int, Look.NORMAL, Look.FAST) as Look
 	FeelCamera.shake_on = file.get_value(SECTION, "shake", true) as bool
 	address = file.get_value(SECTION, "address", "") as String
 
@@ -51,7 +60,7 @@ static func save(path := PATH) -> void:
 	file.set_value(SECTION, "fullscreen", fullscreen)
 	file.set_value(SECTION, "vsync", vsync)
 	file.set_value(SECTION, "fps_limit", fps_limit)
-	file.set_value(SECTION, "fast_graphics", fast_graphics)
+	file.set_value(SECTION, "look", look)
 	file.set_value(SECTION, "shake", FeelCamera.shake_on)
 	file.set_value(SECTION, "address", address)
 	file.save(path)
@@ -64,8 +73,9 @@ static func apply_window(window: Window) -> void:
 ## What the graphics card can carry, see Graphics. A level once lowered stays for this launch.
 static func apply_graphics(window: Window) -> void:
 	if not GameSession.launched:
+		look_now = look
 		var fitting := Graphics.level_for(RenderingServer.get_video_adapter_type())
-		Graphics.level = Graphics.Level.FAST if fast_graphics else fitting
+		Graphics.level = Graphics.Level.FAST if look == Look.FAST else fitting
 		if MatchBench.asked_level() >= 0:
 			Graphics.level = MatchBench.asked_level() as Graphics.Level
 	Graphics.apply(window)
@@ -77,23 +87,24 @@ static func apply_frame_rate() -> void:
 	Engine.max_fps = 0 if fps_limit >= NO_FPS_LIMIT else fps_limit
 
 
-## Turning it on turns vsync off too, which would hold the frames back to the screen's rate.
-static func toggle_fast_graphics() -> void:
-	fast_graphics = not fast_graphics
-	if fast_graphics:
+## Normal, middle, fast and round again. The lighter ones turn vsync off too, which would
+## hold the frames back to the screen's rate.
+static func next_look() -> void:
+	look = ((look + 1) % Look.size()) as Look
+	if look != Look.NORMAL:
 		vsync = false
 		apply_frame_rate()
-	save_renderer(fast_graphics)
+	save_renderer(look != Look.NORMAL)
 	save()
 
 
-static func save_renderer(fast: bool, path := RENDERER_PATH) -> void:
-	if not fast:
+static func save_renderer(light: bool, path := RENDERER_PATH) -> void:
+	if not light:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return
 	var file := ConfigFile.new()
-	for key in FAST_RENDERER:
-		file.set_value("rendering", key, FAST_RENDERER[key])
+	for key in LIGHT_RENDERER:
+		file.set_value("rendering", key, LIGHT_RENDERER[key])
 	file.save(path)
 
 
