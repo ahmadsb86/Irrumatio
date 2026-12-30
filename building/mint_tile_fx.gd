@@ -141,7 +141,7 @@ func _set_kick(amount: float) -> void:
 # The clay with some light of its own; one for all mints and their coins.
 static func _shared_tile_material() -> StandardMaterial3D:
 	if _tile_material == null:
-		_tile_material = CLAY.duplicate() as StandardMaterial3D
+		_tile_material = FastLook.copy_of(CLAY)
 		_tile_material.emission_enabled = true
 		_tile_material.emission = TILE_GLOW
 	return _tile_material

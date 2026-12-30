@@ -38,6 +38,7 @@ const LEVELS_DOWN := 3
 const FLOATS := 20
 ## Share of the bits that are really made on each kind of PC.
 const SHARES: Dictionary[Graphics.Level, float] = {
+	Graphics.Level.FAST: 0.5,
 	Graphics.Level.LOW: 0.5,
 	Graphics.Level.MEDIUM: 0.75,
 	Graphics.Level.HIGH: 1.0,

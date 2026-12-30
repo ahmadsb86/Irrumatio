@@ -16,7 +16,7 @@ static var _spawn_material: StandardMaterial3D
 ## Makes this floor look like a spawn floor.
 func mark_spawn() -> void:
 	if _spawn_material == null:
-		_spawn_material = CLAY.duplicate() as StandardMaterial3D
+		_spawn_material = FastLook.copy_of(CLAY)
 		_spawn_material.emission_enabled = true
 		_spawn_material.emission = SPAWN_GLOW
 	var mesh := get_node(MESH_PATH) as MeshInstance3D

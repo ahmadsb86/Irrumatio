@@ -72,6 +72,23 @@ void fragment() {
 }
 """
 
+## The same without the blur (set_plain_glass): as dark over the picture, with the same tint.
+const PLAIN_GLASS_SHADER := """
+shader_type canvas_item;
+uniform vec3 tint = vec3(1.0);
+uniform float tint_share = 0.1;
+uniform float darken = 0.32;
+void fragment() {
+	vec4 c = COLOR;
+	float solid = clamp(max(c.r, max(c.g, c.b)) * 16.0, 0.0, 1.0);
+	float cover = 1.0 - (1.0 - tint_share) * (1.0 - darken);
+	vec3 sheet = tint * tint_share / cover;
+	COLOR = vec4(mix(sheet, c.rgb, solid), c.a * mix(cover, 1.0, solid));
+}
+"""
+
+static var _glass: Shader
+static var _plain_glass := false
 static var _fonts: Dictionary[String, Font] = {}
 static var _icon_material: ShaderMaterial
 static var _glass_materials: Dictionary[bool, ShaderMaterial] = {}
@@ -133,14 +150,26 @@ static func panel(border: Color = PANEL_BORDER) -> PanelContainer:
 ## The frosted glass material; `accent` tints it mint (a selected slot).
 static func glass_material(accent: bool = false) -> ShaderMaterial:
 	if not _glass_materials.has(accent):
-		var shader := Shader.new()
-		shader.code = GLASS_SHADER
 		var mat := ShaderMaterial.new()
-		mat.shader = shader
+		mat.shader = _glass_shader()
 		mat.set_shader_parameter("tint", ACCENT if accent else GLASS_TINT)
 		mat.set_shader_parameter("tint_share", ACCENT_TINT_SHARE if accent else GLASS_TINT_SHARE)
 		_glass_materials[accent] = mat
 	return _glass_materials[accent]
+
+
+## With `plain`, panels are dark see-through sheets that don't blur what is behind them: for
+## the blur, the whole picture is copied and made smaller every frame.
+static func set_plain_glass(plain: bool) -> void:
+	_plain_glass = plain
+	_glass_shader().code = PLAIN_GLASS_SHADER if plain else GLASS_SHADER
+
+
+static func _glass_shader() -> Shader:
+	if _glass == null:
+		_glass = Shader.new()
+		_glass.code = PLAIN_GLASS_SHADER if _plain_glass else GLASS_SHADER
+	return _glass
 
 
 ## Narrow font for big words and numbers (title, winner, countdowns).

@@ -43,7 +43,7 @@ func _add_streak(box: AABB) -> void:
 ## One wall of a streak; also shown once by the loading screen.
 static func make_wall(size: Vector3) -> MeshInstance3D:
 	if _material == null:
-		_material = CLAY.duplicate() as StandardMaterial3D
+		_material = FastLook.copy_of(CLAY)
 		_material.albedo_color = BROWN
 	var mesh := BoxMesh.new()
 	mesh.size = size

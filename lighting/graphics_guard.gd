@@ -50,7 +50,7 @@ static func too_slow(times: Array[float]) -> bool:
 
 
 func _lower() -> void:
-	if Graphics.level == Graphics.Level.LOW:
+	if Graphics.level <= Graphics.Level.LOW:
 		set_process(false)
 		return
 	Graphics.level = (Graphics.level - 1) as Graphics.Level

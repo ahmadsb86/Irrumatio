@@ -126,7 +126,7 @@ static func mark_damaged(piece: Node3D) -> void:
 		var mat := mesh.get_active_material(0) as StandardMaterial3D
 		if mat == null:
 			continue
-		var tinted := mat.duplicate() as StandardMaterial3D
+		var tinted := FastLook.copy_of(mat)
 		tinted.albedo_color = mat.albedo_color * DAMAGED_TINT
 		mesh.material_override = tinted
 	var cracks := MeshInstance3D.new()

@@ -6,7 +6,9 @@ extends RefCounted
 ## on at full strength is written in Main.tscn, models/golden_hour.tres and
 ## project.godot; this only takes things away. Every peer for itself, no RPCs.
 
-enum Level { LOW, MEDIUM, HIGH }
+## FAST is only for who asks for it (Settings.fast_graphics): as many frames as can be, on any
+## card. The others are what a card starts with.
+enum Level { FAST, LOW, MEDIUM, HIGH }
 
 const SUN_GROUP := &"sun"
 ## How wide the sun is, in degrees: shadows are sharp where they start and soft far away.
@@ -51,14 +53,22 @@ static func hand_environment() -> Environment:
 static func apply(window: Window, playing: bool = false) -> void:
 	var high := level == Level.HIGH
 	var low := level == Level.LOW
+	var fast := level == Level.FAST
 	if not playing:
 		window.msaa_3d = Viewport.MSAA_4X if high else Viewport.MSAA_2X
 	window.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if high else Viewport.SCREEN_SPACE_AA_DISABLED
 	window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if low else Viewport.SCALING_3D_MODE_BILINEAR
 	window.scaling_3d_scale = LOW_SCALE if low else 1.0
 	environment.ssao_enabled = high
-	environment.glow_enabled = not low
+	environment.glow_enabled = level >= Level.MEDIUM
+	FastLook.apply(fast)
 	# More samples than this can't be told apart in a picture, not even with the sun's width.
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	var soft := RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if fast else RenderingServer.SHADOW_QUALITY_SOFT_LOW
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
 	for node: Node in window.get_tree().get_nodes_in_group(SUN_GROUP):
-		(node as DirectionalLight3D).light_angular_distance = SUN_SIZE if high else 0.0
+		var sun := node as DirectionalLight3D
+		sun.light_angular_distance = SUN_SIZE if high else 0.0
+		sun.directional_shadow_blend_splits = not fast
+		sun.directional_shadow_mode = (
+			DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if fast else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		)
