@@ -12,6 +12,8 @@ extends Node
 ## --bench-look=FOLDER saves pictures of a few fixed views instead, to compare the look of
 ## two versions, --bench-level=N plays at Graphics.Level N, and --bench-without=A,B leaves out
 ## parts of the picture (their names are in tests/cost_test.gd).
+## --bench-quiet=A,B leaves out things that happen: build, smoke, blast, swing, hit, enemy (its
+## body), me (the player's body and rules), hud, sound.
 ## It calls what the server would broadcast, on this machine only; it adds no RPCs.
 
 const SETTLE := 6.0
@@ -58,6 +60,11 @@ var _sums: Dictionary[String, PackedFloat32Array] = {}
 var _shaded: Array[RID] = []
 ## When (usec) the last stage of the frame ended; the processor's time is split by these.
 var _stage := 0
+## Each timed frame's stages, to tell what the slow ones spend their time on.
+var _stages: Dictionary[String, float] = {}
+var _records: Array[Dictionary] = []
+var _ticks := 0
+var _quiet: PackedStringArray = []
 
 
 static func start(main: Node) -> void:
@@ -95,6 +102,7 @@ func _run() -> void:
 	if without:
 		var parts := CostTest.new()
 		parts.take_from(_main, me, without.split(","))
+	_silence(_flag("--bench-quiet=").split(",", false))
 	var folder := _flag("--bench-look=")
 	if folder:
 		await _take_pictures(folder)
@@ -113,6 +121,7 @@ func _run() -> void:
 	_watch_stages()
 	_frames.clear()
 	_sums.clear()
+	_records.clear()
 	_timing = true
 	_last = 0
 	await get_tree().create_timer(SECONDS).timeout
@@ -123,6 +132,19 @@ func _run() -> void:
 	_running = false
 	_report()
 	get_tree().quit()
+
+
+func _silence(things: PackedStringArray) -> void:
+	_quiet = things
+	if "enemy" in things:
+		_enemy().visible = false
+		_enemy().process_mode = Node.PROCESS_MODE_DISABLED
+	if "me" in things:
+		me.set_physics_process(false)
+	if "hud" in things:
+		me.set_process(false)
+	if "sound" in things:
+		get_node("/root/GameSound").process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## A board as it stands after minutes of play. Also what tests/cost_test.gd measures with
@@ -193,6 +215,7 @@ func _physics_process(delta: float) -> void:
 	if not _running:
 		return
 	_clock += delta
+	_ticks += 1
 	_move_enemy(delta)
 	var at := Vector2(me.global_position.x, me.global_position.z)
 	if at.distance_to(LAP[_corner]) < NEAR:
@@ -216,7 +239,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _due(what: String, every: float) -> bool:
-	if _clock < _next.get(what, every):
+	if what in _quiet or _clock < _next.get(what, every):
 		return false
 	_next[what] = _clock + every
 	return true
@@ -240,6 +263,12 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _last > 0 and _timing:
 		_frames.append((now - _last) / 1000.0)
+		_stages["frame"] = (now - _last) / 1000.0
+		_stages["at"] = _clock
+		_stages["ticks"] = _ticks
+		_records.append(_stages)
+		_stages = {}
+		_ticks = 0
 	_last = now
 	if _shaded.is_empty() or _timing:
 		return
@@ -269,6 +298,7 @@ func _end_stage(what: String) -> void:
 	var now := Time.get_ticks_usec()
 	if _timing:
 		_note(what, (now - _stage) / 1000.0)
+		_stages[what] = (now - _stage) / 1000.0
 	_stage = now
 
 
@@ -316,11 +346,40 @@ func _report() -> void:
 	for what: String in _sums:
 		parts.append("%s %.3f ms" % [what, _middle(_sums[what])])
 	print("[bench] " + ", ".join(parts))
+	_report_slow()
 	# The engine's own clocks hold the longest frame of the last second.
 	var calls := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 	var drawn := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 	var pieces := BuildWorld.of(get_tree()).registry.size()
 	print("[bench] %d pieces, %d calls, %dk triangles" % [pieces, calls, drawn / 1000])
+
+
+# What frames with and without a physics step spend, and the slowest ones.
+func _report_slow() -> void:
+	var by_second: Dictionary[int, PackedFloat32Array] = {}
+	for record in _records:
+		var second := floori(record["at"] as float)
+		by_second.get_or_add(second, PackedFloat32Array()).append(record["frame"] as float)
+	for second in by_second:
+		var times := by_second[second].duplicate()
+		times.sort()
+		print("[bench] second %d: %.2f ms, 99th %.2f" % [second, _middle(times), times[times.size() * 99 / 100]])
+	_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["frame"] > b["frame"])
+	var groups: Dictionary[String, Array] = {
+		"with a step": _records.filter(func(r: Dictionary) -> bool: return r["ticks"] > 0),
+		"without": _records.filter(func(r: Dictionary) -> bool: return r["ticks"] == 0),
+		"slowest 1%": _records.slice(0, _records.size() / 100),
+	}
+	for title: String in groups:
+		var line := "[bench] frames %s (%d):" % [title, groups[title].size()]
+		for what: String in ["frame", "wait and physics", "scripts", "after scripts", "draw"]:
+			var values: PackedFloat32Array = []
+			for record: Dictionary in groups[title]:
+				values.append(record.get(what, 0.0) as float)
+			line += " %s %.3f," % [what, _middle(values)]
+		print(line)
+	for record: Dictionary in _records.slice(0, 220):
+		print("[bench] slow ", record)
 
 
 func _take_pictures(folder: String) -> void:

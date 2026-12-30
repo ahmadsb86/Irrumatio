@@ -282,6 +282,7 @@ func _flat() -> Node3D:
 		HudStyle.icon_material(),
 		BuyCard.icon_material(),
 		Minimap.glow_material(),
+		Minimap.tile_material(),
 		MinimapSigns.material(),
 		null,
 	]:

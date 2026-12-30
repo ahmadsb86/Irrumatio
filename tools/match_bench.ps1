@@ -33,7 +33,7 @@ foreach ($run in 1..$Runs) {
         # the fast and the slow cores of an Intel processor. In front it gets the fast ones.
         if ($Cores) { $p.ProcessorAffinity = [IntPtr]$Cores }
         if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "It hung. Log: $log" -ForegroundColor Red }
-        Get-Content $log, "$log.err" | Select-String "^\[bench\]|SCRIPT ERROR|^ERROR" | Select-Object -First 20 |
+        Get-Content $log, "$log.err" | Select-String "^\[bench\]|SCRIPT ERROR|^ERROR" | Select-Object -First 400 |
             ForEach-Object { $_.Line }
     }
 }

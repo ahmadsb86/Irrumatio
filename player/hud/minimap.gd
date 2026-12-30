@@ -40,7 +40,25 @@ void fragment() {
 }
 """
 
+## Tiles are drawn in half metres of the board, and this puts them on the panel the way
+## _panel_rect does: on whole pixels, with a gap where a cell ends. So while the view widens,
+## the card moves them all and none is drawn again.
+const TILE_SHADER := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform vec2 centre;
+uniform vec2 middle;
+uniform float scale = 1.0;
+uniform float gap = 1.0;
+void vertex() {
+	vec2 far = scale > 0.0 ? step(0.5, UV) : 1.0 - step(0.5, UV);
+	vec2 ends = step(0.5, mod(abs(VERTEX), 2.0)) * far;
+	VERTEX = floor(middle + (VERTEX * 0.5 - centre) * scale + 0.5) - ends * gap;
+}
+"""
+
 static var _glow_material: ShaderMaterial
+static var _tile_material: ShaderMaterial
 
 ## The part of the board shown, in metres (x, z), and where it is heading.
 var view := Rect2()
@@ -82,6 +100,7 @@ func _init() -> void:
 	clip_contents = true
 	material = HudStyle.glass_material()
 	_tile_layer = _layer(Callable())
+	_tile_layer.material = tile_material()
 	_beam_layer = _layer(_draw_beams)
 	_beam_layer.material = glow_material()
 	_sign_layer = _layer(_draw_signs)
@@ -143,6 +162,11 @@ func _read_builds(builds: BuildWorld) -> Array[float]:
 	if builds != _builds:
 		_columns.follow(builds, arena())
 		_grid.clear()
+		for x: float in _strips.keys():
+			changed.append(x)
+		for x in _columns.strips:
+			if not _strips.has(x):
+				changed.append(x)
 	else:
 		changed = _columns.catch_up()
 	_builds = builds
@@ -164,11 +188,11 @@ func _fit_grid() -> void:
 		return
 	_grid = grid
 	_grid_from = from
-	for x: float in _strips.keys():
-		if not _columns.strips.has(x):
-			_draw_strip(x)
-	for x in _columns.strips:
-		_draw_strip(x)
+	var clay := tile_material()
+	clay.set_shader_parameter("centre", view.get_center())
+	clay.set_shader_parameter("middle", PANEL_SIZE * 0.5)
+	clay.set_shader_parameter("scale", _pixels_per_metre() * turn())
+	clay.set_shader_parameter("gap", TILE_GAP)
 	_redraw_teleports()
 	_mint_layer.queue_redraw()
 
@@ -187,10 +211,15 @@ func _draw_strip(x: float) -> void:
 	if not strip.is_valid():
 		strip = RenderingServer.canvas_item_create()
 		RenderingServer.canvas_item_set_parent(strip, _tile_layer.get_canvas_item())
+		RenderingServer.canvas_item_set_use_parent_material(strip, true)
+		# The engine can't tell from the half metres where on the panel they end up.
+		RenderingServer.canvas_item_set_custom_rect(strip, true, Rect2(Vector2.ZERO, PANEL_SIZE))
 		_strips[x] = strip
 	RenderingServer.canvas_item_clear(strip)
 	for tile in _columns.strip(x):
-		RenderingServer.canvas_item_add_rect(strip, _panel_rect(tile.rect), SHADES[tile.level])
+		RenderingServer.canvas_item_add_rect(
+			strip, Rect2(tile.rect.position * 2.0, tile.rect.size * 2.0), SHADES[tile.level]
+		)
 
 
 func _notification(what: int) -> void:
@@ -277,6 +306,15 @@ func _layer(draw_it: Callable) -> Control:
 		layer.draw.connect(draw_it)
 	add_child(layer)
 	return layer
+
+
+static func tile_material() -> ShaderMaterial:
+	if _tile_material == null:
+		var shader := Shader.new()
+		shader.code = TILE_SHADER
+		_tile_material = ShaderMaterial.new()
+		_tile_material.shader = shader
+	return _tile_material
 
 
 static func glow_material() -> ShaderMaterial:

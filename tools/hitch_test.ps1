@@ -3,10 +3,11 @@
 # copy of the exe (the graphics driver keeps its own cache for each), an empty user
 # folder, so no shaders kept from before. Prints the worst frame for each thing
 # (tests/hitch_test.gd). Numbers in a window; close other games first.
-# Usage:  powershell -ExecutionPolicy Bypass -File tools\hitch_test.ps1 [-Again] [-Renderer gl_compatibility]
+# Usage:  powershell -ExecutionPolicy Bypass -File tools\hitch_test.ps1 [-Again] [-Renderer gl_compatibility] [-Fast]
 #   -Again  a second launch with the first one's shaders still there, to compare
+#   -Fast   with "Fast graphics" turned on in the settings
 
-param([switch]$Again, [string]$Renderer = "", [int]$Port = 9871, [string]$Resolution = "1920x1080", [string]$GpuIndex = "")
+param([switch]$Again, [switch]$Fast, [string]$Renderer = "", [int]$Port = 9871, [string]$Resolution = "1920x1080", [string]$GpuIndex = "")
 
 $project = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $project "build\Irrumatio\Irrumatio.exe"
@@ -15,6 +16,13 @@ $folder = Join-Path $env:TEMP "irrumatio-hitch"
 $name = "Irrumatio-" + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".exe"
 if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $folder "appdata") | Out-Null
+if ($Fast) {
+    # What Settings.toggle_fast_graphics writes.
+    $user = Join-Path $folder "appdata\Godot\app_userdata\Irrumatio"
+    New-Item -ItemType Directory -Force $user | Out-Null
+    [IO.File]::WriteAllText("$user\settings.cfg", "[game]`n`nfast_graphics=true`nvsync=false`n")
+    [IO.File]::WriteAllText("$user\renderer.cfg", "[rendering]`n`nrenderer/rendering_method=`"mobile`"`nrendering_device/driver.windows=`"d3d12`"`n")
+}
 $copy = Join-Path $folder $name
 Copy-Item $exe $copy
 

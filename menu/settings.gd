@@ -4,9 +4,17 @@ extends RefCounted
 ## This player's own settings, kept in user://settings.cfg: mouse sensitivity,
 ## fullscreen, vsync, the frame rate limit, the camera's shake (FeelCamera.shake_on) and
 ## the address last joined. Local only.
+## Fast graphics also need another renderer, which the engine can only choose at launch: it
+## reads RENDERER_PATH then (project.godot's project_settings_override, exported games only).
 
 const PATH := "user://settings.cfg"
 const SECTION := "game"
+const RENDERER_PATH := "user://renderer.cfg"
+## The engine's lighter renderer, over DirectX 12, which shows a frame quicker than Vulkan.
+const FAST_RENDERER: Dictionary[String, String] = {
+	"renderer/rendering_method": "mobile",
+	"rendering_device/driver.windows": "d3d12",
+}
 const MIN_SENSITIVITY := 0.1
 const MAX_SENSITIVITY := 3.0
 const MIN_FPS := 30
@@ -20,6 +28,8 @@ static var fullscreen := false
 ## Waits for the screen, so the frame rate stops at its refresh rate.
 static var vsync := true
 static var fps_limit := NO_FPS_LIMIT
+## Graphics.Level.FAST: a plainer picture for as many frames as can be. Works from the next launch.
+static var fast_graphics := false
 static var address := ""
 
 
@@ -30,6 +40,7 @@ static func load_all(path := PATH) -> void:
 	fullscreen = file.get_value(SECTION, "fullscreen", OS.has_feature("template")) as bool
 	vsync = file.get_value(SECTION, "vsync", true) as bool
 	fps_limit = clampi(file.get_value(SECTION, "fps_limit", NO_FPS_LIMIT) as int, MIN_FPS, NO_FPS_LIMIT)
+	fast_graphics = file.get_value(SECTION, "fast_graphics", false) as bool
 	FeelCamera.shake_on = file.get_value(SECTION, "shake", true) as bool
 	address = file.get_value(SECTION, "address", "") as String
 
@@ -40,6 +51,7 @@ static func save(path := PATH) -> void:
 	file.set_value(SECTION, "fullscreen", fullscreen)
 	file.set_value(SECTION, "vsync", vsync)
 	file.set_value(SECTION, "fps_limit", fps_limit)
+	file.set_value(SECTION, "fast_graphics", fast_graphics)
 	file.set_value(SECTION, "shake", FeelCamera.shake_on)
 	file.set_value(SECTION, "address", address)
 	file.save(path)
@@ -52,7 +64,8 @@ static func apply_window(window: Window) -> void:
 ## What the graphics card can carry, see Graphics. A level once lowered stays for this launch.
 static func apply_graphics(window: Window) -> void:
 	if not GameSession.launched:
-		Graphics.level = Graphics.level_for(RenderingServer.get_video_adapter_type())
+		var fitting := Graphics.level_for(RenderingServer.get_video_adapter_type())
+		Graphics.level = Graphics.Level.FAST if fast_graphics else fitting
 	Graphics.apply(window)
 	apply_frame_rate()
 
@@ -60,6 +73,26 @@ static func apply_graphics(window: Window) -> void:
 static func apply_frame_rate() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0 if fps_limit >= NO_FPS_LIMIT else fps_limit
+
+
+## Turning it on turns vsync off too, which would hold the frames back to the screen's rate.
+static func toggle_fast_graphics() -> void:
+	fast_graphics = not fast_graphics
+	if fast_graphics:
+		vsync = false
+		apply_frame_rate()
+	save_renderer(fast_graphics)
+	save()
+
+
+static func save_renderer(fast: bool, path := RENDERER_PATH) -> void:
+	if not fast:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		return
+	var file := ConfigFile.new()
+	for key in FAST_RENDERER:
+		file.set_value("rendering", key, FAST_RENDERER[key])
+	file.save(path)
 
 
 static func toggle_vsync() -> void:

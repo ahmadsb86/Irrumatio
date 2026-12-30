@@ -18,8 +18,8 @@ const VERY_FAST := 7.0
 const BAR_HEIGHT := 3.0
 const SMOOTHING := 12.0
 const FLASH_TIME := 0.35
-## A smaller change of speed moves the bar by less than a fiftieth of a pixel.
-const UNSEEN := 0.002
+## A smaller change of speed moves the bar by about a tenth of a pixel.
+const UNSEEN := 0.01
 const TRACK_COLOR := Color(1.0, 1.0, 1.0, 0.12)
 
 var _speed := 0.0
