@@ -26,6 +26,9 @@ const MIN_FPS := 30
 const FPS_STEP := 10
 ## The slider's far end: as many frames as the PC can draw.
 const NO_FPS_LIMIT := 500
+const DEFAULT_MAP_SIZE := 0.8
+## The default once, which every save wrote down under "map_size", chosen or not.
+const OLD_MAP_SIZE := 1.0
 const MIN_MAP_SIZE := 0.6
 ## Beside the pause menu, which shows the minimap too, there is no room for more.
 const MAX_MAP_SIZE := 1.2
@@ -42,7 +45,7 @@ static var look := Look.NORMAL
 ## The one this launch began with.
 static var look_now := Look.NORMAL
 ## Times Minimap.PANEL_SIZE.
-static var map_size := 1.0
+static var map_size := DEFAULT_MAP_SIZE
 ## 1 shows the whole arena; above that, a part of it around the player.
 static var map_zoom := 1.0
 static var address := ""
@@ -59,7 +62,10 @@ static func load_all(path := PATH) -> void:
 	var before := Look.FAST if file.get_value(SECTION, "fast_graphics", false) else Look.NORMAL
 	look = clampi(file.get_value(SECTION, "look", before) as int, Look.NORMAL, Look.FAST) as Look
 	FeelCamera.shake_on = file.get_value(SECTION, "shake", true) as bool
-	map_size = clampf(file.get_value(SECTION, "map_size", 1.0) as float, MIN_MAP_SIZE, MAX_MAP_SIZE)
+	var old_size := file.get_value(SECTION, "map_size", OLD_MAP_SIZE) as float
+	if is_equal_approx(old_size, OLD_MAP_SIZE):
+		old_size = DEFAULT_MAP_SIZE
+	map_size = clampf(file.get_value(SECTION, "map_scale", old_size) as float, MIN_MAP_SIZE, MAX_MAP_SIZE)
 	map_zoom = clampf(file.get_value(SECTION, "map_zoom", 1.0) as float, 1.0, MAX_MAP_ZOOM)
 	address = file.get_value(SECTION, "address", "") as String
 
@@ -72,7 +78,7 @@ static func save(path := PATH) -> void:
 	file.set_value(SECTION, "fps_limit", fps_limit)
 	file.set_value(SECTION, "look", look)
 	file.set_value(SECTION, "shake", FeelCamera.shake_on)
-	file.set_value(SECTION, "map_size", map_size)
+	file.set_value(SECTION, "map_scale", map_size)
 	file.set_value(SECTION, "map_zoom", map_zoom)
 	file.set_value(SECTION, "address", address)
 	file.save(path)

@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_minimap_shades_are_even_steps",
 	"test_minimap_zoom_follows_you",
 	"test_map_and_graphics_settings",
+	"test_old_map_size_default_moves_on",
 ]
 const GROUND := float(SeedLayout.LINE_Y)
 
@@ -186,6 +187,7 @@ func test_map_and_graphics_settings() -> bool:
 	t.check_eq(Settings.look, Settings.Look.NORMAL, "a fresh install starts on normal graphics")
 	t.check(Settings.vsync, "with vsync")
 	t.check_eq(Settings.map_zoom, 1.0, "and the whole arena on the map")
+	t.check_eq(Settings.map_size, 0.8, "which is at 80%")
 	Settings.map_size = 1.1
 	Settings.map_zoom = 2.5
 	Settings.save(FILE)
@@ -195,6 +197,26 @@ func test_map_and_graphics_settings() -> bool:
 	t.check(is_equal_approx(Settings.map_zoom, 2.5), "and its zoom")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 	Settings.load_all()
-	Settings.map_size = 1.0
+	Settings.map_size = Settings.DEFAULT_MAP_SIZE
 	Settings.map_zoom = 1.0
+	return true
+
+
+func test_old_map_size_default_moves_on() -> bool:
+	const FILE := "user://old_map_size_test.cfg"
+	var before := Settings.map_size
+	for old: float in [1.0, 1.1]:
+		var file := ConfigFile.new()
+		file.set_value(Settings.SECTION, "map_size", old)
+		file.save(FILE)
+		Settings.load_all(FILE)
+		var wanted := 0.8 if old == 1.0 else old
+		t.check(is_equal_approx(Settings.map_size, wanted), "an old file's %.1f loads as %.1f" % [old, wanted])
+	Settings.map_size = 1.0
+	Settings.save(FILE)
+	Settings.load_all(FILE)
+	t.check(is_equal_approx(Settings.map_size, 1.0), "but 100% picked from now on is kept")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	Settings.load_all()
+	Settings.map_size = before
 	return true
