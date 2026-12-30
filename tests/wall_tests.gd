@@ -7,15 +7,17 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_walls_are_few_and_fair",
 	"test_a_streak_is_one_solid_block",
+	"test_builds_slip_past_the_walls",
 	"test_a_wall_stops_the_body_from_every_side",
 	"test_holding_w_runs_along_the_wall",
+	"test_running_between_a_floor_below_and_one_above",
 	"test_without_keys_the_player_slips_down",
 	"test_jumping_off_springs_away",
 	"test_the_view_leans_at_once",
 	"test_swings_and_builds_stop_at_a_wall",
 ]
 
-## The outer streak on the host's half: x 7.5 to 10.5, its inner face at z 7.4.
+## The outer streak on the host's half: x 7.65 to 10.35, its inner face at z 7.4.
 const FACE := 7.4
 const BESIDE := FACE - GridBody.HALF_WIDTH - 0.02
 
@@ -85,6 +87,27 @@ func test_a_streak_is_one_solid_block() -> bool:
 	return true
 
 
+func test_builds_slip_past_the_walls() -> bool:
+	for box in WallLayout.streaks():
+		var way := WallLayout.along(box)
+		var across := way.cross(Vector3.UP).abs()
+		var cells := roundi(box.size.dot(way))
+		t.check(absf(box.size.dot(way) - (cells - 0.3)) < 0.001, "0.3 shorter than its cells")
+		t.check(absf(box.size.y - 0.7) < 0.001, "0.7 tall")
+		var plane := box.get_center().dot(across)
+		t.check(absf(fposmod(plane, 1.0) - 0.5) < 0.001, "its middle is where two cells meet (%.2f)" % plane)
+		# Touching is fine, so look a hair inside.
+		var inside := box.grow(-0.001)
+		var middle := box.get_center().round()
+		for x in range(-3, 4):
+			for y in range(-2, 3):
+				for z in range(-3, 4):
+					var cell := middle + Vector3(x, y, z)
+					var slab := AABB(cell - Vector3(0.5, GridBody.SLAB, 0.5), Vector3(1, GridBody.SLAB, 1))
+					t.check(not slab.intersects(inside), "a floor at %s clears the wall" % cell)
+	return true
+
+
 func test_a_wall_stops_the_body_from_every_side() -> bool:
 	var box := AABB(Vector3(-1, 0, -0.1), Vector3(2, 1.5, 0.2))
 	var middle := box.get_center()
@@ -109,6 +132,22 @@ func test_holding_w_runs_along_the_wall() -> bool:
 	t.check(absf(ran.y) < 0.01, "without falling (%.3f)" % ran.y)
 	await t._physics_frames(60)
 	t.check(not movement.wall.active and t.player.velocity.y < 0.0, "and falls once past its end")
+	return true
+
+
+func test_running_between_a_floor_below_and_one_above() -> bool:
+	var movement := await _at_wall(Vector3(3, 0, 0), [KEY_W])
+	t.player.global_position.y = -0.5  # head under the upper floor
+	var floors := {}
+	for x in range(7, 12):
+		floors[Vector3(x, -1, 7)] = PlacementRules.FLOOR
+		floors[Vector3(x, 0, 7)] = PlacementRules.FLOOR
+	BuildWorld.of(t).apply_snapshot(floors)
+	var from := t.player.global_position
+	await t._physics_frames(82)
+	t.check(movement.wall.active, "still on the wall")
+	t.check(t.player.global_position.x - from.x > WallRun.RUN_SPEED * 0.45, "and running along it")
+	BuildWorld.of(t).apply_snapshot({})
 	return true
 
 
