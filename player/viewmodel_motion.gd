@@ -290,7 +290,7 @@ func _draw(delta: float) -> void:
 			if _time - ago < _clip.smear_from:
 				continue
 			var pose := sway.on(_left.onto(_clip.at(_time - ago), float(i) / SMEAR_STEPS), calm)
-			var held := Transform3D(Basis(pose.turn) * HandArm.SIZE, pose.at)
+			var held := Transform3D(Basis(pose.held()) * HandArm.SIZE, pose.at)
 			_smear.mark(ago, held * SMEAR_INNER, held * SMEAR_OUTER)
 	_smear.draw()
 	_left.drawn()

@@ -34,6 +34,9 @@ const STEEP_LEAST := 0.75
 ## the body turns with the swing, so the arm hardly has to grow.
 const SHOULDER_FOLLOWS := 0.55
 const HAND_REST_X := 0.3
+## From the wrist to the middle of the round hand, and how far a hand on top is above its grip.
+const WRIST_TO_MIDDLE := 0.045
+const HAND_OVER := 0.024
 
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}
@@ -72,13 +75,16 @@ func draw(pose: HandPose) -> void:
 	if pose.stiff > 0.0:
 		var root_at := stiff_shoulder(pose.at)
 		shoulder = shoulder.lerp(root_at, pose.stiff)
-		along = along.slerp((wrist - root_at).normalized(), pose.stiff)
+		var middle := pose.at + Vector3.UP * HAND_OVER * pose.over
+		var straight := (middle - root_at).normalized()
+		along = along.slerp(straight, pose.stiff)
+		wrist = wrist.lerp(middle - straight * WRIST_TO_MIDDLE, pose.stiff)
 	var elbow := wrist - along * FORE_LENGTH
 	var sleeve := _limb((elbow - shoulder).normalized(), grip.z)
 	var to_skeleton := _skeleton.global_transform.affine_inverse() * camera.global_transform
 	# The hand bone's own axes: along the hand is Y, the grip's -Y is its X.
 	_put(HAND, to_skeleton, Basis(-grip.y, grip.x, grip.z).scaled(Vector3.ONE * SIZE), hand_at)
-	_put(SLOT, to_skeleton, grip.scaled(Vector3.ONE * SIZE), pose.at)
+	_put(SLOT, to_skeleton, Basis(pose.held()).scaled(Vector3.ONE * SIZE), pose.at)
 	_put(FORE, to_skeleton, _limb(along, grip.z), elbow)
 	_put(UPPER, to_skeleton, sleeve, elbow - sleeve.y * UPPER_LENGTH / SIZE)
 	var root := Transform3D(sleeve, shoulder) * _root_offset

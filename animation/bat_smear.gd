@@ -6,7 +6,7 @@ extends MeshInstance3D
 ## eye follow it. It is solid because see-through paint comes out dark in the
 ## first-person hand's own see-through viewport. Visual only; never sends RPCs.
 
-const LIFE := 0.07
+const LIFE := 0.09
 const COLOR := Color(1.0, 0.9, 0.74)
 ## How much of the bat's length the crescent is wide where it is freshest.
 const WIDEST := 0.62
