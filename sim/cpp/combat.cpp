@@ -169,18 +169,3 @@ void do_swing(M m, int p, bool heavy) {
 }
 
 }  // namespace irr
-
-// Test hooks (sim/test_native_build.py): a swing's verdict without applying it
-// (flags: 1 targeted, 2 lands; push = the knockback before the
-// health multiplier), and a whole swing.
-extern "C" __declspec(dllexport) int irr_test_plan_swing(irr::Batch* b, int e, int p, int heavy, float* push) {
-  irr::Swing r;
-  irr::M m{b, e};
-  irr::swing(m, p, heavy != 0, false, &r);
-  for (int i = 0; i < 3; i++) push[i] = r.push[i];
-  return (r.targeted ? 1 : 0) | (r.lands ? 2 : 0);
-}
-
-extern "C" __declspec(dllexport) void irr_test_do_swing(irr::Batch* b, int e, int p, int heavy) {
-  irr::do_swing(irr::M{b, e}, p, heavy != 0);
-}

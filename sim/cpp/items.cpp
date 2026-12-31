@@ -64,7 +64,7 @@ static void add_cloud(M m, const i64 cell[3]) {
 void release_throw(M m, int p) {
   if (m.charge_item(p) == BAT || !charging(m, p)) return;
   double pw = m.charge_time(p) / MAX_CHARGE_TIME;
-  float power = (float)(pw < 0.0 ? 0.0 : (pw > 1.0 ? 1.0 : pw));
+  double power = pw < 0.0 ? 0.0 : (pw > 1.0 ? 1.0 : pw);
   cancel_charge(m, p);
   bool server = !heavy_stunned(m, p) && !m.pending(p);
   bool smoke = server && m.charge_item(p) == SMOKE && m.smoke_left(p) > 0;
@@ -73,8 +73,10 @@ void release_throw(M m, int p) {
   double eye[3], d[3];
   cam_pos(m, p, eye);
   cam_look(m, p, d);
-  float speed = (float)GRENADE_MIN_SPEED + (float)(GRENADE_MAX_SPEED - GRENADE_MIN_SPEED) * power;
+  // launch_velocity: direction.normalized() * lerpf(MIN, MAX, charge).
+  float speed = (float)(GRENADE_MIN_SPEED + (GRENADE_MAX_SPEED - GRENADE_MIN_SPEED) * power);
   float way[3] = {(float)d[0], (float)d[1], (float)d[2]};
+  float len = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
   if (!direction_ok(way, m.sync_yaw(p))) return;
   int g = smoke ? SMOKE_G : IMPULSE_G;
   if (smoke) set_smoke_left(m, p, m.smoke_left(p) - 1);
@@ -84,7 +86,7 @@ void release_throw(M m, int p) {
   float* gv = m.gren_vel(p, g);
   for (int i = 0; i < 3; i++) {
     gp[i] = (float)((float)eye[i] + (float)d[i] * (float)FORWARD_OFFSET);
-    gv[i] = (float)d[i] * speed;
+    gv[i] = way[i] / len * speed;
   }
   m.gren_age(p, g) = 0.0;
   m.gren_fly(p, g) = 1;

@@ -24,7 +24,7 @@ MOVE_GOTO, ACT_BUILD = 2, 3
 ACTS = ("none", "light", "heavy", "build", "bat throw", "smoke throw", "smoke drop", "impulse throw", "release")
 TERMS = ("advance", "push", "built_used", "utility", "smoke_sight", "hit", "stun", "ko", "suicide", "bat_hit",
          "point", "win", "builds", "ramps", "breaks", "abs_z", "height")
-SLOTS = 128
+SLOTS = 512  # builds are limited by bricks only: about 200 in the first minute, then slower
 
 
 def _sizes(lib):

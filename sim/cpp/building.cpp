@@ -326,10 +326,3 @@ void drag_build(M m, int p, i64 bits) {
 }
 
 }  // namespace irr
-
-// Test hook: where a press would build now. Flags: 1 found, 2 inferred.
-extern "C" __declspec(dllexport) int irr_test_placement(irr::Batch* b, int e, int p, int kind, float* cell) {
-  irr::Spot r = irr::placement_for(irr::M{b, e}, p, kind);
-  for (int i = 0; i < 3; i++) cell[i] = r.cell[i];
-  return (r.found ? 1 : 0) | (r.inferred ? 2 : 0);
-}

@@ -135,9 +135,3 @@ API void irr_memory_update(Batch* b, double seconds) {
 #pragma omp parallel for schedule(static)
   for (int e = 0; e < b->E; e++) memory_update(M{b, e}, seconds);
 }
-
-// Test hooks for parity checks against the Python sim.
-API double irr_test_piece_hit(Batch* b, int e, int s, const double* o, const double* d) {
-  return piece_hit(M{b, e}, s, o, d);
-}
-API void irr_test_build_ray(Batch* b, int e, int p) { update_build_ray(M{b, e}, p); }

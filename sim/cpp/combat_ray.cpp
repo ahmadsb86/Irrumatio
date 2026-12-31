@@ -90,14 +90,3 @@ bool ray_clear(M m, const double a[3], const double b[3]) {
 }
 
 }  // namespace irr
-
-// Test hook: player p's camera is inside some piece (where the game's rays
-// differ from the Python sim's).
-extern "C" __declspec(dllexport) int irr_test_cam_inside(irr::Batch* b, int e, int p) {
-  irr::M m{b, e};
-  double cam[3];
-  irr::cam_pos(m, p, cam);
-  for (int s = 0; s < b->P; s++)
-    if (irr::piece_contains(m, s, cam)) return 1;
-  return 0;
-}

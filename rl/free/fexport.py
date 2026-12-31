@@ -33,6 +33,7 @@ def export_policy(policy: FreePolicy) -> dict:
 
 def _snapshot(env: FreeEnv, e: int, probe: np.ndarray) -> dict:
     a = env.m.arrays()
+    quota = env.m.world.quota[e]
     f = lambda name, p: float(a[name][e, p])  # noqa: E731
     players = []
     for p in (0, 1):
@@ -40,7 +41,7 @@ def _snapshot(env: FreeEnv, e: int, probe: np.ndarray) -> dict:
         players.append({
             "pos": a["pos"][e, p].tolist(), "vel": a["vel"][e, p].tolist(),
             "yaw": f("yaw", p), "pitch": f("pitch", p), "on_floor": bool(a["on_floor"][e, p]),
-            "grounded": f("grounded", p), "health": f("health", p), "quota": int(a["w_quota"][e, p]),
+            "grounded": f("grounded", p), "health": f("health", p), "quota": int(quota[p]),
             "can_attack": bool(a["can_attack"][e, p]), "kb_timer": f("kb_timer", p),
             "respawn_left": f("respawn_left", p), "pending": bool(a["pending"][e, p]),
             "item": int(a["item"][e, p]), "stun_left": f("stun_left", p), "stun_heavy": bool(a["stun_heavy"][e, p]),
