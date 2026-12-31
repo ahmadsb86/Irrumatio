@@ -36,9 +36,12 @@ def to_python(env: NativeMacroEnv, pm: Match | None = None):
         pm = Match(env.E, "cpu", slots=nm.world.kind.shape[1], line=True)
     for name, a in nm.arrays().items():
         if name.startswith("w_"):
+            if not hasattr(pm.world, name[2:]):
+                continue
             setattr(pm.world, name[2:], torch.from_numpy(a.copy()).to(getattr(pm.world, name[2:]).dtype))
         elif not name.startswith("mem_") and hasattr(pm, name) and torch.is_tensor(getattr(pm, name)):
             setattr(pm, name, torch.from_numpy(a.copy()).to(getattr(pm, name).dtype))
+    pm.world.quota = nm.world.quota.to(pm.world.quota.dtype)
     mem = sight.Memory(pm)
     mem.pos, mem.vel = nm.mem_pos.clone(), nm.mem_vel.clone()
     mem.yaw, mem.age, mem.seen = nm.mem_yaw.clone(), nm.mem_age.clone(), nm.mem_seen.clone()

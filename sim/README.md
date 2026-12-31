@@ -3,41 +3,72 @@
 ## The compiled sim (sim/cpp, sim/native.py)
 
 The sim training uses: C++ on the CPU, one match per thread (OpenMP), the
-whole tick in one compiled call. It runs the game's own rules: the grid
-movement of `player/grid_body.gd` and `player_movement.gd` line for line,
-with the same float32 / float64 roundings, and the body's yaw as the game
-holds it (Node3D.rotate_y accumulating a float32 basis, the stored scale on
-`rotation.y = yaw`). Movement and respawns come out bit-exact against the game.
+whole tick in one compiled call. It plays the game as it is now: a match from
+its first buy to the third capture, with flags, mints, credits and bricks, build
+prices, the shop, teleports, walls and wall runs, slides, bunny hops, impulse
+flights, drag building, buffered swings and spawn protection. It is a line for
+line port with the game's float32 / float64 roundings, and the body's yaw as the
+game holds it (Node3D.rotate_y accumulating a float32 basis).
 
 ```
-python -m sim.native                                   # build (MSYS2 UCRT g++; also automatic)
-python -m sim.roundtrip --clips 48 --seconds 6 --both  # compiled sim vs the real game
-python -m sim.bench --native --envs 1024 4096          # throughput
+python -m sim.native                                  # build (MSYS2 UCRT g++; also automatic)
+python -m sim.roundtrip                               # the sim against the real game
+python -m sim.roundtrip --kinds fight walls --clips 20 --seed 5
+python -m sim.bench --native --envs 1024 4096         # throughput
 ```
+
+`NativeMatch(envs)` is a real match. `respawn_delay` and `buy_time` are the
+game's two waits (0 now). `slots` is how many pieces fit: builds are limited by
+bricks only, so give 512 or more (`near_overflow` counts pieces that didn't fit).
+`line=True` is the old line with the full loadout and free builds, for the old
+macro bot, which also calls `set_bhop(False)`.
 
 State lives in numpy arrays shared with the C++ (`IRR_FIELDS` in
 `sim/cpp/irr.h`); `NativeMatch` shows them with `Match`'s field names as CPU
 torch tensors, so code written for `Match` reads it unchanged. Writing `yaw`
 from Python resets the body's basis like `rotation.y = yaw`; writing world
-slots directly needs `m.world.reindex()`. `roundtrip --torch` runs the old
-PyTorch sim below (move_and_slide physics, no longer what the game does).
+slots directly needs `m.world.reindex()`.
+
+### The round trip
+
+`scenarios.py` makes the clips: small scripted players play each part of the
+game in the sim, and their key presses are kept. The game replays them headless
+(`replay/`), and every tick is compared: both bodies, flags, mints, purses,
+items, timers, pieces with their builders, clouds and teleports. Counted things
+must be equal and positions within a millimetre. It prints how often each thing
+happened, so a mechanic no clip reaches shows up. `--replay N` plays clip N of
+the same list again with more detail. A new rule needs its field in
+`ReplayRecorder` and `NativeMatch.rows`, and a clip that uses it.
+
+What it can't show, since a replay is one process with no network:
+
+- The sim is a match without ping, with one drawn frame per physics tick. In real
+  play, a click lands between ticks and a joined player's requests arrive late.
+- An open shop screen blocks the other keys in the game; the sim lets a player buy
+  and move in the same tick.
+- Things thrown leave with a last-digit rounding difference (about 0.0001 mm).
+  Every hit in a long fight can grow it, up to about a millimetre in a minute.
 
 | File | What |
 |---|---|
 | irr.h | constants, the state layout, every part's functions |
-| world.cpp | piece slots, cell index, registry order, build points |
-| grid_body.cpp, movement.cpp | GridBody and PlayerMovement, the yaw basis |
+| world.cpp | piece slots, cell index, registry order |
+| grid_body.cpp, movement.cpp, jump_assist.cpp, walls.cpp | GridBody, PlayerMovement and its parts, the walls, the yaw basis |
 | geom.cpp | camera, piece and player ray casts |
-| building*.cpp, combat*.cpp, bat*.cpp | placement, swings, bat throws |
+| building*.cpp, combat*.cpp, bat.cpp | placement, swings, bat throws |
+| hand.cpp | items in hand, the shop, build prices, what a life starts with |
+| flags.cpp | flags, captures, mints, a match's start and end |
+| teleport.cpp | placing, picking up, links, stepping through |
 | items.cpp, sight.cpp | grenades and clouds, line of sight and memory |
 | match.cpp, api.cpp | the tick, the C interface |
-| rl/ | the macro bot's planner, walk graph, pilot and observation |
+| rl/, fb/ | the macro bot's and the free bot's planners and observations |
 
 ## The PyTorch sim (old)
 
+It plays the rules of December 16 and is no longer compared with the game.
+
 A batched PyTorch copy of an Irrumatio match: thousands of matches step at
-once on the GPU (or CPU). It's checked against the real game by round trips:
-the same inputs are replayed in Godot and every tick is compared.
+once on the GPU (or CPU).
 
 ## What it covers
 
@@ -66,14 +97,8 @@ Left out: bat throwing, fists, bunny-hop, slide, drift.
 From the repo root:
 
 ```
-python -m sim.roundtrip --clips 48 --seconds 5 --both   # sim vs real game
 python -m sim.bench --envs 4096 16384                   # throughput
 ```
-
-`roundtrip` makes random input clips, runs them in the sim, replays them in
-the game (`Summer.exe --headless --fixed-fps 165 ... -- --replay=CLIP
---replay-out=OUT`, see `replay/`), and prints the first differing tick of each
-clip. Discrete state must match exactly; positions within 2 cm.
 
 ## Known differences
 
@@ -94,8 +119,7 @@ clip. Discrete state must match exactly; positions within 2 cm.
 `Match(envs, device="cuda")`, then `fast.enable()` to fuse the contact
 kernels with Triton (`pip install "triton-windows<3.8"`; the first steps
 compile for about a minute). On an RTX 3060, 16k envs run about 108k env-steps/s
-(650 matches at real-time speed); unfused about 35k. Add `--device cuda
---compile` to `roundtrip` and `--compile` to `bench`. `graph.GraphStep`
+(650 matches at real-time speed); unfused about 35k. Add `--compile` to `bench`. `graph.GraphStep`
 replays a step as one CUDA graph with identical results, but doesn't help yet.
 
 ## Files
@@ -112,6 +136,6 @@ replays a step as one CUDA graph with identical results, but doesn't help yet.
 | items.py | grenades: charge, throw, flight, clouds, impulse blast |
 | sight.py | line of sight (builds, smoke) and the last-seen memory |
 | match.py, match_actions.py | the tick: inputs, physics, score, timers |
-| replay_io.py, roundtrip.py | clips, running the game, comparing |
+| replay_io.py, scenarios.py, roundtrip.py | clips, running the game, comparing (compiled sim) |
 | fast.py, graph.py | kernel fusion, CUDA graph step |
 | consts.py, bench.py | cached constants, benchmark |
