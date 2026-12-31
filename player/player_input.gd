@@ -213,7 +213,7 @@ func _try_swing(heavy: bool) -> void:
 		return
 	if _can_attack:
 		_swing(heavy)
-	elif player.movement.bhop_enabled and _cooldown_ends_ms - Time.get_ticks_msec() <= int(SWING_BUFFER * 1000.0):
+	elif player.movement.bhop_enabled and _cooldown_ends_ms - ReplayClock.now_ms() <= int(SWING_BUFFER * 1000.0):
 		# Not for replays and bots (they turn bhop_enabled off): the simulator loses these clicks.
 		_swing_kept = true
 		_kept_heavy = heavy
@@ -237,7 +237,7 @@ func _swing(heavy: bool) -> void:
 	_swing_kept = false
 	last_attack_ms = Time.get_ticks_msec()
 	last_attack_heavy = heavy
-	_cooldown_ends_ms = last_attack_ms + int(AttackRules.cooldown(heavy) * 1000.0)
+	_cooldown_ends_ms = ReplayClock.now_ms() + int(AttackRules.cooldown(heavy) * 1000.0)
 	player.perform_attack_attempt(heavy)
 	await player.get_tree().create_timer(AttackRules.cooldown(heavy)).timeout
 	_can_attack = true

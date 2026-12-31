@@ -1,42 +1,39 @@
-"""Round trips: random inputs through the simulator and the real game, then
-compare the two, tick by tick.
+"""Round trips: the same inputs through the compiled simulator and the real
+game, compared tick by tick.
 
-    python -m sim.roundtrip --clips 40 --seconds 6 [--both] [--seed 1]
+    python -m sim.roundtrip                       # some of every kind
+    python -m sim.roundtrip --kinds fight walls --clips 20 --seed 5
+    python -m sim.roundtrip --replay 7 --kinds fight   # that clip again, with details
 
-Each clip starts from a fresh match (optionally with extra pieces and moved
-players), plays random but purposeful inputs, and must give the same state:
-  - positions within POS_TOL (2 cm), and the rest of the continuous state
-    within its own tolerance;
-  - discrete state exactly: on floor, health, points, respawn, held item,
-    swing ready, and the set of pieces with their owners.
-A clip passes when no tick breaks a rule. Slams use the same rule in both
-(sim/combat.py `slams`, player/slam_rule.gd); a health mismatch after a sim
-slam is flagged, to point at that rule first.
+The clips come from sim/scenarios.py (a real match, one kind per part of the
+game) and random_clip here (the old line). A clip passes when, on every tick, the
+continuous state is within TOLERANCES and everything else is exactly equal: health,
+flags, mints, purses, items, pieces with their builders, clouds and teleports.
 """
 
 import argparse
+import collections
 import math
 import time
 from pathlib import Path
 
 import numpy as np
-import torch
 
 from . import config as C
-from .match import Match
-from .replay_io import FIELDS, Clip, run_clips
+from . import scenarios
+from .native import NativeMatch
+from .replay_io import FIELDS, MATCH_FIELDS, Clip, run_clips
 
-POS_TOL = 0.02
+POS_TOL = 0.001  # a millimetre
 SETTLE = 2  # ticks at a clip's start without presses
 TOLERANCES = {
-    "x": POS_TOL, "y": POS_TOL, "z": POS_TOL,
-    "vx": 0.05, "vy": 0.05, "vz": 0.05,
-    "yaw": 1e-3, "pitch": 1e-3, "fov": 0.05,
-    "respawn_left": 1e-6, "knockback_timer": 1e-6, "grounded_time": 1e-6,
-    "stun_left": 1e-6, "charge": 1e-6,
+    "x": POS_TOL, "y": POS_TOL, "z": POS_TOL, "vx": 0.005, "vy": 0.005, "vz": 0.005,
+    "yaw": 1e-4, "pitch": 1e-4, "fov": 0.005,
+    "bat_x": 0.005, "bat_y": 0.005, "bat_z": 0.005, "smoke_x": 0.005, "smoke_y": 0.005, "smoke_z": 0.005,
+    "impulse_x": 0.005, "impulse_y": 0.005, "impulse_z": 0.005,
 }
-EXACT = ["on_floor", "health", "points", "respawn_pending", "build_equipped", "can_attack",
-         "heavy_stunned", "item", "smoke_left", "impulse_left"]
+OTHERS = 1e-6  # timers and everything counted
+LIMITS = np.array([TOLERANCES.get(f, OTHERS) for f in FIELDS])
 
 
 def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
@@ -104,200 +101,145 @@ def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
     return Clip(bits=bits, dyaw=dyaw, dpitch=dpitch, starts=starts, pieces=pieces)
 
 
-def simulate(clips: list, device: str = "cpu"):
-    """Runs every clip in one batched Match (one environment per clip).
-    Returns rows (N, T, 2, F), piece sets per tick and slam flags (N, T, 2)."""
-    n = len(clips)
-    T = clips[0].ticks
-    m = Match(n, device=device, line=True)  # replays start on the old line
-    for i, c in enumerate(clips):
-        m.apply_start(i, c.starts, c.pieces)
-    bits = torch.tensor(np.stack([c.bits for c in clips], 1), device=m.device)
-    dyaw = torch.tensor(np.stack([c.dyaw for c in clips], 1), dtype=torch.float32, device=m.device)
-    dpitch = torch.tensor(np.stack([c.dpitch for c in clips], 1), dtype=torch.float32, device=m.device)
-    rows = []
-    pieces = []
-    slams = []
-    clouds = []
-    for t in range(T):
-        before = m.slams.clone()
-        m.step(bits[t], dyaw[t], dpitch[t])
-        rows.append(m.rows().cpu().numpy())
-        pieces.append(_piece_sets(m))
-        clouds.append(_cloud_sets(m))
-        slams.append((m.slams != before).cpu().numpy())
-        m.run_timers()
-    print(f"sim events: hits {int(m.hits.sum())}, slams {int(m.slams.sum())}, deaths {int(m.deaths.sum())}, falls {int(m.falls.sum())}")
-    return np.stack(rows, 1), pieces, np.stack(slams, 1), clouds
+def record(kinds: list, seed: int, line: int, seconds: float):
+    """The clips and what the sim did in each: (clips, runs)."""
+    runs = [collections.defaultdict(list) for _ in kinds]
+    totals = collections.Counter()
+
+    def watch(m, i, t):
+        r = runs[i]
+        r["ticks"].append(m.rows()[0])
+        r["match"].append(m.match_rows()[0])
+        version = (int(m.w_version[0]), m.arrays()["w_damaged"][0].sum())
+        if r["version"] != version:
+            r["version"] = version
+            r["last"] = pieces_of(m)
+        r["pieces"].append(r["last"])
+        r["clouds"].append(clouds_of(m))
+        r["teleports"].append(teleports_of(m))
+        r["counts"] = {k: int(m.arrays()[k][0].sum()) for k in ("hits", "deaths", "falls", "builds", "breaks", "points")}
+
+    clips = scenarios.play(kinds, seed, watch)
+    for i in range(line):
+        clip = random_clip(np.random.default_rng([seed, 1000 + i]), int(seconds * C.TICKS_PER_SECOND), True)
+        clips.append(clip)
+        runs.append(collections.defaultdict(list))
+        m = NativeMatch(1, slots=1024, threads=1, line=True)
+        m.set_bhop(False)
+        m.apply_start(0, clip.starts, clip.pieces)
+        for t in range(clip.ticks):
+            m.step(clip.bits[t : t + 1], clip.dyaw[t : t + 1], clip.dpitch[t : t + 1])
+            watch(m, len(clips) - 1, t)
+            m.run_timers()
+    for r in runs:
+        totals.update(r["counts"])
+    print("in the sim: " + ", ".join(f"{k} {v}" for k, v in totals.items()))
+    return clips, runs
 
 
-def simulate_native(clips: list):
-    """simulate() on the compiled sim (sim/native.py): same outputs."""
-    from .native import NativeMatch
-
-    n = len(clips)
-    T = clips[0].ticks
-    m = NativeMatch(n, line=True)  # replays start on the old line
-    for i, c in enumerate(clips):
-        m.apply_start(i, c.starts, c.pieces)
-    bits = np.stack([c.bits for c in clips], 1).astype(np.int64)
-    dyaw = np.stack([c.dyaw for c in clips], 1).astype(np.float64)
-    dpitch = np.stack([c.dpitch for c in clips], 1).astype(np.float64)
-    rows, pieces, slams, clouds = [], [], [], []
-    for t in range(T):
-        before = m.slams.clone()
-        m.step(bits[t], dyaw[t], dpitch[t])
-        rows.append(m.rows().numpy().copy())
-        pieces.append(_piece_sets(m))
-        clouds.append(_cloud_sets(m))
-        slams.append((m.slams != before).numpy())
-        m.run_timers()
-    print(f"sim events: hits {int(m.hits.sum())}, slams {int(m.slams.sum())}, deaths {int(m.deaths.sum())}, falls {int(m.falls.sum())}")
-    return np.stack(rows, 1), pieces, np.stack(slams, 1), clouds
+def pieces_of(m: NativeMatch) -> frozenset:
+    a = m.arrays()
+    out = set()
+    for j in np.nonzero(a["w_kind"][0])[0]:
+        kind = "floor"
+        if a["w_kind"][0, j] == C.RAMP:
+            dx, dz = C.AXES[a["w_rdir"][0, j]]
+            kind = f"ramp:{dx},0,{dz}"
+        out.add((*(int(v) for v in a["w_cell"][0, j]), kind, int(a["w_owner"][0, j]), int(a["w_damaged"][0, j])))
+    return frozenset(out)
 
 
-def max_gaps(rows, games, players) -> dict:
-    """Largest |sim - game| per field over every clip and tick (how exact it is)."""
-    out = {}
-    for i, game in enumerate(games):
-        if game is None:
-            continue
-        g = game["ticks"]
-        s = rows[i][: g.shape[0]][:, list(players)]
-        d = np.abs(s - g[:, list(players)]).reshape(-1, len(FIELDS)).max(0)
-        for k, name in enumerate(FIELDS):
-            out[name] = max(out.get(name, 0.0), float(d[k]))
-    return out
+def clouds_of(m: NativeMatch) -> tuple:
+    a = m.arrays()
+    return tuple(sorted(tuple(int(v) for v in a["cloud_base"][0, k]) for k in np.nonzero(a["cloud_on"][0])[0]))
 
 
-def _cloud_sets(m: Match) -> list:
-    """Each env's live smoke clouds, as a sorted list of landing cells (duplicates kept)."""
-    base, on = m.cloud_base.cpu().numpy(), m.cloud_on.cpu().numpy()
-    return [tuple(sorted(tuple(int(v) for v in base[e, k]) for k in np.nonzero(on[e])[0])) for e in range(m.E)]
+def teleports_of(m: NativeMatch) -> tuple:
+    a = m.arrays()
+    placed = [i for i in range(12) if a["tp_state"][0, i] == 2]
+    placed.sort(key=lambda i: a["tp_id"][0, i])
+    cells = a["tp_cell"][0].reshape(12, 3)
+    return tuple((*(int(v) for v in cells[i]), int(a["tp_kind"][0, i]), int(a["tp_owner"][0, i])) for i in placed)
 
 
-def _piece_sets(m: Match) -> list:
-    w = m.world
-    cell, kind, rdir, owner, damaged = (x.cpu().numpy() for x in (w.cell, w.kind, w.rdir, w.owner, w.damaged))
+def from_log(log: list, ticks: int, make, empty) -> list:
+    """The game's log of changes as one entry per tick."""
+    changes = {e["tick"]: make(tuple(c) for c in e["cells"]) for e in log}
     out = []
-    for e in range(m.E):
-        s = set()
-        for j in np.nonzero(kind[e])[0]:
-            x, y, z = (int(v) for v in cell[e, j])
-            if kind[e, j] == C.FLOOR:
-                t = "floor"
-            else:
-                dx, dz = C.AXES[rdir[e, j]]
-                t = f"ramp:{dx},0,{dz}"
-            s.add((x, y, z, t, int(owner[e, j]), int(damaged[e, j])))
-        out.append(frozenset(s))
-    return out
-
-
-def _game_piece_sets(log: list, ticks: int) -> list:
-    out = []
-    current = frozenset()
-    events = {e["tick"]: frozenset(tuple(c) for c in e["cells"]) for e in log}
     for t in range(ticks):
-        current = events.get(t, current)
-        out.append(current)
+        empty = changes.get(t, empty)
+        out.append(empty)
     return out
 
 
-def _game_cloud_sets(log: list, ticks: int) -> list:
-    out = []
-    current = ()
-    events = {e["tick"]: tuple(sorted(tuple(c) for c in e["cells"])) for e in log}
-    for t in range(ticks):
-        current = events.get(t, current)
-        out.append(current)
-    return out
-
-
-def compare(sim_rows, sim_pieces, sim_slams, game, players, sim_clouds=None) -> dict:
-    """First disagreement of one clip: {"ok", "tick", "what", "worst_pos"}."""
+def differences(run, game) -> tuple:
+    """(ticks compared, [(tick, what)] of the first tick that differs, largest gaps)."""
     g = game["ticks"]
-    gp = _game_piece_sets(game["pieces"], g.shape[0])
-    gc = _game_cloud_sets(game.get("clouds", []), g.shape[0])
-    worst = 0.0
-    for t in range(g.shape[0]):
-        for p in players:
-            s, r = sim_rows[t, p], g[t, p]
-            d = np.abs(s[:3] - r[:3]).max()
-            worst = max(worst, float(d))
-            for name, tol in TOLERANCES.items():
-                i = FIELDS.index(name)
-                diff = abs(s[i] - r[i])
-                if name == "yaw":
-                    diff = abs((s[i] - r[i] + math.pi) % (2 * math.pi) - math.pi)
-                if diff > tol:
-                    edge = name == "grounded_time" and d < 0.002 and s[FIELDS.index("on_floor")] != r[FIELDS.index("on_floor")]
-                    note = " (edge contact noise)" if edge else ""
-                    return {"ok": False, "tick": t, "what": f"p{p + 1} {name}: sim {s[i]:.4f} game {r[i]:.4f}{note}", "worst_pos": worst, "edge": edge}
-            for name in EXACT:
-                i = FIELDS.index(name)
-                if abs(s[i] - r[i]) > 1e-4:
-                    slam = name == "health" and sim_slams[: t + 1, 1 - p].any()
-                    # Godot finds contacts with GJK, whose tolerance moves the body
-                    # a fraction of a mm; at a piece edge that can flip on_floor a
-                    # tick early or late. The sim cannot follow that noise.
-                    edge = name == "on_floor" and d < 0.002
-                    what = f"p{p + 1} {name}: sim {s[i]:g} game {r[i]:g}" + (" (after a sim slam)" if slam else "") + (" (edge contact noise)" if edge else "")
-                    return {"ok": False, "tick": t, "what": what, "worst_pos": worst, "slam": slam, "edge": edge}
-        if sim_pieces[t] != gp[t]:
-            extra = sorted(sim_pieces[t] - gp[t])
-            missing = sorted(gp[t] - sim_pieces[t])
-            return {"ok": False, "tick": t, "what": f"pieces: sim only {extra}, game only {missing}", "worst_pos": worst}
-        if sim_clouds is not None and sim_clouds[t] != gc[t]:
-            return {"ok": False, "tick": t, "what": f"clouds: sim {sim_clouds[t]} game {gc[t]}", "worst_pos": worst}
-    return {"ok": True, "tick": None, "what": "", "worst_pos": worst}
+    T = g.shape[0]
+    s = np.stack(run["ticks"][:T])
+    gap = np.abs(s - g)
+    yaw = FIELDS.index("yaw")
+    gap[..., yaw] = np.abs((s[..., yaw] - g[..., yaw] + math.pi) % (2 * math.pi) - math.pi)
+    sm, gm = np.stack(run["match"][:T]), game["match"]
+    if not run["with_match"]:  # the old line has no mints
+        mints = [i for i, f in enumerate(MATCH_FIELDS) if f.startswith(("mint", "clock"))]
+        gm[:, mints] = sm[:, mints]
+    mgap = np.abs(sm - gm)
+    found = collections.defaultdict(list)
+    for t, p, f in np.argwhere(gap > LIMITS)[:400]:
+        found[int(t)].append(f"p{p + 1} {FIELDS[f]}: sim {s[t, p, f]:.5g} game {g[t, p, f]:.5g}")
+    for t, f in np.argwhere(mgap > OTHERS)[:400]:
+        found[int(t)].append(f"{MATCH_FIELDS[f]}: sim {sm[t, f]:.5g} game {gm[t, f]:.5g}")
+    for name, make, empty in (("pieces", frozenset, frozenset()), ("teleports", tuple, ()), ("clouds", lambda c: tuple(sorted(c)), ())):
+        theirs = from_log(game[name], T, make, empty)
+        for t in range(T):
+            if run[name][t] != theirs[t]:
+                a, b = set(run[name][t]), set(theirs[t])
+                found[t].append(f"{name}: sim only {sorted(a - b)[:4]}, game only {sorted(b - a)[:4]}")
+                break
+    if not found:
+        return T, None, [], gap.max((0, 1))
+    first = min(found)
+    return T, first, found[first], gap[:first].max((0, 1)) if first else np.zeros(len(FIELDS))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--clips", type=int, default=20)
-    ap.add_argument("--seconds", type=float, default=6.0)
+    ap.add_argument("--kinds", nargs="*", default=[*scenarios.KINDS, "line"], help="which kinds of clip")
+    ap.add_argument("--clips", type=int, default=6, help="of each kind")
+    ap.add_argument("--seconds", type=float, default=6.0, help="of a clip on the old line")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--both", action="store_true", help="both players act (needs the replay ownership flag)")
     ap.add_argument("--parallel", type=int, default=8)
-    ap.add_argument("--device", default="cpu", help="cpu or cuda")
-    ap.add_argument("--compile", action="store_true", help="fuse the hot kernels (sim/fast.py, needs Triton)")
-    ap.add_argument("--moves-only", action="store_true", help="only movement keys and looking (no presses)")
-    ap.add_argument("--torch", action="store_true", help="the old PyTorch sim (move_and_slide physics) instead of the compiled one")
+    ap.add_argument("--replay", type=int, default=None, help="only this clip (its number in the list), with details")
     ap.add_argument("--work", default=str(Path(__file__).resolve().parent / "runs" / "roundtrip"))
     args = ap.parse_args()
-    rng = np.random.default_rng(args.seed)
-    ticks = int(args.seconds * C.TICKS_PER_SECOND)
-    clips = [random_clip(rng, ticks, args.both) for _ in range(args.clips)]
-    if args.moves_only:
-        for c in clips:
-            c.bits &= 31
-    t0 = time.time()
-    if args.compile:
-        from . import fast
-
-        fast.enable()
-    rows, pieces, slams, clouds = simulate(clips, args.device) if args.torch else simulate_native(clips)
-    t1 = time.time()
+    kinds = [k for k in args.kinds if k != "line" for _ in range(args.clips)]
+    start = time.time()
+    clips, runs = record(kinds, args.seed, args.clips if "line" in args.kinds else 0, args.seconds)
+    if args.replay is not None:
+        clips, runs = [clips[args.replay]], [runs[args.replay]]
+    middle = time.time()
     games = run_clips(clips, Path(args.work), args.parallel)
-    t2 = time.time()
-    players = (0, 1) if args.both else (0,)
-    passed = 0
-    noise = 0
-    for i, game in enumerate(games):
+    print(f"sim {middle - start:.0f} s, game {time.time() - middle:.0f} s")
+    score = collections.defaultdict(lambda: [0, 0, 0])
+    worst = np.zeros(len(FIELDS))
+    for i, (clip, run, game) in enumerate(zip(clips, runs, games)):
+        row = score[clip.name]
+        row[1] += 1
         if game is None:
-            print(f"clip {i}: the game run failed (see {args.work}/log_{i:04d}.txt)")
+            print(f"clip {i} {clip.name}: the game run failed (see {args.work}/log_{i:04d}.txt)")
             continue
-        sim_pieces = [pieces[t][i] for t in range(ticks)]
-        r = compare(rows[i], sim_pieces, slams[i], game, players, [clouds[t][i] for t in range(ticks)])
-        passed += r["ok"]
-        noise += r.get("edge", False)
-        status = "ok  " if r["ok"] else "FAIL"
-        detail = "" if r["ok"] else f" at tick {r['tick']}: {r['what']}"
-        print(f"clip {i:3d} {status} worst position gap {r['worst_pos'] * 100:.2f} cm{detail}")
-    gaps = max_gaps(rows, games, players)
-    print("largest gaps: " + ", ".join(f"{k} {v:.2g}" for k, v in gaps.items() if v > 0))
-    print(f"{passed}/{len(clips)} clips match, {noise} more differ only by edge contact noise. sim {t1 - t0:.1f} s, game {t2 - t1:.1f} s")
+        run["with_match"] = clip.match
+        ticks, first, what, gaps = differences(run, game)
+        row[0] += first is None
+        row[2] += ticks if first is None else first
+        worst = np.maximum(worst, gaps)
+        if first is not None:
+            print(f"clip {i} {clip.name} differs at tick {first} of {ticks}: " + "; ".join(what[: 12 if args.replay is not None else 4]))
+    print("largest gaps while matching: " + ", ".join(f"{f} {v:.2g}" for f, v in zip(FIELDS, worst) if v > 0))
+    for name, (ok, n, ticks) in score.items():
+        print(f"{name:9s} {ok}/{n} clips match, {ticks} ticks")
+    print(f"{sum(v[0] for v in score.values())}/{sum(v[1] for v in score.values())} clips match")
 
 
 if __name__ == "__main__":

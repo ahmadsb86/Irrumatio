@@ -12,6 +12,8 @@ var scripted := false
 var held_keys: Dictionary = {}
 ## Replay only: input actions (StringName) held this tick, as dictionary keys.
 var held_actions: Dictionary = {}
+## Replay only: mouse buttons (MouseButton) held this tick, as dictionary keys.
+var held_buttons: Dictionary = {}
 
 
 func key(code: Key) -> bool:
@@ -24,3 +26,9 @@ func action(action_name: StringName) -> bool:
 	if scripted:
 		return held_actions.has(action_name)
 	return Input.is_action_pressed(action_name)
+
+
+func button(index: MouseButton) -> bool:
+	if scripted:
+		return held_buttons.has(index)
+	return Input.is_mouse_button_pressed(index)

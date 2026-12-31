@@ -68,7 +68,7 @@ func placement_to_build(kind: String, dragging := false) -> Dictionary:
 	_sent_eye = build_ray.global_transform
 	if not p.is_empty():
 		var type := FLOOR if kind == FLOOR else BuildWorld.ramp_type(p.dir)
-		_pending[p.pos] = [type, Time.get_ticks_msec() + int(PENDING_TIME * 1000.0)]
+		_pending[p.pos] = [type, ReplayClock.now_ms() + int(PENDING_TIME * 1000.0)]
 	return p
 
 
@@ -113,7 +113,7 @@ func pieces() -> Dictionary:
 
 func _forget_answered() -> void:
 	for cell: Vector3 in _pending.keys():
-		if player.building_registry.has(cell) or Time.get_ticks_msec() > _pending[cell][1]:
+		if player.building_registry.has(cell) or ReplayClock.now_ms() > _pending[cell][1]:
 			_pending.erase(cell)
 
 
@@ -203,7 +203,7 @@ func _held_kind(build_tool_held: bool) -> String:
 
 func _click_is_held() -> bool:
 	if clicked == RAMP:
-		return Input.is_mouse_button_pressed(PlayerInput.HEAVY_BUTTON)
+		return player.movement.keys.button(PlayerInput.HEAVY_BUTTON)
 	return clicked == FLOOR and player.movement.keys.action("attack")
 
 

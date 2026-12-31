@@ -12,6 +12,10 @@ extends RefCounted
 ##   pieces:  optional extra pieces on top of the starting line,
 ##            [[x, y, z, "floor" | "ramp:dx,0,dz"], ...]
 ##   actions: per player, per tick: [bits, yaw_change, pitch_change] (radians)
+##   match:   true for a real match (arena, flags, mints, shop) instead of the old
+##            line with the full loadout; then also respawn_delay and buy_time (s)
+##   events:  [{tick, kind, ...}]: changes made just before that tick's inputs, to
+##            set up a situation (ReplayDriver._apply_event)
 
 ## Held this tick.
 const BIT_FORWARD := 1
@@ -35,9 +39,39 @@ const BIT_EQUIP_IMPULSE := 8192
 const BIT_THROW := 16384
 ## The throw key (F) let go: throws the bat being charged.
 const BIT_THROW_RELEASE := 32768
-## The items as the sim and the bots number them: one build tool, no teleports.
+## Buttons that stay down: the floor and ramp buttons, left and right click.
+const BIT_HOLD_FLOOR := 1 << 16
+const BIT_HOLD_RAMP := 1 << 17
+const BIT_HOLD_LEFT := 1 << 18
+const BIT_HOLD_RIGHT := 1 << 19
+## Ctrl, held.
+const BIT_SLIDE := 1 << 20
+const BIT_EQUIP_CROSS := 1 << 21
+const BIT_EQUIP_ORTHO := 1 << 22
+const BIT_EQUIP_ZONE := 1 << 23
+const BIT_WHEEL_DOWN := 1 << 24
+const BIT_WHEEL_UP := 1 << 25
+## One bit for each of GOODS from here on: bought, or given back, this tick.
+const BUY_SHIFT := 26
+const REFUND_SHIFT := 33
+const GOODS: Array[String] = [
+	HeldItems.BAT,
+	ShopRules.SLIDE,
+	HeldItems.IMPULSE,
+	HeldItems.SMOKE,
+	HeldItems.CROSS,
+	HeldItems.ORTHO,
+	HeldItems.ZONE
+]
+## The items as the sim and the bots number them.
 const ITEM_NUMBERS: Dictionary[String, int] = {
-	HeldItems.BAT: 0, HeldItems.BUILD: 1, HeldItems.SMOKE: 2, HeldItems.IMPULSE: 3
+	HeldItems.BAT: 0,
+	HeldItems.BUILD: 1,
+	HeldItems.SMOKE: 2,
+	HeldItems.IMPULSE: 3,
+	HeldItems.CROSS: 4,
+	HeldItems.ORTHO: 5,
+	HeldItems.ZONE: 6
 }
 
 var ticks := 0
@@ -47,6 +81,12 @@ var starts: Array[Dictionary] = []
 var pieces: Dictionary = {}
 ## actions[player][tick] = [bits, yaw_change, pitch_change].
 var actions: Array[Array] = []
+## A real match, not the old line; how long its respawns and its start wait.
+var is_match := false
+var respawn_delay := 0.0
+var buy_time := 0.0
+## events[tick] = the changes made before that tick's inputs.
+var events: Dictionary[int, Array] = {}
 
 
 ## Reads a clip file; returns null (and prints why) when it can't.
@@ -73,6 +113,14 @@ static func load_file(path: String) -> ReplayClip:
 		clip.pieces[Vector3(a[0], a[1], a[2])] = String(a[3])
 	for per_player: Variant in d.get("actions", []):
 		clip.actions.append(per_player as Array)
+	clip.is_match = bool(d.get("match", false))
+	clip.respawn_delay = float(d.get("respawn_delay", 0.0))
+	clip.buy_time = float(d.get("buy_time", 0.0))
+	for entry: Variant in d.get("events", []):
+		var at := int((entry as Dictionary)["tick"])
+		if not clip.events.has(at):
+			clip.events[at] = []
+		clip.events[at].append(entry)
 	return clip
 
 

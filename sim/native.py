@@ -7,7 +7,7 @@
 The state lives in numpy arrays shared with the C++ code (no copies). Every
 field has Match's name (sim/match.py) and reads as a CPU torch tensor; a field
 set with `m.pos = t` copies into the shared array. `m.world` has World's
-fields (cell, kind, rdir, owner, seq, quota, damaged) plus add / remove.
+fields (cell, kind, rdir, owner, seq, damaged) plus add / remove and `quota`.
 
 The library builds itself with the MSYS2 UCRT g++ the first time (or when a
 source changed): `python -m sim.native` builds it on its own.
@@ -70,7 +70,7 @@ def load(path: Path = OUT) -> ctypes.CDLL:
             "irr_set_rules": [P, I, D, D], "irr_reindex": [P], "irr_reset": [P, P], "irr_run": [P, I, P, P, P, L],
             "irr_step_only": [P, P, P, P], "irr_run_timers": [P],
             "irr_world_add": [P, P, P, P, P, P, P], "irr_world_remove": [P, P, P, P, P],
-            "irr_visible": [P, P], "irr_memory_reset": [P, P], "irr_memory_update": [P, D],
+            "irr_visible": [P, P], "irr_purse": [P, P], "irr_memory_reset": [P, P], "irr_memory_update": [P, D],
         }.items():
             getattr(lib, name).argtypes = args
             getattr(lib, name).restype = None
@@ -141,6 +141,14 @@ class NativeWorld(_Fields):
         c = self.cell.float()
         drop = torch.where(self.kind == C.RAMP, 0.55, 0.05)
         return c - torch.stack([torch.zeros_like(drop), drop, torch.zeros_like(drop)], -1)
+
+    @property
+    def quota(self) -> torch.Tensor:
+        """(E, 2) builds each player can pay for now, at most C.PLAYER_SHARE (what the bots read)."""
+        m = object.__getattribute__(self, "_m")
+        out = np.zeros((m.E, 2), dtype=np.int64)
+        m.lib.irr_purse(m.h, _ptr(out))
+        return torch.from_numpy(out)
 
     def reindex(self) -> None:
         """After writing slots directly (cell / kind / ...): rebuild the lookups."""
@@ -265,21 +273,34 @@ class NativeMatch(_Fields):
         self.lib.irr_visible(self.h, _ptr(out))
         return torch.from_numpy(out.astype(bool))
 
-    def rows(self) -> torch.Tensor:
-        """(E, 2, 24) the state in ReplayRecorder.FIELDS order (Match.rows)."""
-        f = lambda t: t.float()  # noqa: E731
-        pos, vel = self.pos, self.vel
-        return torch.stack(
-            [
-                pos[..., 0], pos[..., 1], pos[..., 2], vel[..., 0], vel[..., 1], vel[..., 2],
-                self.yaw, self.pitch, f(self.on_floor), self.health, f(self.points),
-                f(self.respawn_left), f(self.pending), self.fov, f(self.build_equipped),
-                f(self.kb_timer), f(self.grounded), f(self.can_attack),
-                f(self.stun_left), f(self.stun_heavy.bool() & (self.stun_left > 0)), f(self.item),
-                f(self.smoke_left), f(self.impulse_left), f(self.charge_time.clamp(min=-1.0)),
-            ],
-            -1,
-        )
+    def rows(self) -> np.ndarray:
+        """(E, 2, F) float64: the state in replay_io.FIELDS order."""
+        a = self._arrays
+        E = self.E
+        thrown = []
+        for fly, at in ((a["bat_fly"], a["bat_pos"]), (a["gren_fly"][:, :, 0], a["gren_pos"][:, :, 0]),
+                        (a["gren_fly"][:, :, 1], a["gren_pos"][:, :, 1])):
+            on = fly.astype(bool)
+            thrown += [on, *(np.where(on, at[..., k], 0.0) for k in range(3))]
+        cols = [
+            *(a["pos"][..., k] for k in range(3)), *(a["vel"][..., k] for k in range(3)),
+            a["yaw"], a["pitch"], a["on_floor"], a["health"], a["points"],
+            a["respawn_left"], a["pending"], a["fov"], a["item"] == C.BUILD, a["kb_timer"], a["grounded"],
+            a["can_attack"], a["stun_left"], a["stun_heavy"].astype(bool) & (a["stun_left"] > 0), a["item"],
+            a["smoke_left"], a["impulse_left"], np.maximum(a["charge_time"], -1.0),
+            a["owns_bat"], a["has_bat"], a["credits"], a["bricks"], *(a["buy"][..., k] for k in range(7)),
+            a["slide_left"], a["slide_on"], a["slide_cd"], a["bhop_count"], a["time_on_ground"], a["mom_on"],
+            a["wall_on"], a["wall_push"], a["protect"], a["swing_kept"], a["last_build"],
+            *(a["tp_seen_stock"][..., k] for k in range(3)), *thrown,
+        ]
+        return np.stack([np.asarray(c, dtype=np.float64).reshape(E, 2) for c in cols], -1)
+
+    def match_rows(self) -> np.ndarray:
+        """(E, G) float64: the match in replay_io.MATCH_FIELDS order."""
+        a = self._arrays
+        parts = [a["flag_state"], a["flag_carrier"], a["flag_pos"], a["flag_left"], a["mint_owner"], a["mint_clock"],
+                 a["match_time"], np.maximum(a["win_left"], 0.0)]
+        return np.concatenate([np.asarray(c, dtype=np.float64).reshape(self.E, -1) for c in parts], -1)
 
 
 if __name__ == "__main__":

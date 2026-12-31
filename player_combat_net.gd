@@ -86,7 +86,7 @@ func _server_can_hit() -> bool:
 
 
 func _server_take_heavy() -> bool:
-	var now := Time.get_ticks_msec()
+	var now := ReplayClock.now_ms()
 	if not AttackRules.server_heavy_ready(now - _last_heavy_ms):
 		return false
 	_last_heavy_ms = now
