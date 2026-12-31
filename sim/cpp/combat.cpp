@@ -42,11 +42,8 @@ void target_center(M m, int q, double out[3]) {
 // any piece, and the body axis at that height is in clear view.
 bool swing_hits(M m, int p, int q, const double cam[3]) {
   if (m.respawn_left(q) > 0.0) return false;  // RemotePresence: nobody hits a player that is not there
-  double look[3];
-  cam_look(m, p, look);  // syncs the basis
-  const float* b = m.basis(p);
-  float sp = sinf(m.pitch(p)), cp = cosf(m.pitch(p));
-  float right[3] = {b[0], 0.0f, b[2]}, up[3] = {b[1] * sp, cp, b[3] * sp}, back[3] = {b[1] * cp, -sp, b[3] * cp};
+  float right[3], up[3], back[3];
+  cam_axes(m, p, right, up, back);
   float tan_h = tanf(m.fov(p) * (float)(3.14159265358979323846 / 180.0) * 0.5f);
   double center[3];
   target_center(m, q, center);

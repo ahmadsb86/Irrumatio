@@ -25,13 +25,32 @@ void cam_pos(M m, int p, double out[3]) {
   out[2] = (float)((b[2] * ox + 0.0f * oy + b[3] * oz) + pos[2]);
 }
 
-void cam_look(M m, int p, double out[3]) {
+// camera.global_basis: a Camera3D drops the scale its parent's basis has drifted to
+// (Node3D.disable_scale), with Basis::orthonormalize's own steps and roundings.
+void cam_axes(M m, int p, float x[3], float y[3], float z[3]) {
   sync_basis(m, p);
   const float* b = m.basis(p);
-  float sp = sinf(m.pitch(p)), cp = cosf(m.pitch(p));
-  out[0] = -(cp * b[1]);
-  out[1] = sp;
-  out[2] = -(cp * b[3]);
+  float s = sinf(m.pitch(p)), c = cosf(m.pitch(p));
+  const float right[3] = {b[0], 0.0f, b[2]}, up[3] = {b[1] * s, c, b[3] * s}, back[3] = {b[1] * c, -s, b[3] * c};
+  auto dot = [](const float* a, const float* o) { return a[0] * o[0] + a[1] * o[1] + a[2] * o[2]; };
+  auto unit = [&](float* a) {
+    float n = sqrtf(dot(a, a));
+    for (int i = 0; i < 3; i++) a[i] /= n;
+  };
+  for (int i = 0; i < 3; i++) x[i] = right[i];
+  unit(x);
+  float xy = dot(x, up);
+  for (int i = 0; i < 3; i++) y[i] = up[i] - x[i] * xy;
+  unit(y);
+  float xz = dot(x, back), yz = dot(y, back);
+  for (int i = 0; i < 3; i++) z[i] = back[i] - x[i] * xz - y[i] * yz;
+  unit(z);
+}
+
+void cam_look(M m, int p, double out[3]) {
+  float x[3], y[3], z[3];
+  cam_axes(m, p, x, y, z);
+  for (int i = 0; i < 3; i++) out[i] = -z[i];
 }
 
 void body_forward(M m, int p, double out[3]) {
