@@ -68,7 +68,9 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _own and is_instance_valid(_me):
-		_own.on_input(event)
+		var press := Keybinds.translate(event)
+		if press:
+			_own.on_input(press)
 
 
 func _process(delta: float) -> void:

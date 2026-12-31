@@ -132,6 +132,9 @@ func _initialize() -> void:
 	var same_tests := SameAnswerTests.new(self)
 	for t: String in SameAnswerTests.TESTS:
 		suites[t] = same_tests
+	var keybind_tests := KeybindTests.new(self)
+	for t: String in KeybindTests.TESTS:
+		suites[t] = keybind_tests
 	for t: String in suites:
 		await _reset_world()
 		var target: Object = suites[t]

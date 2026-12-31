@@ -24,7 +24,7 @@ const ORTHO := TeleportPiece.ORTHO
 const ZONE := TeleportPiece.ZONE
 ## Slot order: the hotbar and the mouse wheel's cycle.
 const ORDER: Array[String] = [BAT, BUILD, CROSS, ORTHO, ZONE, IMPULSE, SMOKE]
-## The key that takes each item out (PlayerInput); the hotbar shows them. All
+## The default key that takes each item out (PlayerInput); the hotbar shows the set ones. All
 ## are in reach of a hand on WASD; the cross is on X and the zone on Z.
 const KEYS: Dictionary[String, Key] = {
 	BAT: KEY_1,

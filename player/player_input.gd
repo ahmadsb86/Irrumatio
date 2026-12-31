@@ -17,6 +17,7 @@ extends RefCounted
 ## the build tool out and build in one press; HeldItems.KEYS and the mouse wheel
 ## switch items (HeldItems has the rules). SHOP_KEY opens and
 ## closes the buy screen, which takes everything here while it is open (blocked).
+## The keys here are the default ones: Keybinds turns what the player set into them first.
 
 const MOUSE_SENSITIVITY := 0.1
 const PITCH_LIMIT_DEG := 89.9

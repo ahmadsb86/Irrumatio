@@ -61,7 +61,7 @@ func _ready() -> void:
 ## Call once per frame. `slot` is the held slot on screen (empty: nothing to
 ## show them over), `bar` the hotbar's room.
 func update(items: HeldItems, slot: Rect2, bar: Rect2) -> void:
-	var state: Array = [items.equipped, items.has_bat, items.count(items.equipped) != 0, slot, bar]
+	var state: Array = [items.equipped, items.has_bat, items.count(items.equipped) != 0, slot, bar, Keybinds.version]
 	if state == _shown:
 		return
 	var slides: bool = not _shown.is_empty() and _shown[4] == bar and (_shown[3] as Rect2).has_area()

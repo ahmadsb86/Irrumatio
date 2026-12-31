@@ -20,8 +20,8 @@ class Hint:
 
 static func for_items(items: HeldItems) -> Array[Hint]:
 	var held := items.equipped
-	var use := _mouse(MOUSE_BUTTON_LEFT)
-	var other := _mouse(PlayerInput.HEAVY_BUTTON)
+	var use := _press(-MOUSE_BUTTON_LEFT)
+	var other := _press(-PlayerInput.HEAVY_BUTTON)
 	if HeldItems.is_teleport(held):
 		return [
 			_hint(use, HintDiagram.Kind.PLACE, false, items.count(held) > 0),
@@ -38,7 +38,7 @@ static func for_items(items: HeldItems) -> Array[Hint]:
 		_hint(other, HintDiagram.Kind.HEAVY),
 	]
 	if items.has_bat:
-		out.append(_hint(_key(PlayerInput.THROW_KEY), HintDiagram.Kind.BAT_THROW, true))
+		out.append(_hint(_press(PlayerInput.THROW_KEY), HintDiagram.Kind.BAT_THROW, true))
 	return out
 
 
@@ -51,13 +51,6 @@ static func _hint(press: InputEvent, diagram: HintDiagram.Kind, hold: bool = fal
 	return out
 
 
-static func _mouse(button: MouseButton) -> InputEvent:
-	var event := InputEventMouseButton.new()
-	event.button_index = button
-	return event
-
-
-static func _key(key: Key) -> InputEvent:
-	var event := InputEventKey.new()
-	event.keycode = key
-	return event
+# The key the player set for a default one.
+static func _press(default_code: int) -> InputEvent:
+	return Keybinds.event_for(Keybinds.bound(default_code))

@@ -145,7 +145,9 @@ func _runs_match() -> bool:
 
 func _input(event: InputEvent) -> void:
 	if synchronizer.is_multiplayer_authority():
-		player_input.handle(event)
+		var press := Keybinds.translate(event)
+		if press:
+			player_input.handle(press)
 
 
 # Local build press: pick the placement, then ask the server to build it.

@@ -35,6 +35,7 @@ var _most_players := 0
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	Settings.load_all()
+	Keybinds.load_all()
 	Settings.apply_graphics(get_window())
 	GameSound.start(get_tree())
 	var args := OS.get_cmdline_user_args() if not GameSession.launched else PackedStringArray()

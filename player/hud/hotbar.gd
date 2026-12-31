@@ -48,6 +48,9 @@ var _selected := -1
 var _shown_item := ""
 var _shown_has: Array[bool] = []
 var _shown_counts: Array[int] = []
+## Each slot's key.
+var _numbers: Array[Label] = []
+var _shown_keys := -1
 
 
 func _init() -> void:
@@ -69,6 +72,8 @@ func _ready() -> void:
 
 ## Call once per frame with what the player holds and has left.
 func update(items: HeldItems) -> void:
+	if _shown_keys != Keybinds.version:
+		_show_keys()
 	var has: Array[bool] = []
 	var counts: Array[int] = []
 	for item in HeldItems.ORDER:
@@ -132,9 +137,9 @@ func _add_slot(item: String) -> void:
 	_views.append(get_child(-1) as SubViewport)
 	slot.add_child(icon)
 	var number := HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
-	number.text = OS.get_keycode_string(HeldItems.KEYS[item])
 	number.position = Vector2(5, 3)
 	slot.add_child(number)
+	_numbers.append(number)
 	_slots.append(slot)
 	_icons.append(icon)
 	if item == HeldItems.BUILD:
@@ -146,6 +151,13 @@ func _add_slot(item: String) -> void:
 		count.position = Vector2(SLOT_SIZE.x - 19, 3)
 		slot.add_child(count)
 		_counts[item] = count
+
+
+func _show_keys() -> void:
+	_shown_keys = Keybinds.version
+	for i in _numbers.size():
+		var key := HeldItems.KEYS[HeldItems.ORDER[i]]
+		_numbers[i].text = Keybinds.short_name(Keybinds.bound(key)).to_upper()
 
 
 func _size_icons() -> void:

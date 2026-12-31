@@ -14,6 +14,7 @@ const WAITING := 0.45
 
 var _ready_share := -1.0
 var _shown_left := -1
+var _shown_keys := -1
 var _icon := TextureRect.new()
 var _key: Label
 var _count: Label
@@ -34,7 +35,6 @@ func _ready() -> void:
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_icon)
 	_key = HudStyle.label(11, HudStyle.TEXT_DIM, HudStyle.SEMIBOLD)
-	_key.text = OS.get_keycode_string(SlideMove.KEY)
 	add_child(_key)
 	_count = HudStyle.label(12, HudStyle.TEXT, HudStyle.SEMIBOLD)
 	add_child(_count)
@@ -45,6 +45,10 @@ func _ready() -> void:
 ## Call once per frame.
 func update(slide: SlideMove) -> void:
 	visible = slide.left > 0
+	if _shown_keys != Keybinds.version:
+		_shown_keys = Keybinds.version
+		_key.text = Keybinds.short_name(Keybinds.bound(SlideMove.KEY)).to_upper()
+		_layout()
 	if slide.readiness() == _ready_share and slide.left == _shown_left:
 		return
 	_ready_share = slide.readiness()

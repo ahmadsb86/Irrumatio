@@ -53,7 +53,7 @@ func _init(hud: Node) -> void:
 
 ## Call once per rendered frame.
 func update(tree: SceneTree) -> void:
-	var held := Input.is_key_pressed(TOGGLE_KEY)
+	var held := Keybinds.is_down(TOGGLE_KEY)
 	if held and not _toggle_held:
 		panel.visible = not panel.visible
 	_toggle_held = held

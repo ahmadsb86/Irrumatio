@@ -137,4 +137,4 @@ static func _is_scroll(button: MouseButton) -> bool:
 ## Bindings made by physical key leave keycode empty.
 static func _key_name(key: InputEventKey) -> String:
 	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
-	return OS.get_keycode_string(code).to_upper()
+	return Keybinds.short_name(code).to_upper()
