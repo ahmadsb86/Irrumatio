@@ -19,9 +19,16 @@ const APART := 1.0 / 240.0
 ## The least it is thick where it is freshest (view metres, downward): a flat sweep is seen
 ## from its edge and would be a hair.
 var thick := 0.0
+## Where all of it is moved as it is drawn, and how the bat is then turned about its grip: the
+## sway of the first-person hand. Marks are given without it. With each mark swayed as the hand
+## was at its own moment, a landing in the middle of a swing put a step in the crescent.
+var carried := Transform3D.IDENTITY
+var tipped := Basis.IDENTITY
 var _mesh := ImmediateMesh.new()
-## Oldest first: [age, near end, far end], in this node's own frame.
+## Oldest first: [age, near end, far end, grip], before they are carried.
 var _marks: Array[Array] = []
+## The same as they are drawn, in this node's own frame.
+var _placed: Array[Array] = []
 
 
 func _init(render_layer: int) -> void:
@@ -35,13 +42,13 @@ func _init(render_layer: int) -> void:
 	material_override = paint
 
 
-## Marks the bat's place `age` seconds ago, from `inner` to `outer`.
-func mark(age: float, inner: Vector3, outer: Vector3) -> void:
+## Marks the bat's place `age` seconds ago, from `inner` to `outer`, held at `grip`.
+func mark(age: float, inner: Vector3, outer: Vector3, grip := Vector3.ZERO) -> void:
 	# The newest one goes with the bat until the one before it is far enough behind.
 	if FastLook.on and _marks.size() > 1 and float(_marks[-2][0]) - age < APART:
-		_marks[-1] = [age, inner, outer]
+		_marks[-1] = [age, inner, outer, grip]
 	else:
-		_marks.append([age, inner, outer])
+		_marks.append([age, inner, outer, grip])
 
 
 func clear() -> void:
@@ -60,6 +67,7 @@ func draw() -> void:
 	_mesh.clear_surfaces()
 	if _marks.size() < 2:
 		return
+	_place()
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in _marks.size() - 1:
 		for piece in PIECES:
@@ -68,12 +76,21 @@ func draw() -> void:
 	_mesh.surface_end()
 
 
+func _place() -> void:
+	_placed.clear()
+	for one in _marks:
+		var grip := carried * (one[3] as Vector3)
+		var inner := grip + tipped * (carried * (one[1] as Vector3) - grip)
+		var outer := grip + tipped * (carried * (one[2] as Vector3) - grip)
+		_placed.append([one[0], inner, outer])
+
+
 # One pair of corners, `share` of the way from mark `i` to the next.
 func _edge(i: int, share: float) -> void:
-	var a := _marks[i]
-	var b := _marks[i + 1]
-	var before := _marks[maxi(i - 1, 0)]
-	var after := _marks[mini(i + 2, _marks.size() - 1)]
+	var a := _placed[i]
+	var b := _placed[i + 1]
+	var before := _placed[maxi(i - 1, 0)]
+	var after := _placed[mini(i + 2, _placed.size() - 1)]
 	var ends: Array[Vector3] = []
 	for end: int in [1, 2]:
 		ends.append(

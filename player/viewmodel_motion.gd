@@ -284,6 +284,7 @@ func _calm() -> float:
 func _draw(delta: float) -> void:
 	var calm := _calm()
 	_arm.draw(sway.on(_out, calm))
+	sway.carry(_smear)
 	if _move == Move.TOSS and _model:
 		_model.transform = HandToss.at(_clip, _time)
 	elif _move == Move.RISE and _model:
@@ -297,8 +298,8 @@ func _draw(delta: float) -> void:
 			var ago := minf(delta, _time) * i / SMEAR_STEPS
 			if _time - ago < _clip.smear_from:
 				continue
-			var pose := sway.on(_left.onto(_clip.at(_time - ago), float(i) / SMEAR_STEPS), calm)
+			var pose := _left.onto(_clip.at(_time - ago), float(i) / SMEAR_STEPS)
 			var held := Transform3D(Basis(pose.held()) * HandArm.SIZE, pose.at)
-			_smear.mark(ago, held * SMEAR_INNER, held * SMEAR_OUTER)
+			_smear.mark(ago, held * SMEAR_INNER, held * SMEAR_OUTER, pose.at)
 	_smear.draw()
 	_left.drawn()

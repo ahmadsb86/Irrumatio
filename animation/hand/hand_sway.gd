@@ -94,6 +94,9 @@ var _fast := false
 var _fall := 0.0
 var _started := false
 var _stun := 0.0
+## What the last `on` did to its pose: all of it carried, then what is held turned about the hand.
+var _carried := Transform3D.IDENTITY
+var _tipped := Quaternion.IDENTITY
 
 
 func _init(player: Player) -> void:
@@ -185,11 +188,20 @@ func on(pose: HandPose, calm: float) -> HandPose:
 	var shift := steps + breath + _shift.value + _knock.value + SLIDE_SHIFT * slid
 	shift += RUN_SHIFT * run - gain * GAIN_SHIFT
 	shift += Vector3(sin(_clock * 71.0), cos(_clock * 59.0), 0.0) * SLIDE_SHAKE * slid
-	var out := pose.swung(_turn(turning), PIVOT, shift)
+	var whole := _turn(turning)
+	_carried = Transform3D(Basis(whole), PIVOT - whole * PIVOT + shift)
+	var out := pose.swung(whole, PIVOT, shift)
 	# What is held rolls a little later than the hand steps, and breathes after it.
 	var nod := cos(_clock * BREATH_RATE - 0.7) * BREATH * 3.0 * loose + cos(_steps * 2.0 - 1.3) * BOB_NOD * run
 	var late := Vector3(nod, 0.0, sin(_steps - 0.8) * BOB_ROLL * run)
-	return out.swung(_turn(_tip.value * lerpf(1.0, 0.3, calm) + late), out.at, Vector3.ZERO)
+	_tipped = _turn(_tip.value * lerpf(1.0, 0.3, calm) + late)
+	return out.swung(_tipped, out.at, Vector3.ZERO)
+
+
+## Has `smear` go along with the hand as it was last put by `on`.
+func carry(smear: BatSmear) -> void:
+	smear.carried = _carried
+	smear.tipped = Basis(_tipped)
 
 
 func _tick_look(delta: float) -> void:
