@@ -1,7 +1,7 @@
 // The tick, in the game's order under ReplayDriver:
 //   A. inputs, player 1 then 2 (ReplayDriver.apply_action, PlayerInput.handle);
 //   B. physics, player 1 then 2: the match (player 1 only), stun and spawn
-//      protection wearing off, movement, teleports, building with a held button,
+//      protection wearing off, movement, building with a held button,
 //      the fall report, then that player's build ray and thrown items;
 //   C. the match clock, and the physics server taking over where the bodies are;
 //   D. (run_timers) the idle frame: throw charges, kept swings, cloud ages, then
@@ -45,7 +45,8 @@ static void player_reset(M m, int p) {
   m.stun_left(p) = m.protect(p) = m.arrival(p) = 0.0;
   m.charge_time(p) = -1.0;
   m.smoke_left(p) = m.impulse_left(p) = m.slide_left(p) = 0;
-  m.has_bat(p) = m.owns_bat(p) = 0;
+  m.has_bat(p) = m.owns_bat(p) = 1;
+  m.tp_hops(p) = 0;
   m.credits(p) = START_CREDITS;
   m.bricks(p) = START_BRICKS;
   for (int g = 0; g < GOODS; g++) m.buy(p)[g] = 0;
@@ -57,7 +58,7 @@ static void player_reset(M m, int p) {
   m.health(p) = (float)MAX_HEALTH;
   m.last_build(p) = FLOOR;
   m.clicked(p) = EMPTY;
-  m.sent_on(p) = m.tp_spent_on(p) = 0;
+  m.sent_on(p) = 0;
   m.cap_held(p) = m.cap_on(p) = 0;
   m.cap_time(p) = 0.0;
   m.ray_kind(p) = 0;
@@ -207,7 +208,6 @@ static void tick_protection(M m, int p) {
 // Player._physics_process for its owner on the server.
 static void physics(M m, int p, i64 bits) {
   physics_step(m, p, bits);
-  teleport_step(m, p);
   m.cap_held(p) = m.respawn_left(p) <= 0.0 && (bits & CAPTURE) != 0;
   for (int i = 0; i < 3; i++) {
     m.sync_pos(p)[i] = m.pos(p)[i];

@@ -19,6 +19,7 @@ from . import net as N
 from .check import NAMES
 from .env import BotEnv, build
 from .heat import Heat
+from .names import names
 
 ROOT = Path(__file__).resolve().parent.parent / "runs" / "bot"
 D = torch.device("cuda")
@@ -65,6 +66,8 @@ class Trainer:
         self.exploit_wr = [0.0, 0]
         if (self.dir / "last.pt").exists():
             self.load()
+        elif a.begin:
+            self.begin(Path(a.begin))
         self.layout()
 
     def optim(self):
@@ -107,6 +110,24 @@ class Trainer:
         self.main, self.pool, self.script_wr, self.exploit_wr = d["main"], d["pool"], d["script_wr"], d["exploit_wr"]
         self.s.update(d["s"])
         print(f"going on from {self.s['elapsed'] / 3600:.2f} h, round {self.s['round']}", flush=True)
+
+    def begin(self, path: Path):
+        """Goes on from another run's bot. Numbers it didn't see yet, or that mean something else
+        now, count for nothing until it learns them."""
+        d = torch.load(path, map_location=D, weights_only=False)
+        self.actor.load_state_dict(d["now"]["ema"])
+        self.critic.load_state_dict(d["now"]["critic"])
+        new = [i for i, (group, name) in enumerate(names()) if group == "teleporting" or name == "a bat hit teleports now"]
+        new += list(range(self.env.vec_used, self.size["VEC"]))
+        with torch.no_grad():
+            self.actor.eyes.vec.weight[:, new] = 0
+            for side in (0, self.size["VEC"]):
+                self.critic.eyes.vec.weight[:, [side + i for i in new]] = 0
+        self.ema.load_state_dict(self.actor.state_dict())
+        self.optim()
+        self.to_pool()
+        self.s["schooled"] = True
+        print(f"begins from {path}", flush=True)
 
     # --- who plays whom ---------------------------------------------------------------------
 
@@ -462,7 +483,7 @@ class Trainer:
         """Starts or ends an exploiter: a copy that only learns to beat the main bot of now."""
         f, when = self.frac(), [0.50, 0.62, 0.74]
         if self.main is None:
-            if self.s["exploits"] < len(when) and f >= when[self.s["exploits"]] and not self.a.solo:
+            if self.s["exploits"] < min(len(when), self.a.rivals) and f >= when[self.s["exploits"]] and not self.a.solo:
                 self.main = {k: copy.deepcopy(v) for k, v in self.state().items()}
                 self.exploit_wr, self.s["phase_at"] = [0.5, 0], self.s["elapsed"]
                 self.actor.load_state_dict(self.main["ema"])
@@ -488,6 +509,9 @@ class Trainer:
         if self.a.school and not self.s.get("schooled") and self.s["round"] == 0:
             self.school(self.a.school)
             self.test()
+        if self.a.begin and self.s["round"] == 0:
+            self.test()
+            self.s["best"] = -1.0
         saved = shown = time.time()
         relayout = self.s["elapsed"]
         used, ends, caps, lengths = np.zeros(self.size["USES"]), np.zeros(5), 0.0, []
@@ -569,6 +593,8 @@ def main():
     p.add_argument("--lr", type=float, default=3e-4, help="step size at the start")
     p.add_argument("--hint", type=float, default=2.0, help="weight of the hints at the start")
     p.add_argument("--school", type=float, default=6.0, help="minutes of copying the scripts at the start")
+    p.add_argument("--begin", help="a finished run's final.pt to go on from in a new run, instead of the school")
+    p.add_argument("--rivals", type=int, default=3, help="how many times a copy learns only to beat the bot, 5%% of the run each")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--solo", action="store_true", help="only against itself")
     Trainer(p.parse_args()).run()

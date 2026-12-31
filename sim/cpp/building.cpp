@@ -90,17 +90,23 @@ static int look_up(M m, int p, i64 x, i64 y, i64 z, int* rdir) {
 
 bool is_taken(M m, int p, i64 x, i64 y, i64 z) { return look_up(m, p, x, y, z, nullptr) != EMPTY; }
 
+bool column_taken(M m, int p, i64 x, i64 z) {
+  for (i64 y = LINE_Y; y <= LINE_Y + BUILD_LEVELS; y++)
+    if (is_taken(m, p, x, y, z)) return true;
+  return false;
+}
+
 static bool has(M m, int p, i64 x, i64 y, i64 z, int kind, int rdir) {
   int r = 0;
   return look_up(m, p, x, y, z, &r) == kind && (kind != RAMP || r == rdir);
 }
 
-// PlacementRules.is_allowed: the cell is free, in the height limit, and a
+// PlacementRules.is_allowed: nothing in the cell, above it or below it, in the height limit, and a
 // neighbouring piece's connection rule offers it. Looked up from the cell instead
 // of scanning pieces: every rule's source is next to the cell.
 static bool is_allowed(M m, int p, int build, const i64 c[3], const float f[3]) {
   i64 x = c[0], y = c[1], z = c[2];
-  if (is_taken(m, p, x, y, z)) return false;
+  if (is_taken(m, p, x, y, z) || column_taken(m, p, x, z)) return false;
   if ((build == RAMP ? y - 1 : y) < LINE_Y || y > LINE_Y + BUILD_LEVELS) return false;
   if (build == FLOOR) {
     for (int a = 0; a < 4; a++) {
@@ -114,8 +120,7 @@ static bool is_allowed(M m, int p, int build, const i64 c[3], const float f[3]) 
   i64 fx = (i64)f[0], fz = (i64)f[2];
   if ((fx != 0) == (fz != 0)) return false;                        // not a grid axis
   int a = axis_index(f);
-  return has(m, p, x, y - 1, z, FLOOR, 0) ||                       // standing on a floor
-         has(m, p, x - fx, y - 1, z - fz, FLOOR, 0) ||             // foot on a floor's edge
+  return has(m, p, x - fx, y - 1, z - fz, FLOOR, 0) ||             // foot on a floor's edge
          has(m, p, x - fx, y - 1, z - fz, RAMP, a) ||              // continue upward
          has(m, p, x + fx, y + 1, z + fz, RAMP, a);                // continue downward
 }
@@ -149,7 +154,7 @@ static bool can_pay(M m, int p) {
   return m.bricks(p) >= build_price(m) * n;
 }
 
-// BuildController.placement_for
+// BuildController.placement_for; a stacked spot is only shown in red, so here it is nothing.
 static Spot placement_for(M m, int p, int kind) {
   Spot r;
   double cam[3];
@@ -172,13 +177,12 @@ static Spot placement_for(M m, int p, int kind) {
     for (int i = 0; i < 3; i++) d[i] = full[i] / len;
   facing_of(m, p, r.dir);
   forget_answered(m, p);
-  r.found = find_placement(m, p, kind, o, d, max_t, r.dir, r.cell, &r.inferred);
+  bool stacked = false;
+  r.found = find_placement(m, p, kind, o, d, max_t, r.dir, r.cell, &r.inferred, &stacked) && !stacked;
   if (!r.found || kind != RAMP) return r;
-  // PlacementRules.ramp_behind, TeleportWorld.would_bury
+  // PlacementRules.ramp_behind
   float ox = r.cell[0] - m.pos(p)[0], oz = r.cell[2] - m.pos(p)[2];
-  if (ox * r.dir[0] + 0.0f * r.dir[1] + oz * r.dir[2] < 0.0f ||
-      tp_at(m, (i64)r.cell[0], (i64)r.cell[1] - 1, (i64)r.cell[2]))
-    r.found = false;
+  if (ox * r.dir[0] + 0.0f * r.dir[1] + oz * r.dir[2] < 0.0f) r.found = false;
   return r;
 }
 
@@ -239,7 +243,6 @@ static void request(M m, int p, int kind, const Spot& r) {
   const float* pos = m.pos(p);
   float dx = (float)c[0] - pos[0], dy = (float)c[1] - pos[1], dz = (float)c[2] - pos[2];
   if (!((double)sqrtf(dx * dx + dy * dy + dz * dz) <= SERVER_REACH + BUILD_REACH_SLACK)) return;
-  if (kind == RAMP && tp_at(m, c[0], c[1] - 1, c[2])) return;
   if (!is_allowed(m, -1, kind, c, r.dir)) return;
   i64 price = build_price(m);
   if (m.bricks(p) < price) return;

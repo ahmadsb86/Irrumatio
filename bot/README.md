@@ -24,11 +24,14 @@ use, turn, look up or down) and presses the keys a player has.
 | `net.py` | the player (with memory) and the judge, which sees both sides and only trains |
 | `train.py` | self-play: itself, old copies, scripts, and rivals that only learn to beat it |
 
+After a change of the rules a run can go on from an older bot instead:
+`-More "--begin runs/bot/night1/final.pt"`. New numbers it sees go at the end of the list, so that this works.
+
 A new run begins with a few minutes of copying the scripts (`school` in `train.py`), so that
 self-play starts from someone who can cross the void, fight and carry a flag.
 
 Rewards: winning the match, a little for captures, and hints (getting nearer to a flag, mints,
-damage) that fade to nothing before 60% of the run. Both sides' hints cancel out.
+money and what it bought, damage) that fade to nothing before 60% of the run. Both sides' hints cancel out.
 
 When a rule of the game changes, `sim/` changes with it, and the bot has to be trained again.
 
@@ -44,10 +47,10 @@ Double-click `bot.cmd`, or `python -m bot.show`. It plays with `brains/night1.pt
 | File | What it does |
 | --- | --- |
 | `show.py` | the local server: bot against itself, or against a person, sent to the page 15 times a second |
-| `page.html` | the arena as the minimap draws it (all blocks are sent, point at a tile to see its stack), inputs, choices |
+| `page.html` | the arena as the minimap draws it (point at a tile to see its block), inputs, choices |
 | `live.py` | one bot choosing live, with its memory; puts a real game's state into the sim's arrays, so it sees through the code it was trained with |
 | `play.py` | starts the person's game and the bot's own, and talks to `bot_player/` over a local socket |
-| `names.py` | what each of the 340 numbers is, in the order of `bot_obs.cpp` |
+| `names.py` | what each of the 361 numbers is, in the order of `bot_obs.cpp` |
 | `check_game.py` | two bots in the real game, unseen |
 
 While you play, the red arrow is where the bot last saw you (faded when it can't see you), not where you are.

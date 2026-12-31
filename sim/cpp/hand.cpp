@@ -92,7 +92,6 @@ void share_teleports(M m, int p) {
 
 void buy(M m, int p, int good) {
   i64 have = m.buy(p)[good];
-  if (good == BUY_BAT) have += m.owns_bat(p);
   if (good >= BUY_CROSS)
     have += tp_count(m, p, good - BUY_CROSS, TP_STOCK) + tp_count(m, p, good - BUY_CROSS, TP_PLACED);
   if (m.credits(p) < PRICES[good] || have >= MOST[good]) return;
@@ -116,7 +115,6 @@ i64 build_price(M m) {
 void reset_wallet(M m, int p) {
   m.credits(p) = START_CREDITS;
   m.bricks(p) = START_BRICKS;
-  m.owns_bat(p) = 0;
   for (int g = 0; g < GOODS; g++) m.buy(p)[g] = 0;
   for (int i = 0; i < TP_MAX; i++)
     if (m.tp_state(i) == TP_STOCK && m.tp_owner(i) == p + 1) m.tp_state(i) = TP_NONE;
@@ -126,7 +124,6 @@ void reset_wallet(M m, int p) {
 void server_equip(M m, int p) {
   i64* pending = m.buy(p);
   const bool free = m.b->free_items;
-  if (pending[BUY_BAT] > 0) m.owns_bat(p) = 1;
   for (int k = 0; k < TP_KINDS; k++)
     for (i64 n = 0; n < pending[BUY_CROSS + k]; n++)
       for (int i = 0; i < TP_MAX; i++) {
@@ -142,7 +139,7 @@ void server_equip(M m, int p) {
   i64 smokes = free ? SMOKE_PER_LIFE : pending[BUY_SMOKE], impulses = free ? IMPULSE_PER_LIFE : pending[BUY_IMPULSE];
   m.slide_left(p) = pending[BUY_SLIDE];
   for (int g = 0; g < GOODS; g++) pending[g] = 0;
-  m.has_bat(p) = m.owns_bat(p) || free;
+  m.has_bat(p) = 1;
   set_smoke_left(m, p, smokes);
   set_impulse_left(m, p, impulses);
 }

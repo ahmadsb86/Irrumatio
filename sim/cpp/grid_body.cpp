@@ -12,7 +12,6 @@ namespace {
 
 const double HALF_WIDTH = 0.2;
 const double HEIGHT = 0.6;
-const double FEET_BELOW_ORIGIN = 0.3760095;
 const double SLAB = 0.1;
 const double STEP = 0.1;
 const double SNAP = 0.1;

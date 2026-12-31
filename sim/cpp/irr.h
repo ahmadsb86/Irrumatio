@@ -50,10 +50,10 @@ constexpr int BAT = 0, BUILD = 1, SMOKE = 2, IMPULSE = 3, CROSS = 4, ORTHO = 5, 
 // What the shop sells, in the order of the buy bits (ShopRules).
 constexpr int BUY_BAT = 0, BUY_SLIDE = 1, BUY_IMPULSE = 2, BUY_SMOKE = 3, BUY_CROSS = 4, BUY_ORTHO = 5, BUY_ZONE = 6;
 constexpr int GOODS = 7;
-constexpr int PRICES[GOODS] = {20, 8, 10, 3, 25, 25, 15};
-constexpr int MOST[GOODS] = {1, 3, 2, 2, 2, 2, 2};
-constexpr int START_CREDITS = 100, START_BRICKS = 100, MINT_PAY = 1, MINT_BRICKS = 1;
-constexpr double MINT_PAY_TIME = 5.0, WIN_TIME = 4.0, FLAG_RETURN_TIME = 15.0;
+constexpr int PRICES[GOODS] = {0, 8, 10, 3, 25, 25, 15};
+constexpr int MOST[GOODS] = {0, 3, 2, 2, 2, 2, 2};  // the bat is not sold: everyone has it
+constexpr int START_CREDITS = 0, START_BRICKS = 100, MINT_PAY = 3, MINT_BRICKS = 1;
+constexpr double MINT_PAY_TIME = 5.0 / 0.75, WIN_TIME = 4.0, FLAG_RETURN_TIME = 15.0;
 constexpr int CAPTURES_TO_WIN = 3, MINTS = 4, NO_TEAM = -1;
 constexpr int BUILD_PRICES[12] = {1, 1, 1, 2, 3, 4, 6, 10, 16, 30, 60, 100};
 constexpr double BUILD_PRICE_STEP = 60.0;
@@ -108,6 +108,7 @@ constexpr double PLACE_EPS = 0.001;
 constexpr double FLOOR_THICKNESS = 0.1;
 constexpr int LINE_LENGTH = 24;
 constexpr int LINE_Y = -1;
+constexpr int FLAG_FLOORS = 5, FLAG_STEP = 2;  // SeedLayout: a team's flag stands on a row of floors
 constexpr double SPAWN_HEIGHT = 2.0;
 constexpr double SPAWN_YAW[2] = {-3.14159265358979323846 / 2, 3.14159265358979323846 / 2};
 constexpr int EMPTY = 0, FLOOR = 1, RAMP = 2;
@@ -117,6 +118,8 @@ constexpr int TP_KINDS = 3, TP_MAX = 24;  // 2 of each kind bought at a time, mo
 constexpr int TP_NONE = 0, TP_STOCK = 1, TP_PLACED = 2;
 constexpr i64 SPAWN_BAN = 5;  // TeleportRules
 constexpr double CAPTURE_TIME = 3.0, CAPTURE_REACH = 1.5;
+constexpr double TP_AHEAD[3] = {1.0, 1.25, 1.5}, TP_AHEAD_HEIGHT = 1.6;  // TeleportAim
+constexpr double FEET_BELOW_ORIGIN = 0.3760095, HALF_WIDTH = 0.2;        // GridBody
 constexpr int SMOKE_G = 0, IMPULSE_G = 1;
 constexpr double INF = HUGE_VAL;
 
@@ -218,7 +221,7 @@ constexpr double FIST_DAMAGE = 5.0;
   X(sent_eye, float, "f4", "2,6") \
   X(ray_cell, i64, "i8", "2,3") \
   X(sent_cell, i64, "i8", "2,3") \
-  X(tp_spent, i64, "i8", "2,3") \
+  X(tp_hops, i64, "i8", "2") \
   X(ray_kind, i64, "i8", "2") \
   X(builds, i64, "i8", "2") \
   X(breaks, i64, "i8", "2") \
@@ -258,7 +261,6 @@ constexpr double FIST_DAMAGE = 5.0;
   X(swing_kept, u8, "u1", "2") \
   X(kept_heavy, u8, "u1", "2") \
   X(sent_on, u8, "u1", "2") \
-  X(tp_spent_on, u8, "u1", "2") \
   X(protect, double, "f8", "2") \
   X(arrival, double, "f8", "2") \
   X(slide_time, double, "f8", "2") \
@@ -365,7 +367,7 @@ struct M {
   float* sent_eye(int p) const { return b->sent_eye + (e * 2 + p) * 6; }
   i64* ray_cell(int p) const { return b->ray_cell + (e * 2 + p) * 3; }
   i64* sent_cell(int p) const { return b->sent_cell + (e * 2 + p) * 3; }
-  i64* tp_spent(int p) const { return b->tp_spent + (e * 2 + p) * 3; }
+  i64& tp_hops(int p) const { return b->tp_hops[e * 2 + p]; }  // times teleported, only counted
   i64& ray_kind(int p) const { return b->ray_kind[e * 2 + p]; }
   i64& builds(int p) const { return b->builds[e * 2 + p]; }
   i64& breaks(int p) const { return b->breaks[e * 2 + p]; }
@@ -405,7 +407,6 @@ struct M {
   u8& swing_kept(int p) const { return b->swing_kept[e * 2 + p]; }
   u8& kept_heavy(int p) const { return b->kept_heavy[e * 2 + p]; }
   u8& sent_on(int p) const { return b->sent_on[e * 2 + p]; }
-  u8& tp_spent_on(int p) const { return b->tp_spent_on[e * 2 + p]; }
   double& protect(int p) const { return b->protect[e * 2 + p]; }
   double& arrival(int p) const { return b->arrival[e * 2 + p]; }
   double& slide_time(int p) const { return b->slide_time[e * 2 + p]; }
@@ -453,8 +454,8 @@ struct M {
 
 // --- world.cpp: pieces ----------------------------------
 extern const i64 MINT[MINTS][3];
-bool spawn_cell(i64 x, i64 y, i64 z);
-bool fixed_cell(M m, i64 x, i64 y, i64 z);     // SeedLayout.is_fixed_cell: spawn floors and mints
+bool flag_cell(M m, i64 x, i64 y, i64 z);      // SeedLayout.is_flag_cell
+bool fixed_cell(M m, i64 x, i64 y, i64 z);     // SeedLayout.is_fixed_cell: flag floors and mints
 void world_reset(M m);                         // the starting pieces
 void world_reindex(M m);                       // rebuild the cell index (after Python edits)
 int world_find(M m, i64 x, i64 y, i64 z);      // slot or -1
@@ -542,7 +543,13 @@ void drop_flag(M m, int p);    // _server_drop_flag
 
 // --- teleport.cpp: teleport/, teleport_step.gd, teleport_aim.gd -----------------
 bool tp_at(M m, i64 x, i64 y, i64 z);  // a placed piece stands on this cell
-void teleport_step(M m, int p);
+int tp_from(M m, int p, const i64 c[3]);       // where p's bat hitting this cell takes it: a piece, or -1
+bool teleport_hit(M m, int p, const i64 c[3]);  // TeleportStep.hit
+bool tp_aim(M m, int p, i64 c[3]);              // TeleportAim.aimed_floor
+bool tp_can_place(M m, const i64 c[3]);         // TeleportWorld.can_place
+bool tp_reaches(i64 kind, const i64* from, const i64* at);
+int placed_at(M m, i64 x, i64 y, i64 z);        // the piece standing on this cell, or -1
+bool near_spawn(const i64* c);                  // TeleportRules.near_spawn
 void place_teleport(M m, int p);
 void lift_teleport(M m, int p);
 void capture_tick(M m, int p);  // PlayerTeleportNet._tick_capture
@@ -573,9 +580,10 @@ void drag_build(M m, int p, i64 bits);          // update_preview + drag_build_k
 // p: whose unanswered builds (pend_*) count as standing. closest_on_floor: the
 // point of a floor cell's top nearest to `at`.
 bool is_taken(M m, int p, i64 x, i64 y, i64 z);
+bool column_taken(M m, int p, i64 x, i64 z);  // something stands there, at any height
 void closest_on_floor(const float cell[3], const float at[3], float out[3]);
 bool find_placement(M m, int p, int build, const float origin[3], const float dir[3], double max_t, const float facing[3],
-                    float out[3], bool* inferred);
+                    float out[3], bool* inferred, bool* stacked);
 int piece_candidates(int build, const float f[3], const float key[3], int kind, int rdir, float out[2][3]);
 
 // --- combat.cpp: swings ----------------

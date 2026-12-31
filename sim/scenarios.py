@@ -26,6 +26,8 @@ BUY_BAT, BUY_SLIDE, BUY_IMPULSE, BUY_SMOKE, BUY_CROSS, BUY_ORTHO, BUY_ZONE = ran
 BAT, BUILD, SMOKE, IMPULSE, CROSS = range(5)
 EYE = 0.113
 HOME = ((0.0, -1.0, 0.0), (23.0, -1.0, 0.0))
+ROW = (-4, -2, 0, 2, 4)  # z of a team's flag floors
+FRESH = 100  # tick of the fall that hands out what was bought: the first spawn's grace (RESPAWN_SYNC_GRACE) is over
 
 
 def buy(good: int) -> int:
@@ -44,6 +46,7 @@ class Hands:
         self.later = {}  # tick -> bits
         self.turn = (0.0, 0.0)
         self.target = None
+        self.level = 0  # looks level until this tick
 
     def chance(self, per_second: float) -> bool:
         return self.rng.random() < per_second / C.TICKS_PER_SECOND
@@ -223,7 +226,7 @@ class Fight(Kind):
         self.armed = self.rng.random() < 0.8
         if not self.armed:
             self.goods = [BUY_SMOKE]
-        self.respawned(20, [((9.3, -0.5, 0.1), -1.5), ((11.0, -0.5, -0.1), 1.5)])
+        self.respawned(FRESH, [((9.3, -0.5, 0.1), -1.5), ((11.0, -0.5, -0.1), 1.5)])
         self.back = [0, 0]
 
     def act(self, a, t, p, h):
@@ -254,7 +257,7 @@ class Build(Kind):
         if self.rng.random() < 0.6:
             self.events.append({"tick": 2, "kind": "clock", "time": float(self.rng.uniform(100, 800))})
         self.poor = self.rng.random() < 0.3
-        self.respawned(10, [((0.0, -0.5, 0.0), -1.5), ((23.0, -0.5, 0.0), 1.5)])
+        self.respawned(FRESH, [((0.0, -0.5, 0.0), -1.5), ((23.0, -0.5, 0.0), 1.5)])
         if self.poor:
             self.events += [purse(self.ready, p, 0, int(self.rng.integers(3, 60))) for p in (0, 1)]
         self.style = [self.rng.random(), self.rng.random()]
@@ -285,18 +288,24 @@ class Build(Kind):
         return bits, turn
 
 
+def mine_at(a, e: int, p: int) -> list:
+    """The cells of p's placed teleports."""
+    cells = a["tp_cell"][e].reshape(C.TP_MAX, 3)
+    return [[float(v) for v in cells[i]] for i in range(C.TP_MAX) if a["tp_state"][e, i] == 2 and a["tp_owner"][e, i] == p + 1]
+
+
 class Teleport(Kind):
-    """Placing, picking up and stepping through teleports, of every kind."""
+    """Placing, picking up and going through teleports with the bat, of every kind."""
 
     name = "teleport"
 
     def scene(self):
         self.goods = [BUY_CROSS, BUY_CROSS, BUY_ORTHO, BUY_ORTHO, BUY_ZONE, BUY_ZONE, BUY_BAT, BUY_IMPULSE]
-        self.platform(5, 9, -2, 2, owners=(1,))  # its first column is too close to the spawn
-        self.platform(14, 18, -2, 2, owners=(2,))
+        self.platform(5, 9, -2, 2)  # its first column is too close to the spawn; anyone's floors will do
+        self.platform(14, 18, -2, 2)
         self.events.append(piece(1, (7, 0, 1), 1, "ramp:1,0,0"))
         self.events.append(piece(1, (8, 0, 1), 1))
-        self.respawned(20, [((7.0, -0.5, 0.0), 0.0), ((16.0, -0.5, 0.0), 0.0)])
+        self.respawned(FRESH, [((7.0, -0.5, 0.0), 0.0), ((16.0, -0.5, 0.0), 0.0)])
 
     def act(self, a, t, p, h):
         r = self.rng
@@ -308,8 +317,25 @@ class Teleport(Kind):
             mine = [i for i in range(C.TP_MAX) if a["tp_state"][self.e, i] == 2 and a["tp_owner"][self.e, i] == p + 1]
             if mine and r.random() < 0.5:  # onto one, or to pick it up
                 h.target = [float(v) for v in a["tp_cell"][self.e].reshape(C.TP_MAX, 3)[mine[int(r.integers(len(mine)))]]]
+        if h.chance(0.6):  # a while of looking about level: the tool takes the floor in front
+            h.level = t + int(r.integers(60, 240))
         turn = h.look_at(a, h.target, 0.08)
+        if t < h.level:
+            turn = [h.drift()[0], max(-0.08, min(0.08, 0.1 - float(a["pitch"][self.e, p])))]
         bits = h.walk(0.85, 0.1)
+        if h.chance(0.9) and mine_at(a, self.e, p):  # through one: beside it, on it, in the air over it
+            cells = mine_at(a, self.e, p)
+            c = cells[int(r.integers(len(cells)))]
+            at = (c[0] + r.uniform(-0.9, 0.9), c[1] + r.uniform(0.38, 1.3), c[2] + r.uniform(-0.9, 0.9))
+            d = [c[k] - at[k] - (EYE if k == 1 else 0.0) for k in range(3)]
+            self.events.append(move(t, p, at, math.atan2(-d[0], -d[2]), math.atan2(d[1], math.hypot(d[0], d[2]))))
+            h.target, h.level = c, 0
+            bits |= EQUIP_BAT
+            for k in (3, 60, 130):
+                h.after(t + k, ATTACK if r.random() < 0.6 else HEAVY)
+        if h.chance(0.08):
+            bits |= THROW  # fists don't teleport
+            h.after(t + 5, THROW_RELEASE)
         if h.chance(3):
             bits |= EQUIP_TELEPORT[int(r.integers(3))]
             h.after(t + 1 + int(r.integers(0, 30)), ATTACK if r.random() < 0.6 else HEAVY)
@@ -332,7 +358,7 @@ class Capture(Kind):
         self.goods = [BUY_CROSS, BUY_CROSS, BUY_ORTHO, BUY_ORTHO, BUY_ZONE, BUY_ZONE, BUY_BAT, BUY_IMPULSE]
         self.platform(7, 10, -2, 2)
         self.platform(13, 16, -2, 2)
-        self.respawned(20, [((8.0, -0.5, 0.0), 0.0), ((15.0, -0.5, 0.0), 0.0)])
+        self.respawned(FRESH, [((8.0, -0.5, 0.0), 0.0), ((15.0, -0.5, 0.0), 0.0)])
         self.calm = self.rng.random() < 0.6  # else they fight over them
 
     def act(self, a, t, p, h):
@@ -393,7 +419,7 @@ class Walls(Kind):
     def scene(self):
         self.platform(5, 11, 5, 9, owners=(1,))
         self.platform(12, 18, -9, -5, owners=(2,))
-        self.respawned(20, [((9.0, -0.5, 7.0), 0.0), ((14.0, -0.5, -7.0), 0.0)])
+        self.respawned(FRESH, [((9.0, -0.5, 7.0), 0.0), ((14.0, -0.5, -7.0), 0.0)])
 
     def act(self, a, t, p, h):
         r = self.rng
@@ -425,7 +451,7 @@ class Run(Kind):
             x, z = int(self.rng.integers(2, 21)), int(self.rng.integers(-2, 3))
             d = ("1,0,0", "-1,0,0", "0,0,1", "0,0,-1")[int(self.rng.integers(4))]
             self.events.append(piece(1, (x, 0, z), 1, "ramp:" + d))
-        self.respawned(20, [((0.0, -0.5, 0.0), -1.57), ((23.0, -0.5, 0.0), 1.57)])
+        self.respawned(FRESH, [((0.0, -0.5, 0.0), -1.57), ((23.0, -0.5, 0.0), 1.57)])
         self.goal = [23.0, 0.0]
 
     def act(self, a, t, p, h):
@@ -462,6 +488,7 @@ class Mints(Kind):
         paths = [
             [(x, -1, 0) for x in range(1, 6)] + [(5, -1, -z) for z in range(1, 5)],
             [(x, -1, 0) for x in range(1, 10)] + [(9, -1, z) for z in range(1, 6)],
+            [(x, -1, -4) for x in range(1, 6)],  # from the end of the flag row
         ]
         for i, path in enumerate(paths):
             for team in (0, 1):
@@ -476,7 +503,7 @@ class Mints(Kind):
             self.events.append(piece(int(r.integers(1, 2000)), (x, y, z), 1 + int(r.integers(2))))
         self.events.append(piece(500, (2, 0, 1), 1, "ramp:0,0,1"))
         self.events.append(piece(501, (2, 0, 2), 1))
-        self.respawned(20, [((1.0, -0.5, 0.0), -1.5), ((22.0, -0.5, 0.0), 1.5)])
+        self.respawned(FRESH, [((1.0, -0.5, 0.0), -1.5), ((22.0, -0.5, 0.0), 1.5)])
 
     def act(self, a, t, p, h):
         r = self.rng
@@ -502,11 +529,15 @@ class Flags(Kind):
 
     def scene(self):
         self.platform(1, 22, -1, 1)
+        for x0 in (1, 21):  # as wide as the flag row at both ends
+            self.platform(x0, x0 + 1, -4, -2)
+            self.platform(x0, x0 + 1, 2, 4)
         self.goods = [BUY_BAT, BUY_IMPULSE]
+        self.row = [int(self.rng.choice(ROW)) for _ in range(2)]
         if self.rng.random() < 0.5:
             self.events.append(piece(1, (11, 0, 0), 1, "ramp:1,0,0"))
             self.events.append(piece(1, (12, 0, 0), 1))
-        self.respawned(20, [((3.0, -0.5, 0.0), -1.5), ((20.0, -0.5, 0.0), 1.5)])
+        self.respawned(FRESH, [((3.0, -0.5, 0.0), -1.5), ((20.0, -0.5, 0.0), 1.5)])
         self.leader = int(self.rng.integers(2))
         if self.rng.random() < 0.7:  # the next capture wins
             self.events.append({"tick": 60, "kind": "points", "player": self.leader, "points": C.CAPTURES_TO_WIN - 1})
@@ -519,11 +550,15 @@ class Flags(Kind):
         q = 1 - p
         there = [float(v) for v in a["pos"][self.e, q]]
         me = [float(v) for v in a["pos"][self.e, p]]
+        if h.chance(0.3):
+            self.row[p] = int(r.choice(ROW))
+        if a["flag_state"][self.e, 1 - p] == 0 or carrying and h.chance(20):  # any floor of theirs; home, only the middle
+            goal = (goal[0], goal[1], float(self.row[p]))
         if a["flag_state"][self.e, p] == 2 and p != self.leader and r.random() < 0.7:
             goal = [float(v) for v in a["flag_pos"][self.e, p * 3 : p * 3 + 3]]
         if h.chance(0.25 if p == self.leader else 0.1) and t > self.ready:
             x = goal[0] + (2.0 if goal[0] < 11 else -2.0)
-            self.events.append(move(t, p, (x, -0.5, r.uniform(-0.8, 0.8)), 0.0))
+            self.events.append(move(t, p, (x, -0.5, goal[2] + r.uniform(-0.8, 0.8)), 0.0))
         near = math.dist(me, there) < 1.6
         turn = h.look_at(a, there if near and p != self.leader else (goal[0], goal[1] + 0.4, goal[2]), 0.15, 0.01)
         bits = h.walk(0.95, 0.1)

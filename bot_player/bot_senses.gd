@@ -84,7 +84,6 @@ func _own_body(p: Player) -> Dictionary:
 			"wall_spent": int(move.wall.get("_spent")),
 			"protect": _fresh_left,
 			"pending": int(_fresh_left > 0.0),
-			"tp_spent_on": int(p.teleport_step.get("_spent") != null),
 		}
 	)
 	return out

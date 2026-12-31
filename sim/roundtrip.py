@@ -118,7 +118,7 @@ def record(kinds: list, seed: int, line: int, seconds: float, only=None):
         r["pieces"].append(r["last"])
         r["clouds"].append(clouds_of(m))
         r["teleports"].append(teleports_of(m))
-        r["counts"] = {k: int(m.arrays()[k][0].sum()) for k in ("hits", "deaths", "falls", "builds", "breaks", "points")}
+        r["counts"] = {k: int(m.arrays()[k][0].sum()) for k in ("hits", "deaths", "falls", "builds", "breaks", "points", "tp_hops")}
 
     clips = scenarios.play(kinds, seed, watch, only)
     for i in range(line if only is None or only >= len(kinds) else 0):
@@ -149,8 +149,6 @@ def happened(run) -> dict:
     flags = [np.stack([per[f"flag0_{k}"], per[f"flag1_{k}"]], 1) for k in ("state", "left")]
     clocks = np.stack([per[f"clock{i}"] for i in range(4)], 1)
     owners = np.stack([per[f"mint{i}"] for i in range(4)], 1)
-    step = np.abs(np.diff(s[..., [FIELDS.index("x"), FIELDS.index("z")]], axis=0)).max(-1)
-    hop = (step > 0.4) & (np.abs(np.diff(col["y"], axis=0)) < 1.5) & (col["on_floor"][1:] > 0) & (col["on_floor"][:-1] > 0)
     stock = sum(col[f"stock_{k}"] for k in ("cross", "ortho", "zone"))
     began = np.diff(col["capture_time"], axis=0)
     ids = lambda cells: {c[:4]: c[4] for c in cells}  # noqa: E731
@@ -166,12 +164,12 @@ def happened(run) -> dict:
         "wall runs": up(col["wall_on"]), "wall jumps": up(col["wall_push"]), "slides": up(col["slide_on"]),
         "hops": up(col["bhop_count"]), "ramps built": up(col["last_build"]), "item switches": int((np.diff(col["item"], axis=0) != 0).sum()),
         "bought": up(pending), "teleports out": up(stock), "placed": sum(len(b) > len(a) for a, b in zip(run["teleports"], run["teleports"][1:])),
-        "picked up": sum(len(b) < len(a) for a, b in zip(run["teleports"], run["teleports"][1:])), "teleported": int(hop.sum()),
+        "picked up": sum(len(b) < len(a) for a, b in zip(run["teleports"], run["teleports"][1:])),
         "captures begun": int(((col["capture_time"][:-1] == 0) & (began > 0)).sum()), "captured": captured,
         "flags taken": int((np.diff(flags[0], axis=0) * (flags[0][1:] == 1) != 0).sum()), "dropped": up(flags[1]),
         "wins": up(per["win_left"]), "mints taken": int(((np.diff(owners, axis=0) != 0) & (owners[1:] >= 0)).sum()),
         "mints lost": int(((np.diff(owners, axis=0) != 0) & (owners[1:] < 0)).sum()),
-        "mint pay": int(((clocks[:-1] > 4.98) & (clocks[1:] < 0.02) & (owners[1:] == owners[:-1])).sum()),
+        "mint pay": int(((clocks[:-1] > 6.64) & (clocks[1:] < 0.02) & (owners[1:] == owners[:-1])).sum()),
         "protected": up(col["protect"]),
     }
 

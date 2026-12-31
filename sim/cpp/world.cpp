@@ -8,10 +8,13 @@ namespace irr {
 // SeedLayout: the mints, in mint_cells() order (the host's, then its twin).
 const i64 MINT[MINTS][3] = {{5, LINE_Y, -5}, {LINE_LENGTH - 1 - 5, LINE_Y, 5}, {9, LINE_Y, 6}, {LINE_LENGTH - 1 - 9, LINE_Y, -6}};
 
-bool spawn_cell(i64 x, i64 y, i64 z) { return y == LINE_Y && z == 0 && (x == 0 || x == LINE_LENGTH - 1); }
+bool flag_cell(M m, i64 x, i64 y, i64 z) {
+  const i64 far_ = m.b->line ? 0 : FLAG_FLOORS / 2 * FLAG_STEP;
+  return y == LINE_Y && (x == 0 || x == LINE_LENGTH - 1) && llabs(z) <= far_ && z % FLAG_STEP == 0;
+}
 
 bool fixed_cell(M m, i64 x, i64 y, i64 z) {
-  if (spawn_cell(x, y, z)) return true;
+  if (flag_cell(m, x, y, z)) return true;
   if (m.b->line || y != LINE_Y) return false;
   for (int i = 0; i < MINTS; i++)
     if (MINT[i][0] == x && MINT[i][2] == z) return true;
@@ -81,7 +84,7 @@ void world_reset(M m) {
     c[0] = c[1] = c[2] = 0;
     m.seq(s) = s;
   }
-  // SeedLayout.pieces(): the spawn floors and the mints, or the whole old line (Batch::line).
+  // SeedLayout.pieces(): the flag floors and the mints, or the whole old line (Batch::line).
   int n = 0;
   auto put = [&](i64 x, i64 y, i64 z) {
     i64* c = m.cell(n);
@@ -93,8 +96,8 @@ void world_reset(M m) {
   if (m.b->line) {
     for (int i = 0; i < LINE_LENGTH; i++) put(i, LINE_Y, 0);
   } else {
-    put(0, LINE_Y, 0);
-    put(LINE_LENGTH - 1, LINE_Y, 0);
+    for (int team = 0; team < 2; team++)
+      for (int i = -FLAG_FLOORS / 2; i <= FLAG_FLOORS / 2; i++) put(team == 0 ? 0 : LINE_LENGTH - 1, LINE_Y, i * FLAG_STEP);
     for (int i = 0; i < MINTS; i++) put(MINT[i][0], MINT[i][1], MINT[i][2]);
   }
   m.w_version() += 1;
@@ -140,7 +143,7 @@ bool world_remove(M m, i64 x, i64 y, i64 z) {
   return true;
 }
 
-// _server_hit_piece: never a spawn floor, a mint or a floor with a teleport;
+// _server_hit_piece: never a flag floor, a mint or a floor with a teleport;
 // whoever breaks a piece is paid the price of one build.
 void world_hit(M m, i64 x, i64 y, i64 z, bool heavy, int breaker) {
   int s = world_find(m, x, y, z);

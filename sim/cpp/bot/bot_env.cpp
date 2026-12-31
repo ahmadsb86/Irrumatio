@@ -94,12 +94,19 @@ static double promise(M m, int p) {
   if (m.flag_state(q) == FLAG_CARRIED) {
     v += 0.6 + 0.4 * (1 - fmin(hypot(x, z) / 24, 1.0));
   } else {
-    double fx = s.x(m.flag_pos(q * 3)), fz = s.z(m.flag_pos(q * 3 + 2));
+    float spot[3];
+    flag_spot(m, q, m.pos(p), spot);
+    double fx = s.x(spot[0]), fz = s.z(spot[2]);
     v += 0.5 * (1 - fmin(hypot(x - fx, z - fz) / 24, 1.0));
   }
-  for (int i = 0; i < MINTS; i++) v += m.mint_owner(i) == p ? 0.03 : 0;
-  v += m.owns_bat(p) ? 0.04 : 0;
+  for (int i = 0; i < MINTS; i++) v += m.mint_owner(i) == p ? 0.05 : 0;  // all its money comes from them
   v += 0.02 * fmin(m.bricks(p) / 100.0, 2.0);
+  double worth = (double)m.credits(p);  // and what the money became, so buying costs nothing here
+  for (int g = 0; g < GOODS; g++) worth += (double)(m.buy(p)[g] * PRICES[g]);
+  for (int k = 0; k < TP_KINDS; k++) worth += (double)(m.tp_seen_owned(p)[k] * PRICES[BUY_CROSS + k]);
+  int working = 0;
+  for (int i = 0; i < TP_MAX; i++) working += m.tp_owner(i) == p + 1 && tp_has_link(m, i);
+  v += 0.15 * fmin(worth / 100, 1.0) + 0.03 * fmin(working, 4);
   return v;
 }
 

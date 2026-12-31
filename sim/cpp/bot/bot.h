@@ -71,6 +71,9 @@ constexpr i64 CAPTURE = 0;
 #endif
 
 double wrap(double a);
+bool tp_linked(M m, int a, int b);                               // two placed teleporters of one side that connect
+bool tp_has_link(M m, int i);
+void flag_spot(M m, int f, const float* by, float out[3]);       // where flag f can be touched, nearest to `by`: at home, its row
 int bot_vec(M m, int p, bool practice, int delay, float* out);   // returns how many numbers
 void bot_grid(M m, int p, u8* near_, u8* far_);
 void bot_mask(M m, int p, u8* out);                              // USES flags, then whether a teleporter is there to capture

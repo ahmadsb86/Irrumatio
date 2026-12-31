@@ -205,17 +205,19 @@ void closest_on_floor(const float cell[3], const float at[3], float out[3]) {
 // rule's order), skipping taken cells and the camera's own cell. A surface the
 // ray crosses wins (nearest first, in plain view); until one does, the near
 // miss rule keeps the closest surface within SNAP_DISTANCE (a TIE window,
-// then nearest along the ray), in reach and in plain view.
+// then nearest along the ray), in reach and in plain view. Spots over or under
+// another piece are kept apart: one is the answer (stacked, never built) only
+// when there is no free one of the same kind.
 bool find_placement(M m, int p, int build, const float origin[3], const float dir[3], double max_t, const float facing[3],
-                    float out[3], bool* inferred) {
+                    float out[3], bool* inferred, bool* stacked) {
   static thread_local Near nr;
   static thread_local Blockers bl;
   V o = v3(origin[0], origin[1], origin[2]), d = v3(dir[0], dir[1], dir[2]);
   V f = v3(facing[0], facing[1], facing[2]);
   gather(m, p, o, max_t + SEARCH_MARGIN, &nr);
-  double hit_t = INF;
-  V hit_pos = v3(0, 0, 0), near_pos = v3(0, 0, 0);
-  V2 near{HUGE_VALF, HUGE_VALF};
+  double hit_t[2] = {INF, INF};  // free, stacked
+  V hit_pos[2] = {}, near_pos[2] = {};
+  V2 near[2] = {{HUGE_VALF, HUGE_VALF}, {HUGE_VALF, HUGE_VALF}};
   V near_start = o + d * (float)(NEAR_T < max_t ? NEAR_T : max_t);
   V end = o + d * (float)max_t;
   bl.n = 0;
@@ -242,28 +244,30 @@ bool find_placement(M m, int p, int build, const float origin[3], const float di
       if ((build == RAMP ? y - 1 : y) < LINE_Y || y > LINE_Y + BUILD_LEVELS) continue;
       if (is_taken(m, p, (i64)pos.x, y, (i64)pos.z) || !is_along(build, pos, o, end)) continue;
       if (own_cell(build, pos, o)) continue;
+      const int s = column_taken(m, p, (i64)pos.x, (i64)pos.z);
       Quad quad = surface(build, pos, f);
       double t = ray_hits_quad(quad, o, d, max_t);
-      if (t < hit_t && can_see(bl, o, o + d * (float)t, quad)) {
-        hit_t = t;
-        hit_pos = pos;
+      if (t < hit_t[s] && can_see(bl, o, o + d * (float)t, quad)) {
+        hit_t[s] = t;
+        hit_pos[s] = pos;
       }
-      if (!(hit_t == INF && max_t > NEAR_T)) continue;
+      if (!(hit_t[0] == INF && hit_t[1] == INF && max_t > NEAR_T)) continue;
       V2 dd = segment_quad(quad, near_start, end);
       double along = NEAR_T + (double)dd.y * (max_t - NEAR_T);
-      bool better = dd.x < (double)near.x - TIE || (dd.x < (double)near.x + TIE && along < (double)near.y);
+      bool better = dd.x < (double)near[s].x - TIE || (dd.x < (double)near[s].x + TIE && along < (double)near[s].y);
       if (!((double)dd.x <= SNAP_DISTANCE && better)) continue;
       V seen = closest_on_quad(quad, near_start + (end - near_start) * dd.y);
       bool in_reach = (double)dist(o, closest_on_quad(quad, o)) <= max_t;
       if (in_reach && can_see(bl, o, seen, quad)) {
-        near = V2{dd.x, (float)along};
-        near_pos = pos;
+        near[s] = V2{dd.x, (float)along};
+        near_pos[s] = pos;
       }
     }
   }
-  *inferred = hit_t == INF;
-  if (hit_t == INF && near.x == HUGE_VALF) return false;
-  V best = hit_t != INF ? hit_pos : near_pos;
+  *inferred = hit_t[0] == INF && hit_t[1] == INF;
+  *stacked = *inferred ? near[0].x == HUGE_VALF : hit_t[0] == INF;
+  if (*inferred && *stacked && near[1].x == HUGE_VALF) return false;
+  V best = (*inferred ? near_pos : hit_pos)[*stacked];
   out[0] = best.x;
   out[1] = best.y;
   out[2] = best.z;

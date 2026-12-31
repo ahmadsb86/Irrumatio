@@ -42,6 +42,14 @@ def build(out: Path = OUT, force: bool = False, defines: tuple = ()) -> Path:
     if not force and out.exists() and out.stat().st_mtime >= max(p.stat().st_mtime for p in deps):
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists():  # Windows won't overwrite a library another program has open (the bot's page), but it may be renamed
+        old = out.with_suffix(".old")
+        for i in range(20):
+            try:
+                out.replace(old.with_name(f"{old.stem}{i}.old"))
+                break
+            except PermissionError:  # that one is still open too
+                continue
     cmd = [GPP, *FLAGS, *[f"-D{d}" for d in defines], "-I", str(SRC), "-o", str(out), *map(str, sources())]
     env = dict(os.environ)
     env["PATH"] = str(Path(GPP).parent) + os.pathsep + env.get("PATH", "")

@@ -91,7 +91,7 @@ class Game:
         for name in ("yaw", "pitch", "item", "has_bat", "stun_left", "stun_heavy", "points", "respawn_left", "on_floor", "health", "can_attack",
                      "cooldown", "kb_timer", "owns_bat", "credits", "bricks", "slide_left", "slide_cd", "slide_on", "impulse_left", "smoke_left",
                      "charge_time", "charge_item", "bhop_count", "time_on_ground", "mom_on", "wall_on", "wall_spent", "protect", "pending",
-                     "tp_spent_on", "buy"):
+                     "buy"):
             if name in b:
                 a[name][0, w] = b[name]
         a["cap_on"][0, w], a["cap_time"][0, w] = b["cap"][0], b["cap"][1]

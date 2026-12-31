@@ -31,6 +31,18 @@ static bool touches(const float body[3], const float ground[3]) {
   return (double)sqrtf(x * x + z * z) <= TOUCH_RADIUS && (double)y >= TOUCH_BELOW && (double)y <= TOUCH_ABOVE;
 }
 
+// MatchRules.touches_home_flag: any floor of the row.
+static bool touches_home_flag(M m, const float body[3], int team) {
+  float ground[3];
+  home_of(team, ground);
+  for (int i = -FLAG_FLOORS / 2; i <= FLAG_FLOORS / 2; i++) {
+    if (m.b->line && i != 0) continue;
+    ground[2] = (float)(i * FLAG_STEP);
+    if (touches(body, ground)) return true;
+  }
+  return false;
+}
+
 // MatchRules.resting_place; false: nothing below holds it.
 static bool resting_place(M m, const float from[3], float out[3]) {
   i64 x = llroundf(from[0]), z = llroundf(from[2]);
@@ -75,7 +87,8 @@ static void touch_flags(M m, int p) {
   const float* at = m.sync_pos(p);
   if (m.flag_state(p) == FLAG_DROPPED && touches(at, flag_at(m, p))) send_home(m, p);
   if (m.flag_state(enemy) != FLAG_CARRIED) {
-    if (touches(at, flag_at(m, enemy))) set_flag(m, enemy, FLAG_CARRIED, p + 1, at, 0.0);
+    if (m.flag_state(enemy) == FLAG_HOME ? touches_home_flag(m, at, enemy) : touches(at, flag_at(m, enemy)))
+      set_flag(m, enemy, FLAG_CARRIED, p + 1, at, 0.0);
     return;
   }
   float home[3];
@@ -138,17 +151,19 @@ static int linked(M m, int s, int out[13]) {
   return n;
 }
 
-// Which mints a team's own builds connect to its spawn floor.
+// Which mints a team's own builds connect to its flag floors.
 static void reach(M m, int team, bool got[MINTS]) {
   static thread_local u8 seen[MAX_SLOTS];
   static thread_local int16_t open[MAX_SLOTS];
   for (int i = 0; i < MINTS; i++) got[i] = false;
-  int start = world_find(m, team == 0 ? 0 : LINE_LENGTH - 1, LINE_Y, 0);
-  if (start < 0) return;
   for (int s = 0; s < m.b->P; s++) seen[s] = 0;
   int n = 0;
-  open[n++] = (int16_t)start;
-  seen[start] = 1;
+  for (int i = -FLAG_FLOORS / 2; i <= FLAG_FLOORS / 2; i++) {
+    int start = world_find(m, team == 0 ? 0 : LINE_LENGTH - 1, LINE_Y, i * FLAG_STEP);
+    if (start < 0) continue;
+    open[n++] = (int16_t)start;
+    seen[start] = 1;
+  }
   while (n > 0) {
     int next[13];
     int k = linked(m, open[--n], next);

@@ -21,6 +21,25 @@ double wrap(double a) {
   return a < 0 ? a + PI : a - PI;
 }
 
+bool tp_linked(M m, int a, int b) {
+  if (a == b || m.tp_state(a) != TP_PLACED || m.tp_state(b) != TP_PLACED || m.tp_owner(a) != m.tp_owner(b)) return false;
+  const i64 *x = &m.tp_cell(a * 3), *y = &m.tp_cell(b * 3);
+  return tp_reaches(m.tp_kind(a), x, y) || tp_reaches(m.tp_kind(b), y, x);
+}
+
+bool tp_has_link(M m, int i) {
+  for (int k = 0; k < TP_MAX; k++)
+    if (tp_linked(m, i, k)) return true;
+  return false;
+}
+
+void flag_spot(M m, int f, const float* by, float out[3]) {
+  for (int k = 0; k < 3; k++) out[k] = m.flag_pos(f * 3 + k);
+  if (m.flag_state(f) != FLAG_HOME) return;
+  const int most = FLAG_FLOORS / 2, n = (int)lround(by[2] / FLAG_STEP);
+  out[2] = (float)((n < -most ? -most : (n > most ? most : n)) * FLAG_STEP);
+}
+
 struct Out {
   float* o;
   int n = 0;
@@ -34,6 +53,10 @@ struct Eye {
   Side s;
   double x, y, z, sy, cy, pitch;
 };
+
+// Teleporting: the nearest own one that leads somewhere and where it would take it now, and
+// what putting one down here would do. Last in the list, so older brains can go on from it.
+static void teleporting(Out& o, M m, const Eye& e, int p, double x, double z, double feet);
 
 // A place relative to the eye: right, up, forward, how far and where to turn for it.
 static void place(Out& o, const Eye& e, const float at[3], bool there) {
@@ -119,7 +142,11 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
   o.add(m.protect(p) * 2);
   o.add(m.respawn_left(p));
   o.add(m.pending(p));
-  o.add(m.tp_spent_on(p));
+  double cam[3], look[3], dist;
+  cam_pos(m, p, cam);
+  look_dir(m.yaw(p), m.pitch(p), look);
+  const int hit = m.has_bat(p) ? ray_first_piece(m, cam, look, BREAK_RANGE, false, &dist) : -1;
+  o.add(hit >= 0 && tp_from(m, p, m.cell(hit)) >= 0);  // the bat would teleport it now
   // What the crosshair is on.
   o.hot(m.ray_kind(p), 3);
   if (m.ray_kind(p) == 1) {
@@ -158,7 +185,9 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
     int f = i ? q : p;
     o.hot(m.flag_state(f), 3);
     bool carried = m.flag_state(f) == FLAG_CARRIED;
-    place(o, e, carried ? m.pos(1 - f) : &m.flag_pos(f * 3), true);
+    float spot[3];
+    flag_spot(m, f, i ? at : there, spot);
+    place(o, e, carried ? m.pos(1 - f) : spot, true);
     o.add(m.flag_state(f) == FLAG_DROPPED ? m.flag_left(f) / 15 : 0);
   }
   const float home[3] = {p ? (float)(LINE_LENGTH - 1) : 0.0f, (float)LINE_Y, 0.0f};
@@ -232,7 +261,54 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
   }
   o.add(practice);
   o.add(delay);
+  teleporting(o, m, e, p, x, z, feet);
   return o.n;
+}
+
+static void teleporting(Out& o, M m, const Eye& e, int p, double x, double z, double feet) {
+  int best = -1, linked = 0;
+  double near_ = 1e9;
+  for (int i = 0; i < TP_MAX; i++) {
+    if (m.tp_state(i) != TP_PLACED || m.tp_owner(i) != p + 1 || !tp_has_link(m, i)) continue;
+    linked++;
+    const double d = hypot(e.s.x((double)m.tp_cell(i * 3)) - x, e.s.z((double)m.tp_cell(i * 3 + 2)) - z);
+    if (d < near_) near_ = d, best = i;
+  }
+  auto offset = [&](const i64* c) {
+    o.add((e.s.x((double)c[0]) - x) / 6);
+    o.add((e.s.z((double)c[2]) - z) / 6);
+    o.add((double)c[1] - feet);
+  };
+  o.add(best >= 0);
+  float at[3] = {0, 0, 0};
+  int to = -1;
+  if (best >= 0) {
+    for (int k = 0; k < 3; k++) at[k] = (float)m.tp_cell(best * 3 + k);
+    to = tp_from(m, p, &m.tp_cell(best * 3));
+  }
+  place(o, e, at, best >= 0);
+  if (to >= 0) {
+    offset(&m.tp_cell(to * 3));
+  } else {
+    for (int i = 0; i < 3; i++) o.add(0);
+  }
+  o.add(linked / 4.0);
+  i64 c[3];
+  const bool aimed = tp_aim(m, p, c), fits = aimed && tp_can_place(m, c);
+  o.add(aimed);
+  if (aimed) {
+    offset(c);
+  } else {
+    for (int i = 0; i < 3; i++) o.add(0);
+  }
+  o.add(fits);
+  for (int kind = 0; kind < TP_KINDS; kind++) {
+    bool links = false;
+    for (int i = 0; fits && !links && i < TP_MAX; i++)
+      links = m.tp_state(i) == TP_PLACED && m.tp_owner(i) == p + 1 &&
+              (tp_reaches(kind, c, &m.tp_cell(i * 3)) || tp_reaches(m.tp_kind(i), &m.tp_cell(i * 3), c));
+    o.add(links);
+  }
 }
 
 void bot_grid(M m, int p, u8* near_, u8* far_) {
@@ -285,7 +361,6 @@ void bot_mask(M m, int p, u8* o) {
   }
   for (int g = 0; g < GOODS; g++) {
     i64 have = m.buy(p)[g];
-    if (g == BUY_BAT) have += m.owns_bat(p);
     if (g >= BUY_CROSS) have += tp_count(m, p, g - BUY_CROSS, TP_STOCK) + tp_count(m, p, g - BUY_CROSS, TP_PLACED);
     o[U_BUY + g] = m.credits(p) >= PRICES[g] && have < MOST[g];
   }

@@ -30,7 +30,7 @@ def names() -> list[tuple[str, str]]:
     many(bag, "bought:", GOODS)
     many(bag, "in stock:", KINDS)
     add(me, "hops in a row", "time on the ground", "impulse flight", "on a wall", "wall used up", "spawn protection", "respawn wait",
-        "just respawned", "teleporter used up")
+        "just respawned", "a bat hit teleports now")
     ray = "under the crosshair"
     add(ray, "nothing", "a build", "a wall", "along", "up", "across", "is a ramp", "is its own", "is damaged")
     foe = "the opponent"
@@ -54,6 +54,10 @@ def names() -> list[tuple[str, str]]:
     for i in range(3):
         many("smoke clouds", f"{i + 1}", ["there", "along", "across", "up", "age"])
     add("the game", "practice", "reaction delay")
+    go = "teleporting"
+    add(go, "own one that leads on", *PLACE, "it leads along", "it leads across", "it leads up", "how many lead on")
+    add(go, "floor for one", "floor along", "floor across", "floor up", "one fits there")
+    many(go, "would connect:", KINDS)
     return out
 
 

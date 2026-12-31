@@ -28,6 +28,12 @@ struct Body {  // one script's view, from its own end
     double dx = tx - x, dz = tz - z, dy = ty - (m.pos(p)[1] + 0.11);
     look(atan2(-dx, -dz) + wobble * (r->u() - 0.5), atan2(dy, sqrt(dx * dx + dz * dz)) + wobble * 0.5 * (r->u() - 0.5));
   }
+  // Any piece on the square at another height keeps a floor from being built: its level, or -9.
+  int blocked(int cx, int y, int cz) const {
+    for (int l = LINE_Y; l <= LINE_Y + BUILD_LEVELS; l++)
+      if (l != y && kind(cx, l, cz) != EMPTY) return l;
+    return -9;
+  }
   void buy_or(int good) {
     if (m.credits(p) >= PRICES[good] && c->use == U_NONE) c->use = U_BUY + good;
   }
@@ -57,7 +63,13 @@ struct Body {  // one script's view, from its own end
       }
     }
     if (kind(cx + sx, y, cz + sz) == EMPTY && kind(cx, y + 1, cz) == EMPTY) {
-      if (m.bricks(p) > 0) c->use = U_FLOOR;
+      const int other = blocked(cx + sx, y, cz + sz);
+      if (other > y) {
+        look(yaw, 0.35);
+        c->use = U_HEAVY;  // nothing goes under it: away with it
+      } else if (other == -9 && m.bricks(p) > 0) {
+        c->use = U_FLOOR;
+      }  // else down onto it
     } else {
       c->jump = hop && kind(cx + 2 * sx, y, cz + 2 * sz) != EMPTY;
     }
@@ -81,21 +93,24 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     return;
   }
   c->take = can_take(m, p);  // costs nothing on the way past
-  // Shopping, then a jump into the void to get it at once.
-  bool waits = false;
-  if (!m.owns_bat(p) && m.buy(p)[BUY_BAT] == 0) b.buy_or(BUY_BAT);
-  if (style == IMPULSE_RUN && m.impulse_left(p) + m.buy(p)[BUY_IMPULSE] < 2) b.buy_or(BUY_IMPULSE);
-  if (style == SMOKER && m.smoke_left(p) + m.buy(p)[BUY_SMOKE] < 2) b.buy_or(BUY_SMOKE);
-  if (style == TELEPORT && tp_count(m, p, 1, TP_STOCK) + tp_count(m, p, 1, TP_PLACED) + m.buy(p)[BUY_ORTHO] < 2) b.buy_or(BUY_ORTHO);
-  for (int g = 0; g < GOODS; g++) waits = waits || m.buy(p)[g] > 0;
+  // Shopping: mints first for the money, then a jump into the void to get both at once.
+  bool saves = false, waits = false;
+  const int want = style == IMPULSE_RUN ? BUY_IMPULSE : (style == SMOKER ? BUY_SMOKE : (style == TELEPORT ? BUY_ORTHO : -1));
+  if (want >= 0) {
+    const i64 has = style == IMPULSE_RUN ? m.impulse_left(p)
+                                         : (style == SMOKER ? m.smoke_left(p) : tp_count(m, p, 1, TP_STOCK) + tp_count(m, p, 1, TP_PLACED));
+    const bool needs = has < (style == TELEPORT ? 2 : 1), all = has + m.buy(p)[want] >= 2;
+    if (needs && !all) b.buy_or(want);
+    waits = needs && all;
+    saves = needs && !all;
+  }
   const bool carries = m.flag_state(q) == FLAG_CARRIED && m.flag_carrier(q) == p + 1;
   const bool robbed = m.flag_state(p) == FLAG_CARRIED;
-  if (waits && c->use == U_NONE && !carries && b.x < 1.5 && (!m.has_bat(p) || k->step == 0)) {
-    b.look(PI / 2, -0.3);
+  if (waits && c->use == U_NONE && !carries) {
+    b.look(PI, -0.3);
     c->move = FORWARD;
     return;
   }
-  if (m.has_bat(p)) k->step = 1;
   // How far the other one is, and hitting it.
   const double ox = s.x(m.pos(q)[0]), oz = s.z(m.pos(q)[2]), oy = m.pos(q)[1];
   const double far_ = hypot(ox - b.x, oz - b.z), high = fabs(oy - m.pos(p)[1]);
@@ -117,7 +132,7 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     c->use = m.charge_time(p) > 0.6 ? U_RELEASE : U_BAT_CHARGE;
     return;
   }
-  if (style == THROWER && !m.has_bat(p) && m.owns_bat(p) && !carries) {  // the void brings it back
+  if (style == THROWER && !m.has_bat(p) && !carries) {  // the void brings it back
     b.look(PI, -0.3);
     c->move = FORWARD;
     return;
@@ -146,12 +161,16 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     gx = 0;
   } else if (m.flag_state(q) == FLAG_DROPPED) {
     gx = s.x(m.flag_pos(q * 3)), gz = s.z(m.flag_pos(q * 3 + 2));
+  } else if (style != RUSH && style != LANE) {  // any floor of the row does
+    float spot[3];
+    flag_spot(m, q, m.pos(p), spot);
+    gz = s.z(spot[2]);
   }
   if (!carries && (style == CAMP || style == HUNT || (robbed && style != RUSH && style != TELEPORT))) {
     gx = ox, gz = oz;
     if (style == CAMP && !robbed && far_ > 6) gx = 1, gz = 0;
   }
-  if (style == MINER && !carries) {
+  if ((style == MINER || saves) && !carries) {
     for (int i = 0; i < MINTS; i++) {
       const int n = p ? i ^ 1 : i;
       if (i % 2 == 0 && m.mint_owner(n) != p) {
@@ -160,14 +179,26 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
       }
     }
   }
-  if (style == LANE) {  // round the side, not down the middle
-    if (k->lane == 0) k->lane = r->p(0.5) ? 3 : -3;
-    if (b.x > 1.5 && b.x < LINE_LENGTH - 3 && fabs(gx - b.x) > 2) {
-      if (fabs(b.z - k->lane) > 0.3) gx = b.x;
-      gz = k->lane;
+  if (style == LANE || style == RUSH) {  // to one end of the flag row, not down the middle; some rushes too
+    if (k->lane == 0) k->lane = style == LANE ? (r->p(0.5) ? 4 : -4) : (r->p(0.5) ? 0.01 : (r->p(0.5) ? 2 : -2));
+    const double lane = round(k->lane);
+    const bool home = m.flag_state(q) == FLAG_HOME;
+    if (home) gz = lane;
+    if (b.x > 1.5 && fabs(gx - b.x) > 2 && (home || b.x < LINE_LENGTH - 3)) {
+      if (fabs(b.z - lane) > 0.3) gx = b.x;
+      gz = lane;
     }
   }
-  if (style == TELEPORT && !carries && m.tp_seen_stock(p)[1] > 0) {
+  if (style == TELEPORT && tp_count(m, p, 1, TP_PLACED) >= 2 && m.has_bat(p)) {  // through them, there and back
+    const int spot = carries ? 17 : 6;
+    const i64 at = placed_at(m, (i64)s.x(spot), LINE_Y, 0);
+    if (at >= 0 && m.tp_owner((int)at) == p + 1 && hypot(b.x - spot, b.z) < 1.1 && fabs(b.feet - LINE_Y) < 1) {
+      b.aim(spot, LINE_Y, 0, 0);
+      c->use = U_HEAVY;
+      return;
+    }
+  }
+  if (style == TELEPORT && !carries && !saves && m.tp_seen_stock(p)[1] > 0) {
     const double spot = tp_count(m, p, 1, TP_PLACED) ? 17 : 6;
     if (b.x > spot - 1.3 && b.x < spot + 0.4 && b.kind((int)spot, LINE_Y, 0) == FLOOR) {
       b.aim(spot, LINE_Y, 0, 0);
@@ -177,9 +208,9 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     }
     gx = fmax(gx, spot);
   }
-  if (style == GATE && !carries && b.x < 2.4 && b.x > 1.6 && b.kind(1, LINE_Y + 1, 0) != RAMP && r->p(0.5)) {
-    b.look(PI / 2, -0.4);  // a ramp behind itself, across the way to its flag
-    c->use = U_RAMP;
+  if (style == GATE && !carries && b.x < 2.4 && b.x > 1.6 && b.kind(1, LINE_Y, 0) != EMPTY && r->p(0.5)) {
+    b.aim(1, LINE_Y, 0, 0);  // the bridge behind itself, the way to its flag
+    c->use = U_HEAVY;
     return;
   }
   const bool free_hand = c->use == U_NONE;
