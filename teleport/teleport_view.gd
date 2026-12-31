@@ -36,6 +36,7 @@ func _ready() -> void:
 	_world.changed.connect(refresh)
 	_world.hopped.connect(_on_hopped)
 	_world.contested.connect(_on_contested)
+	add_child(SpawnBanMarks.new())
 	refresh()
 
 

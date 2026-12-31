@@ -152,5 +152,5 @@ func test_rules_no_floor_hidden_behind_ramp() -> bool:
 			offered += 1
 	t.check(looked_at_ramp > 3, "the sweep looks at the ramp")
 	t.check_eq(offered, 0, "floor hidden under the ramp is never offered")
-	t.check(PlacementRules.is_allowed("floor", hidden, Vector3.ZERO, reg), "the hidden tile is otherwise a legal spot")
+	t.check(not PlacementRules.is_allowed("floor", hidden, Vector3.ZERO, reg), "nor allowed, with the ramp above it")
 	return true

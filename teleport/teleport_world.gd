@@ -16,6 +16,8 @@ const NODE_NAME := "TeleportWorld"
 ## Metres a synced position may lag behind the tile's edge and still count as
 ## coming from, or arriving on, it (link_near).
 const HOP_SLACK := 0.4
+## Feet this little (metres) under a floor's top still stand on it.
+const STAND_EPS := 0.02
 
 ## Floor cell -> the piece on it.
 var pieces: Dictionary[Vector3, TeleportPiece] = {}
@@ -110,23 +112,23 @@ func link_near(from: Vector3, to: Vector3, team: int) -> TeleportLink:
 	return null
 
 
-## True when a piece may stand on `cell`: a floor `peer_id` built, with no
-## teleport on it, above it or below it (on the board they would share a square)
-## and no ramp filling the space above it, away from both spawns.
-func can_place(cell: Vector3, peer_id: int, builds: BuildWorld) -> bool:
-	if builds.registry.get(cell) != PlacementRules.FLOOR or builds.owners.get(cell, 0) != peer_id:
+## True when a piece may stand on `cell`: a floor any player built, with no
+## teleport on it yet, away from both spawns.
+func can_place(cell: Vector3, builds: BuildWorld) -> bool:
+	if builds.registry.get(cell) != PlacementRules.FLOOR or SeedLayout.is_fixed_cell(cell):
 		return false
-	if TeleportRules.near_spawn(cell):
-		return false
-	for taken in pieces:
-		if TeleportRules.flat(taken) == TeleportRules.flat(cell):
-			return false
-	return not String(builds.registry.get(cell + Vector3.UP, "")).begins_with(PlacementRules.RAMP)
+	return not TeleportRules.near_spawn(cell) and not pieces.has(cell)
 
 
-## True when a ramp built in `cell` would stand on a teleport and bury it.
-func would_bury(cell: Vector3) -> bool:
-	return pieces.has(cell + Vector3.DOWN)
+## The cell of the piece straight under a body whose feet are at `feet`, at any
+## height, or NOWHERE.
+func cell_under(feet: Vector3) -> Vector3:
+	var best := TeleportPiece.NOWHERE
+	for cell in pieces:
+		var over := TeleportRules.flat(feet.round()) == TeleportRules.flat(cell) and feet.y >= cell.y - STAND_EPS
+		if over and (best == TeleportPiece.NOWHERE or cell.y > best.y):
+			best = cell
+	return best
 
 
 static func _is_at(body: Vector3, piece: TeleportPiece) -> bool:

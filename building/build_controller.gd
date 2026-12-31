@@ -9,7 +9,8 @@ extends RefCounted
 ## and the server re-checks it (see request_floor / request_ramp).
 ##
 ## Placement returns { pos: Vector3, dir: Vector3 (ramps only) }, or {} when
-## nothing should be built.
+## nothing should be built. With `stacked` it is only there to be shown in red:
+## a piece above or below is in the way.
 
 const FLOOR := PlacementRules.FLOOR
 const RAMP := PlacementRules.RAMP
@@ -62,7 +63,7 @@ func _init(p_player: Player, p_build_ray: RayCast3D) -> void:
 func placement_to_build(kind: String, dragging := false) -> Dictionary:
 	last_build = kind
 	var p := current if dragging else placement_for(kind)
-	if not can_pay():
+	if not can_pay() or p.get("stacked", false):
 		p = {}
 	_sent_cell = p.get("pos")
 	_sent_eye = build_ray.global_transform
@@ -87,8 +88,6 @@ func placement_for(kind: String) -> Dictionary:
 	# continuing down behind you, and holding the button on a fresh ramp would
 	# then drop one there and sandwich you between the two.
 	if kind == RAMP and not p.is_empty() and PlacementRules.ramp_behind(p.pos, player.global_position, facing()):
-		return {}
-	if kind == RAMP and not p.is_empty() and TeleportWorld.of(player.get_tree()).would_bury(p.pos):
 		return {}
 	return p
 
@@ -129,13 +128,17 @@ func tick(delta: float) -> void:
 
 ## Call every physics frame: outline the last piece while the build tool is held.
 ## Once a held button has built, only what it would build next is outlined.
-## In red, and never built, while the bricks don't cover it.
+## In red, and never built, while the bricks don't cover it or a piece above or below
+## is in the way.
 func update_preview(build_tool_held: bool) -> void:
 	current = {}
 	if not build_tool_held:
 		preview.hide_piece()
 		return
 	var p := placement_for(last_build)
+	var refused := p if p.get("stacked", false) else {}
+	if not refused.is_empty():
+		p = {}
 	var held := _held_kind(build_tool_held) == last_build
 	var dragging := held and _sent_cell != null
 	if held and (p.is_empty() or (dragging and p.inferred)):
@@ -145,6 +148,10 @@ func update_preview(build_tool_held: bool) -> void:
 		p = p if under.is_empty() else under
 	var payable := can_pay()
 	current = p if payable else {}
+	if p.is_empty() and not refused.is_empty():
+		p = refused
+		payable = false
+		dragging = false
 	if p.is_empty() or (dragging and not _ready_for_next()):
 		preview.hide_piece()
 		return

@@ -41,7 +41,7 @@ func place_cell() -> Variant:
 	if cell == null or not HeldItems.is_teleport(held.equipped) or held.count(held.equipped) == 0:
 		return null
 	var world := TeleportWorld.of(player.get_tree())
-	var ok := world.can_place(cell as Vector3, _peer(), BuildWorld.of(player.get_tree()))
+	var ok := world.can_place(cell as Vector3, BuildWorld.of(player.get_tree()))
 	return cell if ok else null
 
 

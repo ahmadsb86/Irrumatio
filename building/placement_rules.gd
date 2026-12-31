@@ -19,8 +19,10 @@ extends RefCounted
 ##
 ## Grid volumes (for occupancy and the own-cell rule): a floor keyed (x, y, z)
 ## owns the cell above its top surface, y .. y + 1. A ramp keyed (x, y, z)
-## spans y - 1 .. y (its key is its high end). So a ramp built on a floor
-## shares that floor's cell, as in the original game.
+## spans y - 1 .. y (its key is its high end).
+##
+## Seen from above, every square holds one piece at most: nothing goes over or
+## under another (column_taken).
 
 const FLOOR := "floor"
 const RAMP := "ramp"
@@ -57,8 +59,10 @@ const PATH_MIN_LOOK := 0.5
 const PATH_STEP := 0.05
 
 
-## The best valid placement for the ray origin + dir * t (t in 0..max_t), as
-## { pos: Vector3, inferred: bool, dir: Vector3 (ramps only) }, or {}.
+## The best placement for the ray origin + dir * t (t in 0..max_t), as
+## { pos: Vector3, inferred: bool, stacked: bool, dir: Vector3 (ramps only) }, or {}.
+## stacked: only a piece above or below refuses it, so it is there to be shown, not built.
+## A spot on the crosshair goes before a near miss, and then a free one before a stacked one.
 ## facing: the grid axis the player faces; ramps always rise that way.
 ## registry: building_registry (Vector3 -> "floor" / "ramp:x,y,z"), whole-number cells.
 ## Runs every physics frame with the build tool out, so everything but one quick
@@ -68,10 +72,11 @@ static func find_placement(
 	kind: String, origin: Vector3, dir: Vector3, max_t: float, facing: Vector3, registry: Dictionary
 ) -> Dictionary:
 	var near_pieces := pieces_near(registry, origin, max_t + SEARCH_MARGIN)
-	var hit_pos := Vector3.ZERO
-	var hit_t := INF
-	var near_pos := Vector3.ZERO
-	var near := Vector2(INF, INF)  # (distance, t)
+	# The best free spot, then the best stacked one.
+	var hit_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var hit_t: Array[float] = [INF, INF]
+	var near_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var near: Array[Vector2] = [Vector2(INF, INF), Vector2(INF, INF)]  # (distance, t)
 	var near_start := origin + dir * minf(NEAR_T, max_t)
 	var end := origin + dir * max_t
 	var blockers := surfaces_along(near_pieces, origin, end)
@@ -82,15 +87,16 @@ static func find_placement(
 		# would trap the player, and the original rules never built there either.
 		if cell_box(kind, pos).grow(EPS).has_point(origin):
 			continue
+		var i := int(column_taken(pos, registry))
 		var quad := AimGeometry.surface(kind, pos, facing)
 		var t := AimGeometry.ray_hits_quad(quad, origin, dir, max_t)
-		if t < hit_t and can_see(origin, origin + dir * t, quad, blockers):
-			hit_t = t
-			hit_pos = pos
-		if hit_t == INF and max_t > NEAR_T:
+		if t < hit_t[i] and can_see(origin, origin + dir * t, quad, blockers):
+			hit_t[i] = t
+			hit_pos[i] = pos
+		if hit_t[0] == INF and hit_t[1] == INF and max_t > NEAR_T:
 			var d := AimGeometry.segment_quad_distance(quad, near_start, end)
 			var along := NEAR_T + d.y * (max_t - NEAR_T)
-			var better := d.x < near.x - TIE or (d.x < near.x + TIE and along < near.y)
+			var better := d.x < near[i].x - TIE or (d.x < near[i].x + TIE and along < near[i].y)
 			if d.x <= SNAP_DISTANCE and better:
 				# The point of the surface nearest the aim must be in plain view:
 				# no floor tucked behind a ramp or under another piece.
@@ -98,12 +104,15 @@ static func find_placement(
 				# Same reach as a crosshair hit: the surface must come within max_t of the eye.
 				var in_reach := origin.distance_to(AimGeometry.closest_point_on_quad(quad, origin)) <= max_t
 				if in_reach and can_see(origin, seen, quad, blockers):
-					near = Vector2(d.x, along)
-					near_pos = pos
-	if hit_t == INF and near.x == INF:
-		return {}
+					near[i] = Vector2(d.x, along)
+					near_pos[i] = pos
 	# inferred: picked by the near-miss rule (ahead of the crosshair), not hit by it.
-	var best := {"pos": hit_pos if hit_t != INF else near_pos, "inferred": hit_t == INF}
+	var inferred := hit_t[0] == INF and hit_t[1] == INF
+	var stacked := near[0].x == INF if inferred else hit_t[0] == INF
+	if inferred and stacked and near[1].x == INF:
+		return {}
+	var spots := near_pos if inferred else hit_pos
+	var best := {"pos": spots[int(stacked)], "inferred": inferred, "stacked": stacked}
 	if kind == RAMP:
 		best["dir"] = facing
 	return best
@@ -217,11 +226,19 @@ static func in_height_limit(kind: String, pos: Vector3) -> bool:
 	return foot >= SeedLayout.LINE_Y - EPS and pos.y <= SeedLayout.LINE_Y + BUILD_LEVELS + EPS
 
 
+## True when a piece stands in the cell `pos`, or anywhere above or below it.
+static func column_taken(pos: Vector3, registry: Dictionary) -> bool:
+	for level in BUILD_LEVELS + 1:
+		if registry.has(Vector3(pos.x, SeedLayout.LINE_Y + level, pos.z)):
+			return true
+	return false
+
+
 ## Server-side check: does `pos` attach to an existing piece by the original
-## connection rules, with the cell free? `dir` is the ramp direction (ignored for floors).
+## connection rules, with nothing in its cell, above it or below it? `dir` is the ramp direction (ignored for floors).
 static func is_allowed(kind: String, pos: Vector3, dir: Vector3, registry: Dictionary) -> bool:
 	pos = pos.round()
-	if registry.has(pos):
+	if registry.has(pos) or column_taken(pos, registry):
 		return false
 	if kind == RAMP and not AXES.has(dir.round()):
 		return false

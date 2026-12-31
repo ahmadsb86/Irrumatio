@@ -165,6 +165,7 @@ func _things() -> Array[Callable]:
 	things.append(_beam.bind(1.0))
 	things.append(_beam.bind(PREVIEW))
 	things.append(_outline)
+	things.append(_ban_mark)
 	things.append(_smoke)
 	things.append(_inside_smoke)
 	things.append(_blast)
@@ -246,6 +247,12 @@ func _outline() -> Node3D:
 	_view.add_child(outline)
 	outline.show_piece(PlacementRules.FLOOR, Vector3.ZERO, 0.0)
 	return outline
+
+
+func _ban_mark() -> Node3D:
+	var marks := SpawnBanMarks.new()
+	marks.show_at([Vector3.ZERO])
+	return marks
 
 
 func _smoke() -> Node3D:

@@ -303,13 +303,14 @@ func test_floor_placement_looking_ahead() -> bool:
 
 
 func test_ramp_placement_looking_down() -> bool:
+	await _stand_at_edge()
 	await _look(-0.5, 0.0)
 	var p := player.build_controller.placement_to_build(BuildController.RAMP)
-	check_eq(p.get("pos"), Vector3(0, 0, -1), "ramp sits on the aimed floor")
+	check_eq(p.get("pos"), Vector3(0, 0, -2), "ramp rises from the floor's edge")
 	check_eq(p.get("dir"), PlacementRulesTests.NORTH, "ramp faces the player's direction")
-	await _look(-0.5, PI / 2)  # turn to face west (-X)
+	await _look(-0.5, -PI / 2)  # turn to face east (+X)
 	p = player.build_controller.placement_to_build(BuildController.RAMP)
-	check_eq(p.get("dir"), Vector3(-1, 0, 0), "ramp turns with the player")
+	check_eq(p.get("dir"), Vector3(1, 0, 0), "ramp turns with the player")
 	return true
 
 
@@ -329,7 +330,15 @@ func test_preview_follows_build_tool() -> bool:
 	player.build_controller.last_build = BuildController.RAMP
 	await _look(-0.5, 0.0)
 	check_eq(preview.shown_kind, "ramp", "preview switches to the ramp")
-	check(preview.global_position.is_equal_approx(Vector3(0, 0, -1)), "preview sits where the ramp would go")
+	check(preview.global_position.is_equal_approx(Vector3(0, 0, -1)), "on the floor aimed at")
+	check(preview._line_mat.albedo_color.g < 0.5, "red, since nothing goes on top of a floor")
+	var before := _count_buildables()
+	player._build_now(BuildController.RAMP)
+	check_eq(_count_buildables(), before, "and a press builds nothing")
+	await _stand_at_edge()
+	await _look(-0.5, 0.0)
+	check(preview.global_position.is_equal_approx(Vector3(0, 0, -2)), "at the edge the ramp has room")
+	check(preview._line_mat.albedo_color.g > 0.9, "so it is white again")
 	return true
 
 

@@ -54,7 +54,7 @@ func request_place_teleport(kind: String, cell: Vector3) -> void:
 	cell = BuildWorld.cell_of(cell)
 	var world := TeleportWorld.of(get_tree())
 	var piece := TeleportRules.pick(teleport_stock, kind)
-	if piece == null or not world.can_place(cell, str(name).to_int(), BuildWorld.of(get_tree())):
+	if piece == null or not world.can_place(cell, BuildWorld.of(get_tree())):
 		return
 	teleport_stock.erase(piece)
 	piece.cell = cell

@@ -11,9 +11,9 @@ const TESTS: Array[String] = [
 	"test_moving_a_piece",
 	"test_only_the_owner_picks_up",
 	"test_teleport_floor_cannot_be_broken_or_buried",
-	"test_stepping_on_teleports_the_way_you_look",
-	"test_coming_down_onto_a_piece",
-	"test_no_bouncing_back",
+	"test_the_key_teleports_the_way_you_look",
+	"test_over_a_piece_in_the_air",
+	"test_one_teleport_a_press",
 	"test_hops_and_flight_carry_on",
 	"test_enemy_pieces_do_nothing",
 	"test_buying_teleports",
@@ -76,6 +76,31 @@ func _stand(cell: Vector3) -> void:
 	await _frames(3)
 
 
+# Stands on `cell` and taps the teleport key.
+func _use(cell: Vector3) -> void:
+	await _stand(cell)
+	t.player.movement.keys.scripted = true
+	_hold_key(true)
+	await _frames(3)
+	_hold_key(false)
+	await _frames(2)
+
+
+# Taps the key where the player is, in the air as well.
+func _use_here() -> void:
+	t.player.movement.keys.scripted = true
+	_hold_key(true)
+	await _frames(2)
+	_hold_key(false)
+
+
+func _hold_key(held: bool) -> void:
+	if held:
+		t.player.movement.keys.held_keys[PlayerInput.TELEPORT_KEY] = true
+	else:
+		t.player.movement.keys.held_keys.erase(PlayerInput.TELEPORT_KEY)
+
+
 func _is_on(cell: Vector3) -> bool:
 	return TeleportRules.flat(t.player.global_position.round()) == TeleportRules.flat(cell)
 
@@ -114,14 +139,12 @@ func test_nothing_interferes() -> bool:
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 3), ENEMY)
 	t.check_eq(_world().live.size(), 2, "nor does an enemy link across it")
 	t.check_eq(TeleportView.of(t).beams.size(), 2, "both show")
-	await _stand(Vector3(-3, Y, 2))
-	await _stand(Vector3(-3, Y, 0))
+	await _use(Vector3(-3, Y, 0))
 	t.check(_is_on(Vector3(3, Y, 0)), "and it still takes you across")
 	_put(TeleportPiece.ZONE, Vector3(-1, Y, 0))
 	t.check_eq(_world().live.size(), 4, "an own piece in between links to both ends")
 	t.player.rotation.y = -PI / 2  # toward +X
-	await _stand(Vector3(-3, Y, 2))
-	await _stand(Vector3(-3, Y, 0))
+	await _use(Vector3(-3, Y, 0))
 	t.check(_is_on(Vector3(-1, Y, 0)), "of two straight ahead the nearer one is next")
 	_world().lift(Vector3(0, Y, 3))
 	t.check_eq(TeleportView.of(t).tiles.size(), 5, "a lifted piece is gone from view")
@@ -141,13 +164,7 @@ func test_server_checks_a_placement() -> bool:
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y + 1, AWAY))
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(60, Y, AWAY))
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(NAN, Y, AWAY))
-	BuildWorld.of(t).owners[Vector3(1, Y, AWAY + 1)] = ENEMY
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY + 1))
-	BuildWorld.of(t).owners.erase(Vector3(1, Y, AWAY + 1))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY + 1))
-	BuildWorld.of(t).add_piece(Vector3(1, Y + 1, AWAY), BuildWorld.ramp_type(Vector3(1, 0, 0)), 1)
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY))
-	t.check_eq(_world().pieces.size(), 0, "wrong kind, no floor, too far, not your floor, under a ramp: refused")
+	t.check_eq(_world().pieces.size(), 0, "wrong kind, no floor, too far: refused")
 	p.set_stunned(0.5, false)
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, AWAY))
 	t.check_eq(_world().pieces.size(), 0, "refused while stunned")
@@ -156,8 +173,12 @@ func test_server_checks_a_placement() -> bool:
 	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, AWAY))
 	t.check_eq(_world().pieces.size(), 1, "your own free floor takes one")
 	t.check_eq(p.teleport_stock.size(), 1, "and it leaves the stock")
-	BuildWorld.of(t).add_piece(Vector3(-1, Y + 2, AWAY), PlacementRules.FLOOR, 1)
-	t.check(not _world().can_place(Vector3(-1, Y + 2, AWAY), 1, BuildWorld.of(t)), "nor one right above another")
+	BuildWorld.of(t).owners[Vector3(1, Y, AWAY + 1)] = ENEMY
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY + 1))
+	t.check(_world().has_piece(Vector3(1, Y, AWAY + 1)), "and so does one the enemy built")
+	var mint := SeedLayout.HOST_MINTS[1]
+	BuildWorld.of(t).add_piece(mint, PlacementRules.FLOOR)
+	t.check(not _world().can_place(mint, BuildWorld.of(t)), "a mint is nobody's build")
 	return true
 
 
@@ -200,60 +221,60 @@ func test_teleport_floor_cannot_be_broken_or_buried() -> bool:
 	return true
 
 
-func test_stepping_on_teleports_the_way_you_look() -> bool:
+func test_the_key_teleports_the_way_you_look() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
 	_put(TeleportPiece.CROSS, Vector3(5, Y, 0))
 	_put(TeleportPiece.CROSS, Vector3(0, Y, -5))
 	for look: Array in [[0.3, Vector3(0, Y, -5)], [-PI * 0.4, Vector3(5, Y, 0)], [PI, Vector3(5, Y, 0)]]:
 		t.player.rotation.y = look[0]
-		await _stand(Vector3(2, Y, 2))
-		await _stand(Vector3(0, Y, 0))
+		await _use(Vector3(0, Y, 0))
 		if look[0] != PI:  # facing away from both, either will do
 			t.check(_is_on(look[1] as Vector3), "facing %.1f goes to %s" % look)
 		t.check(not _is_on(Vector3(0, Y, 0)), "it always goes somewhere")
+	await _stand(Vector3(2, Y, 2))
+	await _stand(Vector3(0, Y, 0))
+	await _frames(30)
+	t.check(_is_on(Vector3(0, Y, 0)), "without the key it goes nowhere")
 	return true
 
 
-func test_coming_down_onto_a_piece() -> bool:
+func test_over_a_piece_in_the_air() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
 	_put(TeleportPiece.ORTHO, Vector3(-5, Y, 0))
-	t.player.rotation.y = 0.0
-	var movement := t.player.movement
-	movement.keys.scripted = true
-	var ledge := Vector3(0, Y + 1, 1)
-	for type: String in [BuildWorld.ramp_type(Vector3(0, 0, 1)), PlacementRules.FLOOR]:
-		BuildWorld.of(t).add_piece(ledge, type, 1)
-		await _stand(ledge + Vector3(0, 0.2, 0))
-		await _frames(30)
-		movement.keys.held_keys[KEY_W] = true
-		for i in 200:
-			await t.physics_frame
-			if t.player.global_position.z < 0.25:  # clear of the ledge
-				break
-		movement.keys.held_keys.clear()  # stop at once, still over the piece
-		await _frames(60)
-		t.check(t.player.global_position.x < -3.0, "down from %s it still goes through" % type)
-		BuildWorld.of(t).remove_piece(ledge)
+	await _stand(Vector3(0, Y, 0))
+	t.player.global_position.y += 1.5
+	await _use_here()
+	t.check(_is_on(Vector3(-5, Y, 0)), "high over it the key works too")
+	t.check(t.player.global_position.y > Y + 1.0, "and it comes out as high up")
+	await _stand(Vector3(1, Y, 0))
+	t.player.global_position.y += 1.5
+	await _use_here()
+	t.check(_is_on(Vector3(1, Y, 0)), "beside it, nothing")
+	t.check_eq(_world().cell_under(Vector3(0, Y - 0.5, 0)), TeleportPiece.NOWHERE, "nor from below")
 	return true
 
 
-func test_no_bouncing_back() -> bool:
+func test_one_teleport_a_press() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
 	_put(TeleportPiece.ORTHO, Vector3(5, Y, 0))
+	t.player.movement.keys.scripted = true
 	await _stand(Vector3(2, Y, 2))
+	_hold_key(true)
+	await _frames(5)
+	t.check(_is_on(Vector3(2, Y, 2)), "away from a piece the key does nothing")
 	await _stand(Vector3(0, Y, 0))
+	t.check(_is_on(Vector3(5, Y, 0)), "held early, it works on the first piece it comes to")
 	await _frames(60)
-	t.check(_is_on(Vector3(5, Y, 0)), "it stays where it arrived")
-	Input.action_press("ui_accept")
-	await _frames(200)  # hopping on the spot is not stepping off
-	Input.action_release("ui_accept")
-	t.check(_is_on(Vector3(5, Y, 0)), "even while hopping on it")
-	await _stand(Vector3(5, Y, 1))
-	await _stand(Vector3(5, Y, 0))
-	t.check(_is_on(Vector3(0, Y, 0)), "stepping off and on again goes back")
+	t.check(_is_on(Vector3(5, Y, 0)), "and takes it no further while held")
+	_hold_key(false)
+	await _frames(3)
+	_hold_key(true)
+	await _frames(3)
+	t.check(_is_on(Vector3(0, Y, 0)), "a new press goes back")
+	_hold_key(false)
 	return true
 
 
@@ -266,6 +287,7 @@ func test_hops_and_flight_carry_on() -> bool:
 	movement.keys.scripted = true
 	await _stand(Vector3(0, Y, 1))
 	movement.keys.held_keys[KEY_W] = true
+	_hold_key(true)
 	var before := 0.0
 	for i in 200:
 		before = t.player.velocity.length()
@@ -274,11 +296,12 @@ func test_hops_and_flight_carry_on() -> bool:
 			break
 	t.check(_is_on(Vector3(-5, Y, -1)), "walking on goes through")
 	t.check(is_equal_approx(t.player.velocity.length(), before), "at the same speed (%.2f)" % before)
-	# In flight at 5 m/s, landing right on the piece.
+	# In flight, about to land on the piece.
 	movement.keys.held_keys.clear()
 	await _stand(Vector3(0, Y, 1))
 	movement.keys.held_keys[KEY_W] = true
 	movement.keys.held_keys[KEY_SPACE] = true
+	_hold_key(true)
 	movement.keys.held_actions[&"ui_accept"] = true
 	movement.bhop_count = 4
 	movement.grid.on_floor = false
@@ -290,8 +313,8 @@ func test_hops_and_flight_carry_on() -> bool:
 		await t.physics_frame
 		if t.player.global_position.x < -3.0:
 			break
-	await _frames(3)
-	t.check(t.player.global_position.x < -3.0, "landing on it goes through")
+	await _frames(12)
+	t.check(t.player.global_position.x < -3.0, "over it in flight it goes through")
 	var flat_speed := TeleportRules.flat(t.player.velocity).length()
 	t.check(is_equal_approx(flat_speed, AirMomentum.MAX_SPEED), "the flight's speed is kept (%.2f)" % flat_speed)
 	t.check(movement.momentum.active and movement.bhop_count == 5, "and the hop counts (%d)" % movement.bhop_count)
@@ -304,8 +327,7 @@ func test_enemy_pieces_do_nothing() -> bool:
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0), ENEMY)
 	_put(TeleportPiece.ORTHO, Vector3(5, Y, 0), ENEMY)
 	t.check_eq(_world().live.size(), 1, "the enemy's are linked")
-	await _stand(Vector3(2, Y, 2))
-	await _stand(Vector3(0, Y, 0))
+	await _use(Vector3(0, Y, 0))
 	t.check(_is_on(Vector3(0, Y, 0)), "but take you nowhere")
 	return true
 
@@ -369,6 +391,11 @@ func test_none_near_the_spawns() -> bool:
 	var far := SeedLayout.team_spawn_cell(1)
 	t.check(TeleportRules.near_spawn(far + Vector3(-5, 3, 5)), "the other spawn's too, at any height")
 	t.check(not TeleportRules.near_spawn(far + Vector3(-6, 0, 0)), "and no further")
+	var high := Vector3(1, Y + 2, 1)
+	var marks := SpawnBanMarks.spots({high: "floor", Vector3(2, Y + 1, 2): "ramp:1,0,0"})
+	t.check_eq(marks.size(), 2 * 11 * 11 - 1, "a mark on every square refused, but for a ramp's")
+	t.check(marks.all(TeleportRules.near_spawn), "and on no other")
+	t.check(high in marks and not Vector3(1, Y, 1) in marks, "on top of what is built there")
 	return true
 
 
@@ -391,7 +418,7 @@ func test_capturing() -> bool:
 	t.check_eq(p.teleports_owned()[TeleportPiece.ORTHO], 2, "it counts as owned")
 	t.check(_world().live.size() == 1 and _world().live[0].team() == 0, "linked with the own one, cut from the enemy's")
 	t.check_eq(TeleportView.of(t)._teams[_world().pieces[Vector3(0, Y, 0)].id], 0, "and drawn in the new colour")
-	await _stand(Vector3(0, Y, 0))
+	await _use(Vector3(0, Y, 0))
 	t.check(_is_on(Vector3(0, Y, 5)), "it takes you where it leads")
 	await _stand(Vector3(1, Y, 0))
 	p.request_lift_teleport.rpc_id(1, Vector3(0, Y, 0))

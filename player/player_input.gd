@@ -26,6 +26,8 @@ const THROW_KEY := KEY_F
 const SHOP_KEY := KEY_C
 ## Held beside an opponent's teleporter to capture it (read in Player._physics_process).
 const CAPTURE_KEY := KEY_R
+## Goes through the teleporter the player is on or over (read in TeleportStep).
+const TELEPORT_KEY := KEY_ALT
 ## A swing clicked this long (seconds) before the last one's cooldown ends is
 ## kept and comes the moment it does, never sooner.
 const SWING_BUFFER := 0.08
