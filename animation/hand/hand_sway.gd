@@ -68,6 +68,11 @@ const HIT_NOD := 0.35
 ## What is held is whipped after the hand by this much.
 const HIT_TIP := 0.42
 
+## How much of the moving about is shown (the weapon bob setting): 1 is all of it, at 0 the
+## hand stays put while you stand, walk, jump, fall and land. Looking round, slides, swings
+## and hits taken are not part of it.
+static var bob := 1.0
+
 var _player: Player
 var _look := AnimSpring.new(20.0, 0.8)
 var _tip := AnimSpring.new(15.0, 0.55)
@@ -119,30 +124,30 @@ func tick(delta: float) -> void:
 	_striding = stepping > 0.0 or (_striding and _bob > AT_REST)
 	_bob = lerpf(_bob, stepping, 1.0 - exp(-12.0 * delta))
 	if _fast and on_floor and not sliding and stepping < STOP_TO:
-		knock(STOP_SHIFT, STOP_TURN)
-		_tip.kick(Vector3(-STOP_TIP, 0.0, 0.0))
+		knock(STOP_SHIFT * bob, STOP_TURN * bob)
+		_tip.kick(Vector3(-STOP_TIP * bob, 0.0, 0.0))
 	_fast = on_floor and stepping > (STOP_TO if _fast else STOP_FROM)
 	var foot := floorf(_steps / PI)
 	_steps = fmod(_steps + minf(speed * delta / STRIDE, STEP_MOST) * TAU, TAU)
 	if floorf(_steps / PI) != foot and stepping > STEP_HEARD:
 		stepped.emit()
-	_lean.tick(Vector3(velocity.z * 0.5, 0.0, -velocity.x) * LEAN, delta)
+	_lean.tick(Vector3(velocity.z * 0.5, 0.0, -velocity.x) * LEAN * bob, delta)
 	_trail = _trail.lerp(velocity, 1.0 - exp(-GAIN_RATE * delta))
 	var gain := velocity - _trail
-	_gain.tick(Vector3(gain.x, 0.0, gain.z), delta)
+	_gain.tick(Vector3(gain.x, 0.0, gain.z) * bob, delta)
 	_slide.tick(Vector3.RIGHT if sliding else Vector3.ZERO, delta)
 	if on_floor != _was_on_floor:
 		if on_floor:
-			var give := minf(-_fall * LAND_DIP, LAND_MOST)
+			var give := minf(-_fall * LAND_DIP, LAND_MOST) * bob
 			knock(Vector3(0.0, -give, give * 0.3), Vector3(-give * 1.6, 0.0, give * 0.8))
 			_tip.kick(Vector3(-give * LAND_TIP, 0.0, 0.0))
 		elif velocity.y > 0.0:
-			knock(Vector3(0.0, -JUMP_DIP, 0.0), Vector3(-0.03, 0.0, 0.0))
-			_tip.kick(Vector3(-JUMP_TIP, 0.0, 0.0))
+			knock(Vector3(0.0, -JUMP_DIP * bob, 0.0), Vector3(-0.03 * bob, 0.0, 0.0))
+			_tip.kick(Vector3(-JUMP_TIP * bob, 0.0, 0.0))
 	_was_on_floor = on_floor
 	_fall = minf(velocity.y, 0.0) if not on_floor else 0.0
 	var float_up := 0.0 if on_floor else clampf(-velocity.y * AIR_FLOAT, -AIR_MOST, AIR_MOST)
-	_shift.tick(Vector3(0.0, float_up, 0.0), delta)
+	_shift.tick(Vector3(0.0, float_up * bob, 0.0), delta)
 	_knock.tick(Vector3.ZERO, delta)
 	_knock_turn.tick(Vector3.ZERO, delta)
 
@@ -164,7 +169,7 @@ func _take_hit(way: Vector3) -> void:
 
 ## The pose with all of it on top. `calm` 0..1 quiets the steps and breath (in a swing).
 func on(pose: HandPose, calm: float) -> HandPose:
-	var loose := 1.0 - calm
+	var loose := (1.0 - calm) * bob
 	var side := sin(_steps)
 	var steps := Vector3(side * BOB.x, -cos(_steps * 2.0) * BOB.y, side * side * BOB.z) * _bob * loose
 	var breath := Vector3(cos(_clock * BREATH_RATE * 0.5) * 0.5, sin(_clock * BREATH_RATE), 0.0) * BREATH * loose
@@ -196,7 +201,7 @@ func _tick_look(delta: float) -> void:
 	_last_look = look
 	var trail := Vector3(-rate.x, -rate.y, 0.0)
 	_look.tick((trail * LOOK_TRAIL).limit_length(LOOK_MOST), delta)
-	var falling := clampf(-_fall * FALL_TIP, 0.0, FALL_TIP_MOST)
+	var falling := clampf(-_fall * FALL_TIP, 0.0, FALL_TIP_MOST) * bob
 	_tip.tick((trail * TIP_TRAIL).limit_length(TIP_MOST) + Vector3(falling, 0.0, 0.0), delta)
 
 
