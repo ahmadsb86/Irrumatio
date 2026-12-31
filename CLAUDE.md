@@ -12,7 +12,7 @@ still opens in stock Godot 4.6+.
 **Vision:** two players or teams spawn at opposite ends of an arena and play
 capture the flag: take the other side's flag and bring it home. On the way they
 fight in melee, build floors and ramps to cross the void and gain position,
-connect mints for credits, and spend those between lives.
+connect mints for credits (their only income), and spend those between lives.
 
 Multiplayer is **ENet** with a **server-authoritative** model. The host is the
 server (peer 1).
@@ -186,7 +186,7 @@ expensive kind of bug in this project, so:
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
      ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / X / V / Z / Q / E
-     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop, R (held) captures a teleporter. Bat throw = key F (70), pressed
+     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop, R (held) captures a teleporter, Alt goes through one. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -266,10 +266,11 @@ teleport/teleport_piece.gd     TeleportPiece: one piece, plain data; teleport_li
 teleport/teleport_rules.gd     TeleportRules: which pieces connect, the spawn ban, what can be captured (pure maths)
 teleport/teleport_world.gd     TeleportWorld: placed pieces and live links, one per machine (/root/TeleportWorld), no RPCs
 teleport/teleport_view.gd      TeleportView + teleport_tile_fx / _beam: marks and beams (every peer, no RPCs)
+teleport/spawn_ban_marks.gd    SpawnBanMarks: the faint X on every square too close to a spawn for a teleporter (every peer, no RPCs)
 teleport/teleport_marker.gd    TeleportMarker: a placed piece in 3D, a pole and an emblem facing the camera; beams join tip to tip
 teleport/teleport_emblem.gd    TeleportEmblem: the kinds' solid shapes, shared by the marker, the hand and the icons
 teleport/teleport_ghost.gd     TeleportGhost: preview of a piece and its links; teleport_model.gd: the small one in the hand [owner only]
-player/teleport_step.gd        TeleportStep: moves the player through a link           [owner only]
+player/teleport_step.gd        TeleportStep: moves the player through a link when it presses Alt [owner only]
 player/teleport_aim.gd         TeleportAim: the floor a held teleport points at        [owner only]
 player/shop_rules.gd           ShopRules: prices, limits, what can be bought or refunded
 player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
@@ -334,10 +335,10 @@ player/debug_knockback.gd      DebugKnockback: K pushes you back (debug builds, 
 building/build_controller.gd   BuildController: build ray targeting + preview         [owner only]
 building/placement_rules.gd    PlacementRules: pure placement maths (connection rules)
 building/aim_geometry.gd       AimGeometry: piece surfaces + ray/segment distance maths
-building/build_preview.gd      BuildPreview: white outline of the next piece          [owner only]
+building/build_preview.gd      BuildPreview: white outline of the next piece, red when it can't be built [owner only]
 building/build_world.gd        BuildWorld: the shared registry + piece nodes (one per machine)
 building/build_fx.gd           BuildFx: visual pop-in / break-away of pieces (every peer, no RPC)
-building/seed_layout.gd        SeedLayout: spawn floors and mints, spawn cells/positions per peer id
+building/seed_layout.gd        SeedLayout: flag floors (the spawns are the middle ones) and mints, spawn cells/positions per peer id
 building/wall_layout.gd       WallLayout: the arena's brown walls, off the grid, the same on every peer
 building/wall_view.gd          WallView: their models and colliders, child of BuildWorld (every peer, no RPC)
 building/mint_network.gd       MintNetwork: which team's builds connect each mint
@@ -351,7 +352,7 @@ tests/build_sync_tests.gd      Shared build world, cell naming, snapshot, sender
 tests/placement_rules_tests.gd PlacementRules on hand-made registries (incl. crosshair sweep)
 tests/combat_tests.gd          Bat hit area, knockback, hits never break builds
 tests/health_tests.gd          Health, knockback scaling, no slam damage, death + respawn
-tests/build_limit_tests.gd     Height limit, building never runs out
+tests/build_limit_tests.gd     Height limit, one piece per square, building never runs out
 tests/build_cost_tests.gd      Build prices: the climb, paying, payback, what the client asks for
 tests/match_tests.gd           Flags, mints, match end, the server's side of the shop
 tests/match_view_tests.gd      MatchView, builds the same purple for both teams
@@ -414,8 +415,11 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   refuses a ramp whose centre is behind the player's feet, so holding the ramp
   button on a fresh ramp never drops one behind you. `player._build_now`
   sends `request_floor` / `request_ramp` (in `player_build_net.gd`) via `rpc_id(1)`.
+- One piece per square (Haiqa, 2026-12-31): nobody builds above or below a piece, whoever built it
+  (`PlacementRules.column_taken`, on client and server). When such a spot is what you aim at, the outline
+  shows it in red (`stacked`) and a press builds nothing.
 - Server: sender owns the player node, reach check (`SERVER_REACH + 2.0`),
-  `PlacementRules.is_allowed` (cell free + original connection rules), then
+  `PlacementRules.is_allowed` (square free + original connection rules), then
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
 - Every floor and ramp costs bricks, a currency of their own (credits are only for the
   shop, and neither turns into the other). Everyone starts with `MatchRules.START_BRICKS`
@@ -431,8 +435,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - There is no limit on how many, only the height is limited
   (`PlacementRules.in_height_limit`, on client and server): from the spawn
   floors' level up to `BUILD_LEVELS` (4) above it. `BuildWorld.owners` keeps who
-  built each piece (also in the join snapshot): it decides mints and
-  where teleports may stand. Both teams' pieces are the same purple.
+  built each piece (also in the join snapshot): it decides mints. Both teams' pieces are the same purple.
 - Deletion: swinging the bat at a buildable (`MeleeHitArea.find_piece_cell`, a
   crosshair ray `BREAK_RANGE` long, longer than the build ray; player hits keep
   `RANGE`) sends `request_deletion(cell, heavy)`. The server checks sender,
@@ -450,8 +453,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   pressed with the build tool in hand (`BuildController.clicked`). Press **P** to print the current registry (to update `SeedLayout`).
 
 ### Items in hand
-- `HeldItems` (rules in its header): every item has its own slot and key: 1 bat (or
-  fists), 2 build tool, X cross, V ortho, Z zone, Q impulse, E smoke. The wheel goes
+- `HeldItems` (rules in its header): every item has its own slot and key: 1 bat
+  (fists once it is thrown), 2 build tool, X cross, V ortho, Z zone, Q impulse, E smoke. The wheel goes
   through them in slot order. What you have none of can't be taken out and is skipped.
 - The hand changes only when you switch or when what it holds runs out: then it goes
   back to what was held before that can still be used, else to the bat slot.
@@ -564,7 +567,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   Bat hits don't keep their speed, and one ends a flight. Every peer shows the blue
   `ImpulseBlast`; a pushed player sees a blue arc toward the blast
   (`HitFeedback.on_impulse`) and a blue knockback vignette.
-- Fists: before a bat is bought and after a throw, `has_bat` is false (server + owning peer) until the
+- Fists: everyone has the bat, every life; after a throw `has_bat` is false (server + owning peer) until the
   next respawn. Swings are punches and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
 - Respawn (`_server_respawn`): full health and what was bought, on death or when
@@ -575,11 +578,14 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
 - Match rules (`MatchRules`, `PlayerMatchNet`): the two spawn floors stand
   `SeedLayout.LINE_LENGTH` cells apart along +X with four mints beside the line
-  (`HOST_MINTS` and the same turned half a circle), none of which can be broken.
+  (`HOST_MINTS` and the same turned half a circle). Each spawn floor is the middle of its team's
+  `FLAG_FLOORS` (5) flag floors, a row across the arena with one empty cell between them
+  (`SeedLayout.flag_cells`). None of these can be broken.
   The host spawns on the first floor, every other peer on the last (derived from
   the peer id in the node name). The server judges everything from synced positions:
-  - Touching the other team's flag (on its spawn floor, or dropped) takes it.
-    Bringing it to your own spawn floor scores (`points`, `set_points`; a team's
+  - Touching the other team's flag (on any of its flag floors, or dropped) takes it. It is one
+    flag: while it is away the whole row is empty (`MatchView.row_stands`).
+    Bringing it to your own spawn floor, not the rest of the row, scores (`points`, `set_points`; a team's
     score is the sum), whether or not your own flag is home.
   - A carrier who dies or falls drops it straight down (`resting_place`), or
     sends it home from over the void. A dropped flag goes home when its team
@@ -599,16 +605,17 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   out what was bought and `respawn_rpc` goes to the owner. The server ignores
   hits on a player waiting to respawn.
 - Shop (`ShopRules`, `PlayerShopNet`): everyone starts a match with
-  `START_CREDITS` (100), fists, floors and ramps. Bat 20, impulse 10, smoke 3, at
+  `START_CREDITS` (0), the bat, floors and ramps. Impulse 10, smoke 3, at
   most 2 of each grenade. Slides 8 each, at most 3 a life, used up one by one. Teleports: cross 25, ortho 25, zone 15, at most 2 of
   each, kept through deaths until the match ends. Purchases are `pending` until the next spawn and can be
-  refunded till then. A bought bat returns every life; unused grenades and slides are lost.
+  refunded till then. The bat isn't sold and returns every life (`owns_bat` is always true, but
+  `set_wallet` still carries it); unused grenades and slides are lost.
   Only the owner is told its wallet. `PlayerShopNet.free_items` (tests and the
-  dev smoke/replay runs) gives the old full loadout every life.
-- Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to its
-  spawn floor. The first team to connect keeps it until its path is cut. Each
-  pays every player of its team `MINT_PAY` (1) every `MINT_PAY_TIME` (5 s), and as
-  many bricks (`MINT_BRICKS`). Breaking builds is the only other income, in bricks.
+  dev smoke/replay runs) gives full grenades every life.
+- Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to any
+  of its flag floors. The first team to connect keeps it until its path is cut. Each
+  pays every player of its team `MINT_PAY` (3) credits, the number to tune, every `MINT_PAY_TIME` (5 s), and
+  `MINT_BRICKS` (1). Mints are the only income in credits. Breaking builds is the only other income, in bricks.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
@@ -623,20 +630,21 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   when either reaches the other. Nothing blocks or cuts a link (Haiqa removed those
   rules); of several pieces in one direction the nearest is the destination. The arena
   is seen from above: height makes no difference.
-- With a kind in hand (keys X / V / Z), left click places one on a floor YOU built
-  and right click picks up your own, of any kind. The server checks the sender, stun, reach,
-  stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
-  no ramp goes on top of it.
+- With a kind in hand (keys X / V / Z), left click places one on a floor any player built
+  (never a flag floor or a mint) and right click picks up your own, of any kind. The server checks the sender, stun, reach,
+  stock and `TeleportWorld.can_place`. A floor with a piece can't be broken.
 - None within `TeleportRules.SPAWN_BAN` (5) cells of either spawn floor, diagonals counting as one
-  (Haiqa, 2026-12-31: one beside each spawn won a match in 12 s).
+  (Haiqa, 2026-12-31: one beside each spawn won a match in 12 s). `SpawnBanMarks` puts a small faint X on each
+  of those squares.
 - An opponent can always capture a piece (Haiqa, 2026-12-31): holding R (`PlayerInput.CAPTURE_KEY`) within
   `CAPTURE_REACH` (1.5 m) for `CAPTURE_TIME` (3 s) makes it theirs, to use and to pick up. Letting go,
   leaving, a stun or a death starts it over. The client only sends whether the key is down; the server
   decides from the synced position. Every peer counts along (`capture_cell`, `capture_time`) to show it.
   By capturing, a player can own more than the shop's limit.
-- Stepping onto a linked tile moves the player at once to the linked piece most
-  in line with its look (`TeleportStep`); velocity, flight and bhop carry on.
-  It must step off before that tile works again. No RPC is involved: the owning
+- Walking over a linked tile does nothing. Alt (`PlayerInput.TELEPORT_KEY`), standing on one or over it in
+  the air, moves the player at once to the linked piece most in line with its look (`TeleportStep`);
+  height, velocity, flight and bhop carry on. It can be held before getting there, and takes the
+  player through one piece per press. No RPC is involved: the owning
   peer moves its own player, and the others snap it instead of gliding.
 
 ### Movement
@@ -678,6 +686,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   until the next match; a third player shares the client's spawn end. Someone joining a
   running match sees the starting build price until the next one (the server still charges
   the real price): sending them the clock needs a networking change.
+- The compiled sim (`sim/`) does not have the rules of 2026-12-31 yet (flag row, 0 credits, bat for all, mint
+  pay, one piece per square, Alt, teleporters on any build), so its round trip disagrees with the game.
 - There is no bot in the game. The old ones (`ai/`, `rl/`) and the old PyTorch sim were for an older
   game and were removed on 2026-12-31 (Haiqa); a new one starts from the compiled sim.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
