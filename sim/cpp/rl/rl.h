@@ -148,7 +148,9 @@ static inline float fwrap(float a) {  // torch.remainder(a + pi, 2 pi) - pi
   return m - pi;
 }
 static inline i64 rint64(float v) { return (i64)std::nearbyint(v); }  // torch.round: half to even
+// The macro bot still plans with the old price per layer (rl/macro.py).
 static inline i64 cost_of(i64 y) {
+  const i64 LAYERS_PER_COST = 2;
   i64 layer = y - LINE_Y;
   i64 q = layer >= 0 ? layer / LAYERS_PER_COST : -((-layer + LAYERS_PER_COST - 1) / LAYERS_PER_COST);
   return (q < 0 ? 0 : q) + 1;

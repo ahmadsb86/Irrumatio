@@ -43,8 +43,8 @@ static void flat_obs(M m, const FB& fb, int e, int p, const Row& r, float* o) {
   put(charging ? 1.0f : 0.0f);
   put(charging ? (float)(m.charge_time(p) / MAX_CHARGE_TIME) : 0.0f);
   for (int k = 0; k < 4; k++) put(charging && m.charge_item(p) == k ? 1.0f : 0.0f);
-  put((float)m.w_quota(p) / (float)PLAYER_SHARE);
-  put((float)m.w_quota(q) / (float)PLAYER_SHARE);
+  put((float)purse(m, p) / (float)PURSE);
+  put((float)purse(m, q) / (float)PURSE);
   put((float)m.on_floor(p));
   put(clampf((float)m.grounded(p), 0.0f, 1.0f));
   put((float)m.can_attack(p));
@@ -197,7 +197,7 @@ static void masks(M m, const Row& r, int p, u8* mk) {
     i64 cell[3];
     float pt[3];
     build_target(m, p, b, cell, pt);
-    bool ok = world_find(m, cell[0], cell[1], cell[2]) < 0 && m.w_quota(p) >= build_cost(cell[1]);
+    bool ok = world_find(m, cell[0], cell[1], cell[2]) < 0 && purse(m, p) > 0;
     bld[b] = ok;
     any_build = any_build || ok;
   }

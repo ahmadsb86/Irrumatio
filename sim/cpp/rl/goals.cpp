@@ -109,7 +109,7 @@ void goals_build(M m, R r, int p) {
   for (int k = 0; k < 4; k++)
     if (f & (G_RAMP0 << k)) rdir = k;
   int ex = AXES[rdir][0], ez = AXES[rdir][1];
-  i64 quota = m.w_quota(p);
+  i64 quota = purse(m, p);
   for (int kind = 0; kind < 2; kind++)
     for (int k = 0; k < 4; k++) {
       int dx = DIRS[k][0] * s, dz = DIRS[k][1] * s;
@@ -195,7 +195,7 @@ void goals_advance(M m, R r, int p) {
   const float* op = r.opp_pos();
   float to_opp = op[0] - mp[0];
   int chase_dir = to_opp > 0.5f ? 1 : (to_opp < -0.5f ? -1 : 0);
-  i64 quota = m.w_quota(p);
+  i64 quota = purse(m, p);
   const i64* n = r.node();
   int ni[3] = {(int)n[0], (int)n[1], (int)n[2]};
   u8 f = r.g()[flat(ni)];

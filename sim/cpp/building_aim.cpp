@@ -140,54 +140,43 @@ struct Piece {
   int kind, rdir;
 };
 
-// The pieces in registry order with key.distance_to(o) <= radius.
-int gather(M m, V o, float radius, Piece* out, float* d) {
-  const int16_t* slots;
-  int n = world_ordered(m, &slots), k = 0;
-  for (int i = 0; i < n; i++) {
-    int s = slots[i];
-    const i64* c = m.cell(s);
-    V key = v3((float)c[0], (float)c[1], (float)c[2]);
-    float dd = dist(key, o);
-    if (!(dd <= radius)) continue;
-    out[k] = Piece{key, (int)m.kind(s), (int)m.rdir(s)};
-    d[k++] = dd;
-  }
-  return k;
-}
-
 struct Near {
-  Piece p[MAX_SLOTS];
-  float d[MAX_SLOTS];
+  Piece p[MAX_SLOTS + PENDING];
   int n;
 };
 
-// Gathered once per build. Every rule looks closer than this (candidate keys
-// within max_t + 2, sight blockers within its reach); can_see falls back to
-// every piece if its reach is longer.
-const float NEAR_R = 8.0f;
+// PlacementRules.pieces_near, in registry order; builds still unanswered come last.
+void gather(M m, int player, V o, double radius, Near* out) {
+  const int16_t* slots;
+  int n = world_ordered(m, &slots);
+  out->n = 0;
+  auto put = [&](const i64* c, int kind, int rdir) {
+    V key = v3((float)c[0], (float)c[1], (float)c[2]);
+    if ((double)dist(key, o) <= radius) out->p[out->n++] = Piece{key, kind, rdir};
+  };
+  for (int i = 0; i < n; i++) put(m.cell(slots[i]), (int)m.kind(slots[i]), (int)m.rdir(slots[i]));
+  for (int k = 0; k < PENDING; k++)
+    if (m.pend_kind(player)[k] != EMPTY)
+      put(m.pend_cell(player) + k * 3, (int)m.pend_kind(player)[k], (int)m.pend_rdir(player)[k]);
+}
+
+// PlacementRules._is_along: some of the piece's surface may be within SNAP_DISTANCE.
+bool is_along(int kind, V pos, V from, V to) {
+  V middle = kind == FLOOR ? pos : pos + v3(0.0f, -1.0f, 0.0f) * 0.5f;
+  return (double)dist(closest_to_segment(middle, from, to), middle) <= SNAP_DISTANCE + SURFACE_RADIUS;
+}
+
+struct Blockers {
+  Quad q[MAX_SLOTS + PENDING];
+  int n;
+};
 
 // PlacementRules.can_see: no piece surface between the eye and `point`.
-bool can_see(M m, const Near& nr, V eye, V point, const Quad& quad) {
+bool can_see(const Blockers& bl, V eye, V point, const Quad& quad) {
   V cen = (quad.q[0] + quad.q[1] + quad.q[2] + quad.q[3]) * 0.25f;
-  V target = move_toward(point, cen, (float)SIGHT_INSET);
-  double reach = (double)dist(eye, target) + 2.0;
-  V ray = target - eye;
-  Piece all[MAX_SLOTS];
-  float all_d[MAX_SLOTS];
-  const Piece* ps = nr.p;
-  const float* ds = nr.d;
-  int n = nr.n;
-  if (reach >= NEAR_R) {
-    n = gather(m, eye, HUGE_VALF, all, all_d);
-    ps = all;
-    ds = all_d;
-  }
-  for (int i = 0; i < n; i++) {
-    if ((double)ds[i] > reach) continue;
-    V e = ps[i].kind == RAMP ? v3((float)AXES[ps[i].rdir][0], 0.0f, (float)AXES[ps[i].rdir][1]) : v3(0, 0, 0);
-    if (ray_hits_quad(surface(ps[i].kind, ps[i].key, e), eye, ray, 1.0 - RULE_EPS) != INF) return false;
-  }
+  V ray = move_toward(point, cen, (float)SIGHT_INSET) - eye;
+  for (int i = 0; i < bl.n; i++)
+    if (ray_hits_quad(bl.q[i], eye, ray, 1.0 - RULE_EPS) != INF) return false;
   return true;
 }
 
@@ -205,25 +194,37 @@ bool own_cell(int kind, V pos, V p) {
 
 }  // namespace
 
+void closest_on_floor(const float cell[3], const float at[3], float out[3]) {
+  V c = closest_on_quad(surface(FLOOR, v3(cell[0], cell[1], cell[2]), v3(0, 0, 0)), v3(at[0], at[1], at[2]));
+  out[0] = c.x;
+  out[1] = c.y;
+  out[2] = c.z;
+}
+
 // PlacementRules.find_placement: the candidates in registry order (then each
 // rule's order), skipping taken cells and the camera's own cell. A surface the
 // ray crosses wins (nearest first, in plain view); until one does, the near
 // miss rule keeps the closest surface within SNAP_DISTANCE (a TIE window,
 // then nearest along the ray), in reach and in plain view.
-bool find_placement(M m, int build, const float origin[3], const float dir[3], double max_t, const float facing[3],
+bool find_placement(M m, int p, int build, const float origin[3], const float dir[3], double max_t, const float facing[3],
                     float out[3], bool* inferred) {
   static thread_local Near nr;
+  static thread_local Blockers bl;
   V o = v3(origin[0], origin[1], origin[2]), d = v3(dir[0], dir[1], dir[2]);
   V f = v3(facing[0], facing[1], facing[2]);
-  nr.n = gather(m, o, NEAR_R, nr.p, nr.d);
+  gather(m, p, o, max_t + SEARCH_MARGIN, &nr);
   double hit_t = INF;
   V hit_pos = v3(0, 0, 0), near_pos = v3(0, 0, 0);
   V2 near{HUGE_VALF, HUGE_VALF};
   V near_start = o + d * (float)(NEAR_T < max_t ? NEAR_T : max_t);
   V end = o + d * (float)max_t;
-  double radius = max_t + 2.0;
+  bl.n = 0;
   for (int i = 0; i < nr.n; i++) {
-    if ((double)nr.d[i] > radius) continue;
+    const Piece& a = nr.p[i];
+    V e = a.kind == RAMP ? v3((float)AXES[a.rdir][0], 0.0f, (float)AXES[a.rdir][1]) : v3(0, 0, 0);
+    if (is_along(a.kind, a.key, o, end)) bl.q[bl.n++] = surface(a.kind, a.key, e);
+  }
+  for (int i = 0; i < nr.n; i++) {
     const Piece& pc = nr.p[i];
     float key[3] = {pc.key.x, pc.key.y, pc.key.z}, cand[4][3];
     int k = piece_candidates(build, facing, key, pc.kind, pc.rdir, cand);
@@ -237,11 +238,13 @@ bool find_placement(M m, int build, const float origin[3], const float dir[3], d
     }
     for (int j = 0; j < k; j++) {
       V pos = v3(cand[j][0], cand[j][1], cand[j][2]);
-      if (world_find(m, (i64)nearbyintf(pos.x), (i64)nearbyintf(pos.y), (i64)nearbyintf(pos.z)) >= 0) continue;
+      i64 y = (i64)pos.y;  // PlacementRules.in_height_limit
+      if ((build == RAMP ? y - 1 : y) < LINE_Y || y > LINE_Y + BUILD_LEVELS) continue;
+      if (is_taken(m, p, (i64)pos.x, y, (i64)pos.z) || !is_along(build, pos, o, end)) continue;
       if (own_cell(build, pos, o)) continue;
       Quad quad = surface(build, pos, f);
       double t = ray_hits_quad(quad, o, d, max_t);
-      if (t < hit_t && can_see(m, nr, o, o + d * (float)t, quad)) {
+      if (t < hit_t && can_see(bl, o, o + d * (float)t, quad)) {
         hit_t = t;
         hit_pos = pos;
       }
@@ -252,7 +255,7 @@ bool find_placement(M m, int build, const float origin[3], const float dir[3], d
       if (!((double)dd.x <= SNAP_DISTANCE && better)) continue;
       V seen = closest_on_quad(quad, near_start + (end - near_start) * dd.y);
       bool in_reach = (double)dist(o, closest_on_quad(quad, o)) <= max_t;
-      if (in_reach && can_see(m, nr, o, seen, quad)) {
+      if (in_reach && can_see(bl, o, seen, quad)) {
         near = V2{dd.x, (float)along};
         near_pos = pos;
       }

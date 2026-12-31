@@ -1,15 +1,26 @@
 // Pieces of one match (sim/world.py World): P slots holding a cell, kind, ramp
-// direction, owner, insertion order (seq) and damage, plus build points per
-// player. A private hash finds a cell's slot; registry order (seq order) is
+// direction, owner, insertion order (seq) and damage. A private hash finds a cell's slot; registry order (seq order) is
 // cached until the pieces change.
 #include "irr.h"
 
 namespace irr {
 
-i64 build_cost(i64 cell_y) {
-  i64 layer = cell_y - LINE_Y;
-  i64 q = layer >= 0 ? layer / LAYERS_PER_COST : -((-layer + LAYERS_PER_COST - 1) / LAYERS_PER_COST);
-  return (q < 0 ? 0 : q) + 1;
+// SeedLayout: the mints, in mint_cells() order (the host's, then its twin).
+const i64 MINT[MINTS][3] = {{5, LINE_Y, -5}, {LINE_LENGTH - 1 - 5, LINE_Y, 5}, {9, LINE_Y, 6}, {LINE_LENGTH - 1 - 9, LINE_Y, -6}};
+
+bool spawn_cell(i64 x, i64 y, i64 z) { return y == LINE_Y && z == 0 && (x == 0 || x == LINE_LENGTH - 1); }
+
+bool fixed_cell(M m, i64 x, i64 y, i64 z) {
+  if (spawn_cell(x, y, z)) return true;
+  if (m.b->line || y != LINE_Y) return false;
+  for (int i = 0; i < MINTS; i++)
+    if (MINT[i][0] == x && MINT[i][2] == z) return true;
+  return false;
+}
+
+bool seed_cell(M m, i64 x, i64 y, i64 z) {
+  if (m.b->line) return y == LINE_Y && z == 0 && x >= 0 && x < LINE_LENGTH;
+  return fixed_cell(m, x, y, z);
 }
 
 static inline uint32_t key_of(i64 x, i64 y, i64 z) {
@@ -70,18 +81,23 @@ void world_reset(M m) {
     c[0] = c[1] = c[2] = 0;
     m.seq(s) = s;
   }
-  // SeedLayout.pieces(): the two spawn floors, or the whole old line (Batch::line).
+  // SeedLayout.pieces(): the spawn floors and the mints, or the whole old line (Batch::line).
   int n = 0;
-  for (int i = 0; i < LINE_LENGTH && n < P; i++) {
-    if (!seed_cell(m.b->line, i, LINE_Y, 0)) continue;
+  auto put = [&](i64 x, i64 y, i64 z) {
     i64* c = m.cell(n);
-    c[0] = i;
-    c[1] = LINE_Y;
-    c[2] = 0;
-    m.kind(n) = FLOOR;
-    n++;
+    c[0] = x;
+    c[1] = y;
+    c[2] = z;
+    m.kind(n++) = FLOOR;
+  };
+  if (m.b->line) {
+    for (int i = 0; i < LINE_LENGTH; i++) put(i, LINE_Y, 0);
+  } else {
+    put(0, LINE_Y, 0);
+    put(LINE_LENGTH - 1, LINE_Y, 0);
+    for (int i = 0; i < MINTS; i++) put(MINT[i][0], MINT[i][1], MINT[i][2]);
   }
-  m.w_quota(0) = m.w_quota(1) = PLAYER_SHARE;
+  m.w_version() += 1;
   world_reindex(m);
 }
 
@@ -94,43 +110,48 @@ bool world_add(M m, i64 x, i64 y, i64 z, int kind, int rdir, int owner) {
     if (slot < 0 && m.kind(s) == EMPTY) slot = s;
     if (s == 0 || m.seq(s) > top) top = m.seq(s);
   }
-  if (slot < 0) return false;
+  if (slot < 0) {
+    m.near_overflow(owner == 2 ? 1 : 0) += 1;  // no room: give the batch more slots
+    return false;
+  }
   i64* c = m.cell(slot);
   c[0] = x;
   c[1] = y;
   c[2] = z;
   m.kind(slot) = kind;
   m.rdir(slot) = rdir;
-  m.owner(slot) = owner;
+  m.owner(slot) = seed_cell(m, x, y, z) ? 0 : owner;
   m.damaged(slot) = 0;
   m.seq(slot) = top + 1;
-  if (owner > 0) m.w_quota(owner - 1) -= build_cost(y);
-  // A slot can't be both empty in the table and refilled: rebuild keeps it simple
-  // and exact (removed slots leave tombstones otherwise).
-  world_reindex(m);
+  m.w_version() += 1;
+  hash_insert(m, slot);  // removals rebuild the table, so there are no tombstones
+  m.b->order_ok[m.e] = 0;
   return true;
 }
 
-bool world_remove(M m, i64 x, i64 y, i64 z, int breaker) {
+bool world_remove(M m, i64 x, i64 y, i64 z) {
   int s = world_find(m, x, y, z);
   if (s < 0) return false;
-  if (m.owner(s) > 0 && breaker >= 1 && breaker <= 2) m.w_quota(breaker - 1) += build_cost(y);
   m.kind(s) = EMPTY;
   m.owner(s) = 0;
   m.damaged(s) = 0;
+  m.w_version() += 1;
   world_reindex(m);
   return true;
 }
 
+// _server_hit_piece: never a spawn floor, a mint or a floor with a teleport;
+// whoever breaks a piece is paid the price of one build.
 void world_hit(M m, i64 x, i64 y, i64 z, bool heavy, int breaker) {
   int s = world_find(m, x, y, z);
-  if (s < 0) return;
-  bool was = m.damaged(s) != 0;
-  if (!(heavy || was)) {
+  if (s < 0 || fixed_cell(m, x, y, z) || tp_at(m, x, y, z)) return;
+  if (!(heavy || m.damaged(s))) {
     m.damaged(s) = 1;
     return;
   }
-  world_remove(m, x, y, z, breaker);
+  world_remove(m, x, y, z);
+  m.breaks(breaker - 1) += 1;
+  m.bricks(breaker - 1) += build_price(m);
 }
 
 int world_ordered(M m, const int16_t** slots) {

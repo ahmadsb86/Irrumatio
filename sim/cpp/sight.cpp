@@ -21,7 +21,7 @@ static bool box_hits_segment(const double a[3], const double b[3], const double 
 
 bool visible(M m, int p) {
   int q = 1 - p;
-  if (m.pending(q)) return false;
+  if (m.respawn_left(q) > 0.0) return false;
   double eye[3];
   cam_pos(m, p, eye);
   const double heights[3] = {CORE_BOTTOM, (CORE_BOTTOM + CORE_TOP) * 0.5, CORE_TOP};
@@ -60,7 +60,7 @@ void memory_update(M m, double seconds) {
   for (int p = 0; p < 2; p++) {
     int q = 1 - p;
     m.mem_age(p) = m.mem_age(p) + (float)seconds;
-    bool away = m.pending(q) != 0;
+    bool away = m.respawn_left(q) > 0.0;
     if (seen[p] || away) {
       float sp[3];
       spawn_pos(q, sp);

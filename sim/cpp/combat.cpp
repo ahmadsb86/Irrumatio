@@ -27,11 +27,11 @@ struct Swing {
   float push[3] = {0, 0, 0};
 };
 
-// Body origin + its collision shape's offset (target_center), from the body basis.
+// Where the physics server has the body (as of its last step) + its collision
+// shape's offset.
 void target_center(M m, int q, double out[3]) {
-  sync_basis(m, q);
-  const float* b = m.basis(q);
-  const float* pos = m.pos(q);
+  const float* b = m.body_basis(q);
+  const float* pos = m.body_pos(q);
   float ox = (float)SHAPE_OFFSET[0], oy = (float)SHAPE_OFFSET[1], oz = (float)SHAPE_OFFSET[2];
   out[0] = (float)(pos[0] + (b[0] * ox + b[1] * oz));
   out[1] = (float)(pos[1] + oy);
@@ -41,6 +41,7 @@ void target_center(M m, int q, double out[3]) {
 // combat.swing_hits: a ray reaches the target's cylinder within HIT_RANGE before
 // any piece, and the body axis at that height is in clear view.
 bool swing_hits(M m, int p, int q, const double cam[3]) {
+  if (m.respawn_left(q) > 0.0) return false;  // RemotePresence: nobody hits a player that is not there
   double look[3];
   cam_look(m, p, look);  // syncs the basis
   const float* b = m.basis(p);
@@ -88,9 +89,8 @@ bool facing_ok(const float pos[3], float yaw, const float tpos[3]) {
   float tx = tpos[0] - pos[0], tz = tpos[2] - pos[2];
   float len = sqrtf(tx * tx + tz * tz);
   float fx = -sinf(yaw), fz = -cosf(yaw);
-  float c = (fx * tx + fz * tz) / (len > 1e-30f ? len : 1e-30f);
-  float angle = acosf(c < -1.0f ? -1.0f : (c > 1.0f ? 1.0f : c));
-  return len < (float)SERVER_POINT_BLANK || angle <= (float)SERVER_MAX_HIT_ANGLE;
+  float angle = atan2f(fabsf(fz * tx - fx * tz), fx * tx + fz * tz);
+  return (double)len < SERVER_POINT_BLANK || (double)angle <= SERVER_MAX_HIT_ANGLE;
 }
 
 // MeleeHitArea.knockback_for: away from the attacker, lifted a bit.
@@ -122,7 +122,7 @@ void swing(M m, int p, bool heavy, bool apply, Swing* r) {
   if (r->targeted) {
     float dx = pos[0] - tpos[0], dy = pos[1] - tpos[1], dz = pos[2] - tpos[2];
     bool in_reach = sqrtf(dx * dx + dy * dy + dz * dz) <= (float)SERVER_REACH;
-    r->lands = can_hit && in_reach && facing_ok(pos, m.yaw(p), tpos) && !m.pending(q) && sight_ok(m, cam, tpos);
+    r->lands = can_hit && in_reach && facing_ok(pos, m.sync_yaw(p), tpos) && !m.pending(q) && sight_ok(m, cam, tpos);
     if (!r->lands) return;
     knockback_for(m, p, tpos, r->push);
     if (!apply) return;
@@ -135,17 +135,35 @@ void swing(M m, int p, bool heavy, bool apply, Swing* r) {
   int s = ray_first_piece(m, cam, look, BREAK_RANGE, false, &dist);
   if (s < 0 || !can_hit) return;
   const i64* c = m.cell(s);
-  bool spawn = c[1] == LINE_Y && c[2] == 0 && (c[0] == 0 || c[0] == LINE_LENGTH - 1);
   float dx = pos[0] - (float)c[0], dy = pos[1] - (float)c[1], dz = pos[2] - (float)c[2];
   bool near = sqrtf(dx * dx + dy * dy + dz * dz) <= (float)(SERVER_REACH + BUILD_REACH_SLACK);
-  if (!spawn && near && apply) world_hit(m, c[0], c[1], c[2], heavy, p + 1);
+  if (near && apply) world_hit(m, c[0], c[1], c[2], heavy, p + 1);
 }
 
 }  // namespace
 
+void try_swing(M m, int p, bool heavy) {
+  if (charging(m, p) || heavy_stunned(m, p)) return;
+  if (m.can_attack(p)) {
+    do_swing(m, p, heavy);
+  } else if (m.b->bhop && m.cd_ends_ms(p) - now_ms(m) <= SWING_BUFFER_MS) {
+    m.swing_kept(p) = 1;
+    m.kept_heavy(p) = heavy;
+    m.kept_item(p) = m.item(p);
+  }
+}
+
+bool may_swing_kept(M m, int p) {
+  return m.swing_kept(p) && m.respawn_left(p) <= 0.0 && m.item(p) == m.kept_item(p) && !charging(m, p) &&
+         !heavy_stunned(m, p);
+}
+
 void do_swing(M m, int p, bool heavy) {
   m.can_attack(p) = 0;
+  m.swing_kept(p) = 0;
   m.cooldown(p) = heavy ? HEAVY_COOLDOWN : LIGHT_COOLDOWN;
+  m.cool_seq(p) = ++m.seq();
+  m.cd_ends_ms(p) = now_ms(m) + (heavy ? 750 : 400);
   Swing r;
   swing(m, p, heavy, true, &r);
 }

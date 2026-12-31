@@ -10,15 +10,6 @@
 
 namespace irr {
 
-void bat_reset(M m, int p) {
-  m.has_bat(p) = 1;
-  m.bat_fly(p) = 0;
-  m.bat_fresh(p) = 0;
-  m.bat_age(p) = 0.0;
-}
-
-void bat_regain(M m, int p) { m.has_bat(p) = 1; }
-
 void bat_idle(M m) {
   m.bat_fresh(0) = 0;
   m.bat_fresh(1) = 0;
@@ -26,7 +17,7 @@ void bat_idle(M m) {
 
 // BatThrow.server_direction_ok: roughly the way the thrower faces (straight up
 // or down has no facing and is allowed).
-static bool direction_ok(const float d[3], float yaw) {
+bool direction_ok(const float d[3], float yaw) {
   float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
   if (!std::isfinite(len) || len < 0.01f) return false;
   float flat = sqrtf(d[0] * d[0] + d[2] * d[2]);
@@ -36,7 +27,7 @@ static bool direction_ok(const float d[3], float yaw) {
   float cx = 0.0f * 0.0f - fz * 0.0f, cy = fz * d[0] - fx * d[2], cz = fx * 0.0f - 0.0f * d[0];
   float cross = sqrtf(cx * cx + cy * cy + cz * cz);
   float dot = fx * d[0] + fz * d[2];
-  return atan2f(cross, dot) <= (float)SERVER_MAX_HIT_ANGLE;
+  return (double)atan2f(cross, dot) <= SERVER_MAX_HIT_ANGLE;
 }
 
 // _release_throw for the bat, then the server's request_throw and
@@ -51,7 +42,7 @@ static void release(M m, int p) {
   cam_pos(m, p, eye);
   cam_look(m, p, look);
   float d[3] = {(float)look[0], (float)look[1], (float)look[2]};
-  if (!direction_ok(d, m.yaw(p))) return;
+  if (!direction_ok(d, m.sync_yaw(p))) return;
   // The client's launch point is 0.3 m from the camera, inside ORIGIN_SLACK: kept.
   float* bp = m.bat_pos(p);
   for (int i = 0; i < 3; i++) bp[i] = (float)eye[i] + d[i] * (float)FORWARD_OFFSET;
@@ -61,18 +52,19 @@ static void release(M m, int p) {
   float* bv = m.bat_vel(p);
   for (int i = 0; i < 3; i++) bv[i] = d[i] / l * speed;
   m.has_bat(p) = 0;
+  m.bat_seq(p) = ++m.seq();
   m.bat_fly(p) = 1;
   m.bat_fresh(p) = 1;
   m.bat_age(p) = 0.0;
 }
 
-// PlayerInput.handle for the F key: each event first drops a charge that can't
+// PlayerInput.handle for the F press: each event first drops a charge that can't
 // go on, then a press takes the bat out and charges, a release throws.
 void bat_keys(M m, int p, i64 bits) {
   if (bits & BIT_THROW) {
     cancel_check(m, p);
     if (m.has_bat(p) && !charging(m, p)) {
-      m.item(p) = BAT;
+      equip(m, p, BAT);
       start_charge(m, p);  // charge_item = BAT
     }
   }
@@ -188,7 +180,7 @@ void bat_fly(M m, int p) {
   float from[3] = {bp[0], bp[1], bp[2]};
   double o[3] = {from[0], from[1], from[2]}, d[3] = {step[0], step[1], step[2]}, t;
   int s = ray_first_piece(m, o, d, 1.0, false, &t);
-  float k = s >= 0 ? (float)t : 1.0f;
+  float k = s != -1 ? (float)t : 1.0f;
   float end[3] = {from[0] + step[0] * k, from[1] + step[1] * k, from[2] + step[2] * k};
   int q = 1 - p;
   if (reaches(m, q, from, end)) {
@@ -201,13 +193,12 @@ void bat_fly(M m, int p) {
   bp[0] = end[0];
   bp[1] = end[1];
   bp[2] = end[2];
-  if (s < 0 && !((double)end[1] < RESPAWN_Y) && !(m.bat_age(p) > BAT_MAX_FLIGHT_TIME)) return;
+  if (s == -1 && !((double)end[1] < RESPAWN_Y) && !(m.bat_age(p) > BAT_MAX_FLIGHT_TIME)) return;
   m.bat_fly(p) = 0;
-  if (s < 0) return;
+  if (s < 0) return;  // out of the arena, or a brown wall: it just lands
   const i64* c = m.cell(s);
   i64 x = c[0], y = c[1], z = c[2];
-  bool spawn = y == LINE_Y && z == 0 && (x == 0 || x == LINE_LENGTH - 1);
-  if (!spawn) world_hit(m, x, y, z, false, p + 1);
+  world_hit(m, x, y, z, false, p + 1);
 }
 
 }  // namespace irr

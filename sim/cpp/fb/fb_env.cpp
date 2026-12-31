@@ -119,7 +119,7 @@ int env_step(M m, FB& fb, int e, const int* actions, float* terms, int* winner) 
     i64 bits[2];
     double dy[2], dp[2];
     u8 bat_fly0[2], pend0[2], has_bat0[2];
-    i64 smoke0[2], imp0[2], quota0[2], h0[2];
+    i64 smoke0[2], imp0[2], builds0[2], breaks0[2], h0[2];
     double stun0[2];
     for (int p = 0; p < 2; p++) {
       pilot_tick(m, rows[p], p, k, &bits[p], &dy[p], &dp[p]);
@@ -128,7 +128,8 @@ int env_step(M m, FB& fb, int e, const int* actions, float* terms, int* winner) 
       has_bat0[p] = m.has_bat(p);
       smoke0[p] = m.smoke_left(p);
       imp0[p] = m.impulse_left(p);
-      quota0[p] = m.w_quota(p);
+      builds0[p] = m.builds(p);
+      breaks0[p] = m.breaks(p);
       h0[p] = m.hits(p);
       stun0[p] = m.stun_left(p);
     }
@@ -164,11 +165,11 @@ int env_step(M m, FB& fb, int e, const int* actions, float* terms, int* winner) 
         if (!r.utility_used[2]) t[T_UTILITY] += 1;
         r.utility_used[2] = 1;
       }
-      if (m.w_quota(p) < quota0[p]) {
+      if (m.builds(p) > builds0[p]) {
         t[S_BUILDS] += 1;
         if (m.last_build(p) == RAMP) t[S_RAMPS] += 1;
       }
-      if (m.w_quota(p) > quota0[p]) t[S_BREAKS] += 1;
+      if (m.breaks(p) > breaks0[p]) t[S_BREAKS] += 1;
     }
     if (m.points(0) >= fb.cfg.target_points || m.points(1) >= fb.cfg.target_points) {
       *winner = m.points(0) >= fb.cfg.target_points ? 0 : 1;

@@ -13,10 +13,10 @@ static double knockback_multiplier(double health) {
 }
 
 // _server_apply_hit: p hits q with knockback `kb`. Nothing on a player waiting
-// to respawn. The push is capped at KNOCKBACK_STRENGTH (limit_length), grown
+// to respawn or just spawned. The push is capped at KNOCKBACK_STRENGTH (limit_length), grown
 // by q's lost health; every hit stuns. No slam damage.
 void apply_hit(M m, int p, int q, const float kb[3], double damage, bool heavy) {
-  if (m.pending(q)) return;
+  if (m.pending(q) || m.protect(q) > 0.0) return;
   float push[3] = {kb[0], kb[1], kb[2]};
   float len = sqrtf(push[0] * push[0] + push[1] * push[1] + push[2] * push[2]);
   const float cap = (float)KNOCKBACK_STRENGTH;

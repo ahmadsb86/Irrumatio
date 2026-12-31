@@ -29,14 +29,12 @@ constexpr double GRAVITY = 15.0;
 constexpr double SPEED = 2.8;
 constexpr double JUMP_VELOCITY = 4.0;
 constexpr double RESPAWN_Y = -10.0;
-constexpr double AIR_WEIGHT = 25.0;
-constexpr double GROUND_WEIGHT = 100.0;
+constexpr double AIR_CONTROL = 14.0;
+constexpr double GROUND_CONTROL = 100.0;
 constexpr double KNOCKBACK_TIME = 0.35;
 constexpr double KNOCKBACK_CONTROL = 0.05;
 constexpr double FOV_NORMAL = 90.0;
-constexpr double FOV_MAX = 150.0;
-constexpr double FOV_LERP_SPEED = 8.0;
-constexpr double SLIDE_SPEED = 10.0;
+constexpr double FOV_WIDEST = 100.0, FOV_PER_SPEED = 8.3, FOV_SMOOTH_TIME = 0.4;  // SpeedFov
 constexpr double BHOP_BOOST_PER_HOP = 0.08;
 constexpr int BHOP_MAX_HOPS = 10;
 constexpr double BHOP_GROUND_WINDOW = 0.12;
@@ -44,14 +42,30 @@ constexpr double PITCH_LIMIT = 89.9 * 3.14159265358979323846 / 180.0;
 constexpr double LIGHT_COOLDOWN = 0.4;
 constexpr double HEAVY_COOLDOWN = 0.75;
 constexpr double STUN_TIME = 0.5;
-constexpr int BAT = 0, BUILD = 1, SMOKE = 2, IMPULSE = 3;
+constexpr double SWING_BUFFER_MS = 80;  // PlayerInput.SWING_BUFFER
+constexpr double SPAWN_PROTECTION = 0.5, SPAWN_ARRIVAL = 1.0, SPAWN_ARRIVAL_WAIT = 0.5;
+constexpr double BLAST_PUSH_WINDOW = 0.1;
+// Items in hand (ReplayClip.ITEM_NUMBERS); teleport kind k is item CROSS + k.
+constexpr int BAT = 0, BUILD = 1, SMOKE = 2, IMPULSE = 3, CROSS = 4, ORTHO = 5, ZONE = 6, ITEMS = 7;
+// What the shop sells, in the order of the buy bits (ShopRules).
+constexpr int BUY_BAT = 0, BUY_SLIDE = 1, BUY_IMPULSE = 2, BUY_SMOKE = 3, BUY_CROSS = 4, BUY_ORTHO = 5, BUY_ZONE = 6;
+constexpr int GOODS = 7;
+constexpr int PRICES[GOODS] = {20, 8, 10, 3, 25, 25, 15};
+constexpr int MOST[GOODS] = {1, 3, 2, 2, 2, 2, 2};
+constexpr int START_CREDITS = 100, START_BRICKS = 100, MINT_PAY = 1, MINT_BRICKS = 1;
+constexpr double MINT_PAY_TIME = 5.0, WIN_TIME = 4.0, FLAG_RETURN_TIME = 15.0;
+constexpr int CAPTURES_TO_WIN = 3, MINTS = 4, NO_TEAM = -1;
+constexpr int BUILD_PRICES[12] = {1, 1, 1, 2, 3, 4, 6, 10, 16, 30, 60, 100};
+constexpr double BUILD_PRICE_STEP = 60.0;
+constexpr double TOUCH_RADIUS = 0.6, TOUCH_BELOW = -0.2, TOUCH_ABOVE = 1.0;
+constexpr int FLAG_HOME = 0, FLAG_CARRIED = 1, FLAG_DROPPED = 2;
 constexpr double MAX_CHARGE_TIME = 1.0;
 constexpr double THROW_GRAVITY = 15.0;
 constexpr double FORWARD_OFFSET = 0.3;
 constexpr int SMOKE_PER_LIFE = 2;
 constexpr double GRENADE_MIN_SPEED = 6.0;
 constexpr double GRENADE_MAX_SPEED = 18.0;
-constexpr double CLOUD_TIME = 8.0;
+constexpr double CLOUD_TIME = 12.0;
 constexpr double CLOUD_SIZE = 1.5;
 constexpr double FEET_BELOW_ORIGIN_ITEMS = 0.3;  // config.FEET_BELOW_ORIGIN (smoke drop)
 constexpr double LAND_BACKOFF = 0.05;
@@ -59,7 +73,7 @@ constexpr double FLOOR_EPSILON = 0.01;
 constexpr double MAX_FLIGHT_TIME = 6.0;
 constexpr int IMPULSE_PER_LIFE = 2;
 constexpr double IMPULSE_RADIUS = 1.0;
-constexpr double IMPULSE_LIFT = 0.6;
+constexpr double IMPULSE_LIFT = 0.9, IMPULSE_STRENGTH = 6.0, IMPULSE_UNDERFOOT = 0.4;
 constexpr double HIT_BOX_W = 0.44, HIT_BOX_H = 0.28;
 constexpr int HIT_COLS = 11, HIT_ROWS = 7;
 constexpr double HIT_RANGE = 1.5;
@@ -70,9 +84,8 @@ constexpr double SERVER_POINT_BLANK = 0.5;
 constexpr double BREAK_RANGE = 1.8;
 constexpr double CORE_BOTTOM = -0.3;
 constexpr double CORE_TOP = 0.2;
-constexpr double IMPULSE_STRENGTH = KNOCKBACK_STRENGTH * 2.0;
 constexpr double MAX_HEALTH = 100.0;
-constexpr double RESPAWN_DELAY = 3.0;
+constexpr double RESPAWN_DELAY = 3.0;  // PlayerHealth.RESPAWN_DELAY; matches wait Batch::respawn_delay
 constexpr double HIT_DAMAGE = 20.0;
 constexpr double KNOCKBACK_MAX_MULTIPLIER = 2.0;
 constexpr double FALL_SLACK = 2.0;
@@ -80,15 +93,14 @@ constexpr double FALL_REPORT_INTERVAL = 0.25;
 constexpr double RESPAWN_SYNC_GRACE = 0.5;
 constexpr double SERVER_REACH = 4.5;
 constexpr double BUILD_REACH_SLACK = 2.0;
-constexpr double STAND_MIN = 0.2;
-constexpr double STAND_MAX = 0.7;
-constexpr double MAX_VERTICAL_SPEED = 0.5;
 constexpr double BUILD_REACH = 1.5;
 constexpr bool BUILD_NEEDS_GROUND = false;
 constexpr double GROUND_TIME_TO_BUILD = 0.15;
-constexpr int BUILD_POOL = 90;
-constexpr int PLAYER_SHARE = BUILD_POOL / 2;
-constexpr int LAYERS_PER_COST = 2;
+constexpr i64 PURSE = 45;  // BuildWorld.player_share: what the bots call a full purse
+constexpr int BUILD_LEVELS = 4;  // PlacementRules: how far above LINE_Y
+constexpr double SURFACE_RADIUS = 0.95, SEARCH_MARGIN = 2.0;
+constexpr double DRAG_MOVE = 0.4, DRAG_TURN_DEG = 10.0;
+constexpr int PENDING_MS = 500, PENDING = 4;  // builds asked for that the world does not show
 constexpr double SNAP_DISTANCE = 0.6;
 constexpr double NEAR_T = 0.5;
 constexpr double TIE = 0.02;
@@ -97,16 +109,13 @@ constexpr double PLACE_EPS = 0.001;
 constexpr double FLOOR_THICKNESS = 0.1;
 constexpr int LINE_LENGTH = 24;
 constexpr int LINE_Y = -1;
-// A free starting cell: the spawn floors, or the whole old line when Batch::line is on.
-inline bool seed_cell(bool line, i64 x, i64 y, i64 z) {
-  if (y != LINE_Y || z != 0) return false;
-  return line ? (x >= 0 && x < LINE_LENGTH) : (x == 0 || x == LINE_LENGTH - 1);
-}
 constexpr double SPAWN_HEIGHT = 2.0;
 constexpr double SPAWN_YAW[2] = {-3.14159265358979323846 / 2, 3.14159265358979323846 / 2};
 constexpr int EMPTY = 0, FLOOR = 1, RAMP = 2;
 constexpr int AXES[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-constexpr int CLOUDS = 8;
+constexpr int CLOUDS = 16;
+constexpr int TP_KINDS = 3, TP_MAX = 12;  // both players: 2 of each kind
+constexpr int TP_NONE = 0, TP_STOCK = 1, TP_PLACED = 2;
 constexpr int SMOKE_G = 0, IMPULSE_G = 1;
 constexpr double INF = HUGE_VAL;
 
@@ -114,6 +123,10 @@ constexpr double INF = HUGE_VAL;
 constexpr i64 FORWARD = 1, BACK = 2, LEFT = 4, RIGHT = 8, JUMP = 16;
 constexpr i64 ATTACK = 32, FLOOR_KEY = 64, RAMP_KEY = 128, EQUIP_BAT = 256, EQUIP_BUILD = 512;
 constexpr i64 HEAVY = 1024, RELEASE = 2048, EQUIP_SMOKE = 4096, EQUIP_IMPULSE = 8192;
+// Buttons that stay down (a held button goes on building), and Ctrl (slide).
+constexpr i64 HOLD_FLOOR = 1 << 16, HOLD_RAMP = 1 << 17, HOLD_LEFT = 1 << 18, HOLD_RIGHT = 1 << 19, SLIDE = 1 << 20;
+constexpr i64 EQUIP_CROSS = 1 << 21, EQUIP_ORTHO = 1 << 22, EQUIP_ZONE = 1 << 23, WHEEL_DOWN = 1 << 24, WHEEL_UP = 1 << 25;
+constexpr int BUY_SHIFT = 26, REFUND_SHIFT = 33;  // one bit per good, in the order of PRICES
 constexpr i64 BIT_THROW = 16384, BIT_THROW_RELEASE = 32768;  // F pressed / released (bat throw)
 
 // Bat throw (player/bat_throw.gd, thrown_bat.gd, player_health.gd).
@@ -151,9 +164,9 @@ constexpr double FIST_DAMAGE = 5.0;
   X(gren_age, double, "f8", "2,2")                       \
   X(gren_fly, u8, "u1", "2,2")                           \
   X(gren_fresh, u8, "u1", "2,2")                         \
-  X(cloud_base, i64, "i8", "8,3")                        \
-  X(cloud_age, double, "f8", "8")                        \
-  X(cloud_on, u8, "u1", "8")                             \
+  X(cloud_base, i64, "i8", "16,3")                       \
+  X(cloud_age, double, "f8", "16")                       \
+  X(cloud_on, u8, "u1", "16")                            \
   X(can_attack, u8, "u1", "2")                           \
   X(cooldown, double, "f8", "2")                         \
   X(respawn_timer, double, "f8", "2")                    \
@@ -183,24 +196,112 @@ constexpr double FIST_DAMAGE = 5.0;
   X(w_owner, i64, "i8", "P")                             \
   X(w_seq, i64, "i8", "P")                               \
   X(w_damaged, u8, "u1", "P")                            \
-  X(w_quota, i64, "i8", "2")                             \
   /* --- bat throw --- */                                \
   X(has_bat, u8, "u1", "2")                              \
   X(bat_fly, u8, "u1", "2")                              \
   X(bat_fresh, u8, "u1", "2")                            \
   X(bat_pos, float, "f4", "2,3")                         \
   X(bat_vel, float, "f4", "2,3")                         \
-  X(bat_age, double, "f8", "2")
+  X(bat_age, double, "f8", "2")                          \
+  /* --- the match since Dec 2026: flags, shop, slides, walls, teleports --- */ \
+  X(grid_pos, float, "f4", "2,3") \
+  X(body_pos, float, "f4", "2,3") \
+  X(ray_point, float, "f4", "2,3") \
+  X(slide_dir, float, "f4", "2,3") \
+  X(held_dir, float, "f4", "2,3") \
+  X(wall_normal, float, "f4", "2,3") \
+  X(wall_way, float, "f4", "2,3") \
+  X(ja_edge, float, "f4", "2,3") \
+  X(body_basis, float, "f4", "2,4") \
+  X(sent_eye, float, "f4", "2,6") \
+  X(ray_cell, i64, "i8", "2,3") \
+  X(sent_cell, i64, "i8", "2,3") \
+  X(tp_spent, i64, "i8", "2,3") \
+  X(ray_kind, i64, "i8", "2") \
+  X(builds, i64, "i8", "2") \
+  X(breaks, i64, "i8", "2") \
+  X(credits, i64, "i8", "2") \
+  X(bricks, i64, "i8", "2") \
+  X(slide_left, i64, "i8", "2") \
+  X(wall_idx, i64, "i8", "2") \
+  X(kept_item, i64, "i8", "2") \
+  X(cd_ends_ms, i64, "i8", "2") \
+  X(clicked, i64, "i8", "2") \
+  X(before_n, i64, "i8", "2") \
+  X(cool_seq, i64, "i8", "2") \
+  X(resp_seq, i64, "i8", "2") \
+  X(grace_seq, i64, "i8", "2") \
+  X(bat_seq, i64, "i8", "2") \
+  X(buy, i64, "i8", "2,7") \
+  X(before, i64, "i8", "2,8") \
+  X(tp_seen_stock, i64, "i8", "2,3") \
+  X(tp_seen_owned, i64, "i8", "2,3") \
+  X(gren_seq, i64, "i8", "2,2") \
+  X(pend_cell, i64, "i8", "2,12") \
+  X(pend_kind, i64, "i8", "2,4") \
+  X(pend_rdir, i64, "i8", "2,4") \
+  X(pend_until, i64, "i8", "2,4") \
+  X(owns_bat, u8, "u1", "2") \
+  X(slide_on, u8, "u1", "2") \
+  X(slide_down, u8, "u1", "2") \
+  X(mom_on, u8, "u1", "2") \
+  X(bat_push, u8, "u1", "2") \
+  X(flight_broken, u8, "u1", "2") \
+  X(wall_on, u8, "u1", "2") \
+  X(wall_spent, u8, "u1", "2") \
+  X(wall_down, u8, "u1", "2") \
+  X(ja_late, u8, "u1", "2") \
+  X(ja_down, u8, "u1", "2") \
+  X(ja_unused, u8, "u1", "2") \
+  X(swing_kept, u8, "u1", "2") \
+  X(kept_heavy, u8, "u1", "2") \
+  X(sent_on, u8, "u1", "2") \
+  X(tp_spent_on, u8, "u1", "2") \
+  X(protect, double, "f8", "2") \
+  X(arrival, double, "f8", "2") \
+  X(slide_time, double, "f8", "2") \
+  X(slide_cd, double, "f8", "2") \
+  X(slide_press, double, "f8", "2") \
+  X(wall_speed, double, "f8", "2") \
+  X(wall_push, double, "f8", "2") \
+  X(fov_rate, double, "f8", "2") \
+  X(sync_yaw, float, "f4", "2") \
+  X(ja_edge_time, double, "f8", "2") \
+  X(ja_air, double, "f8", "2") \
+  X(ja_buffer, double, "f8", "2") \
+  X(tick, i64, "i8", "1") \
+  X(seq, i64, "i8", "1") \
+  X(w_version, i64, "i8", "1") \
+  X(settled, i64, "i8", "1") \
+  X(tp_last, i64, "i8", "1") \
+  X(win_left, double, "f8", "1") \
+  X(match_time, double, "f8", "1") \
+  X(match_on, u8, "u1", "1") \
+  X(flag_state, i64, "i8", "2") \
+  X(flag_carrier, i64, "i8", "2") \
+  X(flag_pos, float, "f4", "6") \
+  X(flag_left, double, "f8", "2") \
+  X(mint_owner, i64, "i8", "4") \
+  X(mint_clock, double, "f8", "4") \
+  X(tp_state, i64, "i8", "12") \
+  X(tp_kind, i64, "i8", "12") \
+  X(tp_owner, i64, "i8", "12") \
+  X(tp_id, i64, "i8", "12") \
+  X(tp_seq, i64, "i8", "12") \
+  X(tp_cell, i64, "i8", "36")
 
 
-constexpr int MAX_SLOTS = 256;
-constexpr int HASH_SIZE = 512;  // per-match open-addressing cell -> slot index
+constexpr int MAX_SLOTS = 1024;  // there is no limit on builds; bricks keep a match well under this
+constexpr int HASH_SIZE = 2048;  // per-match open-addressing cell -> slot index
 
 struct Batch {
   int E = 0;  // matches
   int P = 0;  // piece slots per match
-  bool bhop = false;  // bunny-hop chain (off in replays, like ReplayDriver)
-  bool line = false;  // start with the old line of floors between the spawns (replays, old tests)
+  bool bhop = true;   // PlayerMovement.bhop_enabled: hop chain, jump assist, buffered swings
+  bool line = false;  // SeedLayout.with_line: the old line of floors, no mints, walls or match clock
+  bool free_items = false;     // PlayerShopNet.free_items: the full loadout every life, free builds
+  double respawn_delay = 0.0;  // PlayerHealth.respawn_delay
+  double buy_time = 0.0;       // MatchRules.buy_time
 #define IRR_DECL(name, T, dt, shape) T* name = nullptr;
   IRR_FIELDS(IRR_DECL)
 #undef IRR_DECL
@@ -242,11 +343,95 @@ struct M {
   IRR_P(fall_timer, double) IRR_P(hits, i64) IRR_P(slams, i64) IRR_P(deaths, i64) IRR_P(falls, i64)
   IRR_P(near_overflow, i64) IRR_P(bhop_count, i64) IRR_P(time_on_ground, double)
   IRR_P(prev_h_speed, double) IRR_P(basis_yaw, float) IRR_P(mem_yaw, float) IRR_P(mem_age, float) IRR_P(mem_seen, u8)
-  IRR_P(w_quota, i64)
   IRR_P(has_bat, u8) IRR_P(bat_fly, u8) IRR_P(bat_fresh, u8) IRR_P(bat_age, double)
   float* bat_pos(int p) const { return b->bat_pos + (e * 2 + p) * 3; }
   float* bat_vel(int p) const { return b->bat_vel + (e * 2 + p) * 3; }
 #undef IRR_P
+  float* grid_pos(int p) const { return b->grid_pos + (e * 2 + p) * 3; }
+  float* body_pos(int p) const { return b->body_pos + (e * 2 + p) * 3; }
+  float* ray_point(int p) const { return b->ray_point + (e * 2 + p) * 3; }
+  float* slide_dir(int p) const { return b->slide_dir + (e * 2 + p) * 3; }
+  float* held_dir(int p) const { return b->held_dir + (e * 2 + p) * 3; }
+  float* wall_normal(int p) const { return b->wall_normal + (e * 2 + p) * 3; }
+  float* wall_way(int p) const { return b->wall_way + (e * 2 + p) * 3; }
+  float* ja_edge(int p) const { return b->ja_edge + (e * 2 + p) * 3; }
+  float* body_basis(int p) const { return b->body_basis + (e * 2 + p) * 4; }
+  float* sent_eye(int p) const { return b->sent_eye + (e * 2 + p) * 6; }
+  i64* ray_cell(int p) const { return b->ray_cell + (e * 2 + p) * 3; }
+  i64* sent_cell(int p) const { return b->sent_cell + (e * 2 + p) * 3; }
+  i64* tp_spent(int p) const { return b->tp_spent + (e * 2 + p) * 3; }
+  i64& ray_kind(int p) const { return b->ray_kind[e * 2 + p]; }
+  i64& builds(int p) const { return b->builds[e * 2 + p]; }
+  i64& breaks(int p) const { return b->breaks[e * 2 + p]; }
+  i64& credits(int p) const { return b->credits[e * 2 + p]; }
+  i64& bricks(int p) const { return b->bricks[e * 2 + p]; }
+  i64& slide_left(int p) const { return b->slide_left[e * 2 + p]; }
+  i64& wall_idx(int p) const { return b->wall_idx[e * 2 + p]; }
+  i64& kept_item(int p) const { return b->kept_item[e * 2 + p]; }
+  i64& cd_ends_ms(int p) const { return b->cd_ends_ms[e * 2 + p]; }
+  i64& clicked(int p) const { return b->clicked[e * 2 + p]; }
+  i64& before_n(int p) const { return b->before_n[e * 2 + p]; }
+  i64& cool_seq(int p) const { return b->cool_seq[e * 2 + p]; }
+  i64& resp_seq(int p) const { return b->resp_seq[e * 2 + p]; }
+  i64& grace_seq(int p) const { return b->grace_seq[e * 2 + p]; }
+  i64& bat_seq(int p) const { return b->bat_seq[e * 2 + p]; }
+  i64* buy(int p) const { return b->buy + (e * 2 + p) * 7; }
+  i64* before(int p) const { return b->before + (e * 2 + p) * 8; }
+  i64* tp_seen_stock(int p) const { return b->tp_seen_stock + (e * 2 + p) * 3; }
+  i64* tp_seen_owned(int p) const { return b->tp_seen_owned + (e * 2 + p) * 3; }
+  i64* gren_seq(int p) const { return b->gren_seq + (e * 2 + p) * 2; }
+  i64* pend_cell(int p) const { return b->pend_cell + (e * 2 + p) * 12; }
+  i64* pend_kind(int p) const { return b->pend_kind + (e * 2 + p) * 4; }
+  i64* pend_rdir(int p) const { return b->pend_rdir + (e * 2 + p) * 4; }
+  i64* pend_until(int p) const { return b->pend_until + (e * 2 + p) * 4; }
+  u8& owns_bat(int p) const { return b->owns_bat[e * 2 + p]; }
+  u8& slide_on(int p) const { return b->slide_on[e * 2 + p]; }
+  u8& slide_down(int p) const { return b->slide_down[e * 2 + p]; }
+  u8& mom_on(int p) const { return b->mom_on[e * 2 + p]; }
+  u8& bat_push(int p) const { return b->bat_push[e * 2 + p]; }
+  u8& flight_broken(int p) const { return b->flight_broken[e * 2 + p]; }
+  u8& wall_on(int p) const { return b->wall_on[e * 2 + p]; }
+  u8& wall_spent(int p) const { return b->wall_spent[e * 2 + p]; }
+  u8& wall_down(int p) const { return b->wall_down[e * 2 + p]; }
+  u8& ja_late(int p) const { return b->ja_late[e * 2 + p]; }
+  u8& ja_down(int p) const { return b->ja_down[e * 2 + p]; }
+  u8& ja_unused(int p) const { return b->ja_unused[e * 2 + p]; }
+  u8& swing_kept(int p) const { return b->swing_kept[e * 2 + p]; }
+  u8& kept_heavy(int p) const { return b->kept_heavy[e * 2 + p]; }
+  u8& sent_on(int p) const { return b->sent_on[e * 2 + p]; }
+  u8& tp_spent_on(int p) const { return b->tp_spent_on[e * 2 + p]; }
+  double& protect(int p) const { return b->protect[e * 2 + p]; }
+  double& arrival(int p) const { return b->arrival[e * 2 + p]; }
+  double& slide_time(int p) const { return b->slide_time[e * 2 + p]; }
+  double& slide_cd(int p) const { return b->slide_cd[e * 2 + p]; }
+  double& slide_press(int p) const { return b->slide_press[e * 2 + p]; }
+  double& wall_speed(int p) const { return b->wall_speed[e * 2 + p]; }
+  double& wall_push(int p) const { return b->wall_push[e * 2 + p]; }
+  float& sync_yaw(int p) const { return b->sync_yaw[e * 2 + p]; }
+  double& fov_rate(int p) const { return b->fov_rate[e * 2 + p]; }
+  double& ja_edge_time(int p) const { return b->ja_edge_time[e * 2 + p]; }
+  double& ja_air(int p) const { return b->ja_air[e * 2 + p]; }
+  double& ja_buffer(int p) const { return b->ja_buffer[e * 2 + p]; }
+  i64& tick() const { return b->tick[e]; }
+  i64& seq() const { return b->seq[e]; }
+  i64& w_version() const { return b->w_version[e]; }
+  i64& settled() const { return b->settled[e]; }
+  i64& tp_last() const { return b->tp_last[e]; }
+  double& win_left() const { return b->win_left[e]; }
+  double& match_time() const { return b->match_time[e]; }
+  u8& match_on() const { return b->match_on[e]; }
+  i64& flag_state(int i) const { return b->flag_state[(i64)e * 2 + i]; }
+  i64& flag_carrier(int i) const { return b->flag_carrier[(i64)e * 2 + i]; }
+  float& flag_pos(int i) const { return b->flag_pos[(i64)e * 6 + i]; }
+  double& flag_left(int i) const { return b->flag_left[(i64)e * 2 + i]; }
+  i64& mint_owner(int i) const { return b->mint_owner[(i64)e * 4 + i]; }
+  double& mint_clock(int i) const { return b->mint_clock[(i64)e * 4 + i]; }
+  i64& tp_state(int i) const { return b->tp_state[(i64)e * 12 + i]; }
+  i64& tp_kind(int i) const { return b->tp_kind[(i64)e * 12 + i]; }
+  i64& tp_owner(int i) const { return b->tp_owner[(i64)e * 12 + i]; }
+  i64& tp_id(int i) const { return b->tp_id[(i64)e * 12 + i]; }
+  i64& tp_seq(int i) const { return b->tp_seq[(i64)e * 12 + i]; }
+  i64& tp_cell(int i) const { return b->tp_cell[(i64)e * 36 + i]; }
   // World slots.
   i64* cell(int s) const { return b->w_cell + ((i64)e * b->P + s) * 3; }
   i64& kind(int s) const { return b->w_kind[(i64)e * b->P + s]; }
@@ -257,14 +442,17 @@ struct M {
 };
 
 // --- world.cpp: pieces (sim/world.py World) ----------------------------------
-i64 build_cost(i64 cell_y);
-void world_reset(M m);                         // the starting line, full quota
+extern const i64 MINT[MINTS][3];
+bool spawn_cell(i64 x, i64 y, i64 z);
+bool fixed_cell(M m, i64 x, i64 y, i64 z);     // SeedLayout.is_fixed_cell: spawn floors and mints
+void world_reset(M m);                         // the starting pieces
 void world_reindex(M m);                       // rebuild the cell index (after Python edits)
 int world_find(M m, i64 x, i64 y, i64 z);      // slot or -1
+bool seed_cell(M m, i64 x, i64 y, i64 z);      // SeedLayout.is_seed_cell
 int world_kind_at(M m, i64 x, i64 y, i64 z);   // EMPTY / FLOOR / RAMP
 bool world_add(M m, i64 x, i64 y, i64 z, int kind, int rdir, int owner);
-bool world_remove(M m, i64 x, i64 y, i64 z, int breaker);
-void world_hit(M m, i64 x, i64 y, i64 z, bool heavy, int breaker);
+bool world_remove(M m, i64 x, i64 y, i64 z);
+void world_hit(M m, i64 x, i64 y, i64 z, bool heavy, int breaker);  // _server_hit_piece
 // Slots in registry order (insertion order, like BuildWorld's Dictionary).
 int world_ordered(M m, const int16_t** slots);
 
@@ -288,13 +476,24 @@ int first_piece(M m, const double o[3], const double d[3], double length, double
 double nearest_piece_t(M m, const double o[3], const double d[3]);
 bool segment_clear(M m, const double a[3], const double b[3]);
 
-// --- grid_body.cpp, movement.cpp: player/grid_body.gd, player_movement.gd ----
-struct GridResult {
-  bool hit = false;  // a piece hit side-on or from below (GridBody.hit_cell)
-  i64 hit_cell[3] = {0, 0, 0};
+// --- walls.cpp: the brown walls (WallLayout) and running on them (WallRun) ----
+struct Box {
+  float pos[3], size[3], end[3], mid[3];
+  bool along_x;
 };
-void grid_step(M m, int p, double delta, GridResult* r);
+int walls_of(M m, const Box** out);
+bool over_box(const Box& b, double px, double pz);  // GridBody._is_over
+double box_hit(const Box& b, const double o[3], const double d[3], bool* inside);
+// WallRun.tick; true: the wall has the body and `vel` is its speed.
+bool wall_tick(M m, int p, const float look[3], const float wish[3], bool run, bool jump_down, bool free, float vel[3],
+               bool* jumped);
+void wall_land(M m, int p);
+
+// --- grid_body.cpp, movement.cpp: player/grid_body.gd, player_movement.gd ----
+void grid_step(M m, int p, double delta);
+bool ground_at(M m, const float pos[3]);  // a body standing at pos is still on the ground
 void physics_step(M m, int p, i64 bits);
+void movement_respawn(M m, int p, const float at[3], float yaw);
 // The body's rotation as the game holds it: set_yaw = `rotation.y = yaw` (a
 // fresh basis), turn = rotate_y(angle) (accumulates in float32), and the yaw
 // field = rotation.y read back. A yaw changed from outside (Python) resets it.
@@ -303,18 +502,48 @@ void reset_yaw(M m, int p, float yaw);  // a fresh node: unit scale
 void turn_yaw(M m, int p, float angle);
 void sync_basis(M m, int p);
 void start_knockback(M m, int p);
+void keep_momentum(M m, int p, bool underfoot);
+
+// --- jump_assist.cpp: feel/jump_assist.gd --------------------------------------
+bool assist_tick(M m, int p, bool down, double ground_time, bool pushed, bool* just_pressed);
+bool assist_late(M m, int p, bool just_pressed);
+void assist_on_jump(M m, int p);
+
+// --- hand.cpp: player/held_items.gd, shop_rules.gd, player_shop_net.gd ----------
+void equip(M m, int p, int item);
+void cycle(M m, int p, int step);
+void set_smoke_left(M m, int p, i64 value);
+void set_impulse_left(M m, int p, i64 value);
+void share_teleports(M m, int p);  // _share_teleport_stock
+i64 tp_count(M m, int p, int kind, int state);
+void buy(M m, int p, int good);
+void refund(M m, int p, int good);
+i64 build_price(M m);
+void reset_wallet(M m, int p);
+void server_equip(M m, int p);
+
+// --- flags.cpp: player_match_net.gd, match_state.gd, mint_network.gd ------------
+void start_match(M m);         // _server_start_match
+void match_tick(M m);          // _server_match_tick
+void match_clock(M m);         // MatchState._physics_process
+void drop_flag(M m, int p);    // _server_drop_flag
+
+// --- teleport.cpp: teleport/, teleport_step.gd, teleport_aim.gd -----------------
+bool tp_at(M m, i64 x, i64 y, i64 z);  // a placed piece stands on this cell
+void teleport_step(M m, int p);
+void place_teleport(M m, int p);
+void lift_teleport(M m, int p);
 
 // --- items.cpp: grenades (sim/items.py) ---------------------------------------
 bool can_throw(M m, int p);
 bool heavy_stunned(M m, int p);
 bool charging(M m, int p);
 void cancel_check(M m, int p);
-void cancel_charge(M m, int p);
+void cancel_charge(M m, int p);  // PlayerInput.cancel_charge: a kept swing goes too
 void start_charge(M m, int p);
 void release_throw(M m, int p);
 void drop_smoke(M m, int p);
-void refill(M m, int p);
-void fly(M m, int p);
+void fly(M m, int p, int g);
 void items_idle(M m);
 
 // --- sight.cpp: sim/sight.py ----------------------------------------------------
@@ -322,32 +551,38 @@ bool visible(M m, int p);  // p sees 1 - p
 void memory_reset(M m);
 void memory_update(M m, double seconds);
 
-// --- building.cpp: placement and the server's checks (sim/building.py, aim.py,
-// match_actions._build / build_ray_lengths) -----------------------------------
-double build_ray_length(M m, int p);
-void do_build(M m, int p, int kind, double ray_max);
+// --- building.cpp: BuildController and the server's checks --------------------
+void update_build_ray(M m, int p);              // BuildRayCast, as of the end of p's physics
+void press_build(M m, int p, int kind);         // player._build_now
+void drag_build(M m, int p, i64 bits);          // update_preview + drag_build_kind
+i64 purse(M m, int p);                          // builds p can pay for now, at most PURSE
 // building_aim.cpp: PlacementRules.find_placement (the client's aim) and the
 // spots one piece offers (-1: a floor next to a floor, the four axes).
-bool find_placement(M m, int build, const float origin[3], const float dir[3], double max_t, const float facing[3],
+// p: whose unanswered builds (pend_*) count as standing. closest_on_floor: the
+// point of a floor cell's top nearest to `at`.
+bool is_taken(M m, int p, i64 x, i64 y, i64 z);
+void closest_on_floor(const float cell[3], const float at[3], float out[3]);
+bool find_placement(M m, int p, int build, const float origin[3], const float dir[3], double max_t, const float facing[3],
                     float out[3], bool* inferred);
 int piece_candidates(int build, const float f[3], const float key[3], int kind, int rdir, float out[2][3]);
 
 // --- combat.cpp: swings (match_actions._swing, sim/combat.py) ----------------
-void do_swing(M m, int p, bool heavy);
+void try_swing(M m, int p, bool heavy);  // PlayerInput._try_swing
+void do_swing(M m, int p, bool heavy);   // PlayerInput._swing
+bool may_swing_kept(M m, int p);
 
 // --- combat_ray.cpp: rays as Godot's physics answers the game's queries -------
 bool piece_contains(M m, int s, const double p[3]);
 // First piece along o + t d within length; a piece containing o is skipped, or
-// hit at 0 with hit_from_inside. Slot or -1; dist = its distance (INF: none).
+// hit at 0 with hit_from_inside. Slot, WALL (a brown wall) or -1; dist = its distance (INF: none).
+constexpr int WALL = -2;
 int ray_first_piece(M m, const double o[3], const double d[3], double length, bool hit_from_inside, double* dist);
-bool ray_clear(M m, const double a[3], const double b[3]);  // intersect_ray(a, b) hits no piece
+bool ray_clear(M m, const double a[3], const double b[3]);  // intersect_ray(a, b) hits nothing
 
 // --- combat_hit.cpp: the server's hit path (_server_apply_hit) ------
 void apply_hit(M m, int p, int q, const float push[3], double damage, bool heavy);
 
 // --- bat.cpp: throwing the bat (key F; bat_throw.gd, thrown_bat.gd) ----------
-void bat_reset(M m, int p);    // a new match: bat in hand, none flying
-void bat_regain(M m, int p);   // a respawn gives the bat back
 void bat_keys(M m, int p, i64 bits);  // F press / release (PlayerInput.handle)
 void bat_fly(M m, int p);      // the thrown bat's physics frame
 void bat_idle(M m);            // end of the frame: fresh bats fly next tick
@@ -356,9 +591,11 @@ void closest_points_between_segments(const float p0[3], const float p1[3], const
                                      float ps[3], float qt[3]);
 
 // --- match.cpp: the tick (sim/match.py, match_actions.inputs) ------------------
-void match_reset(M m);
-void server_respawn(M m, int p, bool restart);
+void match_reset(M m);  // two fresh players and the match just started
+i64 now_ms(M m);        // ReplayClock.now_ms
+void server_respawn(M m, int p, bool restart, double seconds);
 void stun(M m, int p, bool heavy);
+bool direction_ok(const float d[3], float yaw);  // BatThrow.server_direction_ok
 void take_damage(M m, int p, double amount);
 // dyaw / dpitch are double like ReplayDriver's (rotate_y takes them as float32).
 void match_step(M m, const i64 bits[2], const double dyaw[2], const double dpitch[2]);

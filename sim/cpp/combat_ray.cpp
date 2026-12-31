@@ -50,7 +50,7 @@ static bool maybe_near(M m, int s, const double o[3], const double d[3], double 
 }
 
 // The first piece along o + t d within `length` (t in d's units), registry
-// order on ties: slot or -1, and its distance (INF when none).
+// order on ties: slot, WALL or -1, and its distance (INF when none).
 int ray_first_piece(M m, const double o[3], const double d[3], double length, bool hit_from_inside, double* dist) {
   const int16_t* slots;
   int n = world_ordered(m, &slots), idx = -1;
@@ -70,14 +70,23 @@ int ray_first_piece(M m, const double o[3], const double d[3], double length, bo
       idx = s;
     }
   }
+  const Box* walls;
+  int count = walls_of(m, &walls);
+  for (int i = 0; i < count; i++) {
+    bool inside = false;
+    double t = box_hit(walls[i], o, d, &inside);
+    if (t >= best || (inside && !hit_from_inside)) continue;
+    best = t;
+    idx = WALL;
+  }
   if (dist) *dist = best;
   return best <= length ? idx : -1;
 }
 
-// intersect_ray(a, b) against pieces finds nothing.
+// intersect_ray(a, b) against pieces and walls finds nothing.
 bool ray_clear(M m, const double a[3], const double b[3]) {
   double d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
-  return ray_first_piece(m, a, d, 1.0, false, nullptr) < 0;
+  return ray_first_piece(m, a, d, 1.0, false, nullptr) == -1;
 }
 
 }  // namespace irr

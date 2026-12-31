@@ -67,7 +67,7 @@ def load(path: Path = OUT) -> ctypes.CDLL:
         lib.irr_new.argtypes = [I, I]
         for name, args in {
             "irr_free": [P], "irr_bind": [P, P], "irr_set_threads": [I], "irr_set_bhop": [P, I], "irr_set_line": [P, I],
-            "irr_reindex": [P], "irr_reset": [P, P], "irr_run": [P, I, P, P, P, L],
+            "irr_set_rules": [P, I, D, D], "irr_reindex": [P], "irr_reset": [P, P], "irr_run": [P, I, P, P, P, L],
             "irr_step_only": [P, P, P, P], "irr_run_timers": [P],
             "irr_world_add": [P, P, P, P, P, P, P], "irr_world_remove": [P, P, P, P, P],
             "irr_visible": [P, P], "irr_memory_reset": [P, P], "irr_memory_update": [P, D],
@@ -149,7 +149,8 @@ class NativeWorld(_Fields):
 
 
 class NativeMatch(_Fields):
-    def __init__(self, envs: int, slots: int = 128, threads: int = 0, lib_path: Path = OUT, line: bool = False):
+    def __init__(self, envs: int, slots: int = 512, threads: int = 0, lib_path: Path = OUT, line: bool = False,
+                 free_items: bool | None = None, respawn_delay: float = 0.0, buy_time: float = 0.0):
         lib = load(lib_path)
         arrays = {}
         for name, dt, shape in fields(lib):
@@ -168,6 +169,8 @@ class NativeMatch(_Fields):
         lib.irr_bind(h, self._ptrs)
         lib.irr_set_threads(threads)
         lib.irr_set_line(h, int(line))  # False: only the spawn floors (the game); True: the old line
+        # None: the full loadout and free builds on the old line only, like the game's dev runs.
+        lib.irr_set_rules(h, int(line if free_items is None else free_items), respawn_delay, buy_time)
         object.__setattr__(self, "world", NativeWorld(self))
         object.__setattr__(self, "tick", 0)
         self.reset()
@@ -224,6 +227,7 @@ class NativeMatch(_Fields):
             a["yaw"][env, p] = float(s["yaw"])
             a["pitch"][env, p] = float(s.get("pitch", 0.0))
             a["vel"][env, p] = 0.0
+            a["grid_pos"][env, p] = a["body_pos"][env, p] = a["sync_pos"][env, p] = s["pos"]
         self.lib.irr_memory_reset(self.h, None)
 
     def _actions(self, bits, dyaw, dpitch):

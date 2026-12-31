@@ -1,7 +1,7 @@
-// PlayerMovement.physics_step (player/player_movement.gd): walking, the
-// bunny-hop chain (Batch::bhop; replays turn it off), jump, gravity, the
-// knockback control window, grid movement and the speed FOV. Slide and drift
-// are off in the game (SLIDE_ENABLED / DRIFT_ENABLED false).
+// PlayerMovement.physics_step (player/player_movement.gd): walking, the bunny-hop
+// chain and jump assist (Batch::bhop), the bought slide (slide_move.gd), an
+// impulse's kept speed (air_momentum.gd), wall running (walls.cpp), jump,
+// gravity, grid movement and the speed FOV (speed_fov.gd). Drift is off in the game.
 #include "irr.h"
 
 namespace irr {
@@ -82,9 +82,93 @@ void sync_basis(M m, int p) {
     set_yaw(m, p, m.yaw(p));  // changed from Python: like `rotation.y = yaw`
 }
 
+namespace {
+const double SLIDE_SPEED = 10.0, SLIDE_TIME = 2.5 / SLIDE_SPEED, SLIDE_COOLDOWN = 2.0, SLIDE_BUFFER = 0.15;
+const double FLIGHT_MAX = 4.3, FLIGHT_MIN = 3.8, STRAIGHT_UP = 0.5, TURN_RATE = 7.0;
+const double PUSH_CONTROL = 0.1;
+
+// SlideMove.tick: true on the tick a slide starts.
+bool slide_tick(M m, int p, bool down, bool on_floor, const float dir[3]) {
+  if (m.slide_on(p)) {
+    m.slide_time(p) -= DT;
+    if (m.slide_time(p) <= 0.0 || !on_floor) m.slide_on(p) = 0;
+  } else {
+    m.slide_cd(p) = fmax(m.slide_cd(p) - DT, 0.0);
+  }
+  m.slide_press(p) = down && !m.slide_down(p) ? SLIDE_BUFFER : fmax(m.slide_press(p) - DT, 0.0);
+  m.slide_down(p) = down;
+  if (m.slide_left(p) <= 0 || !on_floor || m.slide_press(p) <= 0.0 || m.slide_on(p) || m.slide_cd(p) > 0.0 ||
+      (dir[0] == 0.0f && dir[2] == 0.0f))
+    return false;
+  m.slide_on(p) = 1;
+  m.slide_left(p) -= 1;
+  m.slide_press(p) = 0.0;
+  m.slide_time(p) = SLIDE_TIME;
+  m.slide_cd(p) = SLIDE_COOLDOWN;
+  for (int k = 0; k < 3; k++) m.slide_dir(p)[k] = dir[k];
+  return true;
+}
+
+// AirMomentum.steer: the keys turn the flight, at the same speed.
+void steer(float vel[3], const float wish[3], double delta) {
+  float vx = vel[0], vz = vel[2], wx = wish[0], wz = wish[2];
+  if ((wx == 0.0f && wz == 0.0f) || (vx == 0.0f && vz == 0.0f)) return;
+  double most = TURN_RATE * delta;
+  double turn = atan2f(vx * wz - vz * wx, vx * wx + vz * wz);
+  float a = f32(fmin(fmax(turn, -most), most));
+  float s = sinf(a), c = cosf(a);
+  vel[0] = vx * c - vz * s;
+  vel[2] = vx * s + vz * c;
+}
+}  // namespace
+
 void start_knockback(M m, int p) {
   m.kb_timer(p) = KNOCKBACK_TIME;
   m.knocked_back(p) = 1;
+  m.slide_on(p) = 0;
+  m.bat_push(p) = 1;
+  m.flight_broken(p) = m.mom_on(p);
+  m.mom_on(p) = 0;
+}
+
+void keep_momentum(M m, int p, bool underfoot) {
+  m.bat_push(p) = 0;
+  m.flight_broken(p) = 0;
+  float* vel = m.vel(p);
+  const float* held = m.held_dir(p);
+  float x = vel[0], z = vel[2];
+  if (underfoot && (held[0] != 0.0f || held[2] != 0.0f)) {
+    x = held[0] * f32(FLIGHT_MAX);
+    z = held[2] * f32(FLIGHT_MAX);
+  }
+  m.mom_on(p) = 1;
+  float speed = vec2_len(x, z);
+  if ((double)speed >= STRAIGHT_UP) {
+    float to = f32(fmin(fmax((double)speed, FLIGHT_MIN), FLIGHT_MAX));
+    x = x / speed * to;
+    z = z / speed * to;
+  }
+  vel[0] = x;
+  vel[2] = z;
+  m.time_on_ground(p) = 0.0;
+}
+
+void movement_respawn(M m, int p, const float at[3], float yaw) {
+  m.respawn_left(p) = 0.0;
+  sync_basis(m, p);
+  set_yaw(m, p, yaw);
+  for (int k = 0; k < 3; k++) {
+    m.pos(p)[k] = at[k];
+    m.vel(p)[k] = 0.0f;
+  }
+  m.on_floor(p) = 0;
+  m.slide_on(p) = 0;
+  m.slide_cd(p) = 0.0;
+  assist_on_jump(m, p);
+  wall_land(m, p);
+  m.knocked_back(p) = 0;
+  m.kb_timer(p) = 0.0;
+  m.mom_on(p) = 0;
 }
 
 void physics_step(M m, int p, i64 bits) {
@@ -115,51 +199,96 @@ void physics_step(M m, int p, i64 bits) {
     dx += xx;
     dz += xz;
   }
-  float mdx = 0.0f, mdz = 0.0f;
+  float* dir = m.held_dir(p);
+  dir[0] = dir[1] = dir[2] = 0.0f;
   float lsq = dx * dx + 0.0f * 0.0f + dz * dz;
   if (lsq != 0.0f) {
     float l = sqrtf(lsq);
-    mdx = dx / l;
-    mdz = dz / l;
+    dir[0] = dx / l;
+    dir[2] = dz / l;
   }
-  bool on_floor = m.on_floor(p) != 0;
-  bool holding = w || sk || a || d;
-  bool jump = (bits & JUMP) != 0;
+  const bool on_floor = m.on_floor(p) != 0, assisted = m.b->bhop;
+  bool holding = dir[0] != 0.0f || dir[2] != 0.0f;
+  bool jump = (bits & JUMP) != 0, just_pressed = false;
   float h_speed = vec2_len(vel[0], vel[2]);
+  m.time_on_ground(p) = on_floor ? m.time_on_ground(p) + delta : 0.0;
+  double chain_time = holding ? m.time_on_ground(p) : INF;
+  bool pushed = m.knocked_back(p) || m.mom_on(p);
+  bool early = assisted && assist_tick(m, p, jump, chain_time, pushed, &just_pressed);
   i64& hops = m.bhop_count(p);
-  if (!holding || (on_floor && !jump) || (hops > 0 && (double)h_speed < m.prev_h_speed(p) - 0.001)) hops = 0;
-  if (on_floor)
-    m.time_on_ground(p) += delta;
-  else
-    m.time_on_ground(p) = 0.0;
+  if (!holding || (on_floor && !jump && !early) || (hops > 0 && (double)h_speed < m.prev_h_speed(p) - 0.001) ||
+      m.flight_broken(p))
+    hops = 0;
+  m.flight_broken(p) = 0;
+
+  if (slide_tick(m, p, (bits & SLIDE) != 0, on_floor, dir)) {
+    m.mom_on(p) = 0;
+    vel[0] = f32((double)m.slide_dir(p)[0] * SLIDE_SPEED);
+    vel[2] = f32((double)m.slide_dir(p)[2] * SLIDE_SPEED);
+  }
   double current_speed = SPEED + (double)hops * BHOP_BOOST_PER_HOP;
-  double tx = (double)mdx * current_speed, tz = (double)mdz * current_speed;
-  double weight = on_floor ? GROUND_WEIGHT * delta : AIR_WEIGHT * delta;
+  double tx = (double)dir[0] * current_speed, tz = (double)dir[2] * current_speed;
+  double weight = AIR_CONTROL * delta;
+  if (m.slide_on(p)) {
+    tx = (double)m.slide_dir(p)[0] * SLIDE_SPEED;
+    tz = (double)m.slide_dir(p)[2] * SLIDE_SPEED;
+    weight = 8.0 * delta;
+  } else if (on_floor) {
+    weight = GROUND_CONTROL * delta;
+  }
   if (m.kb_timer(p) > 0.0) {
     m.kb_timer(p) -= delta;
     weight *= KNOCKBACK_CONTROL;
   }
-  vel[0] = f32(lerpd(vel[0], tx, weight));
-  vel[2] = f32(lerpd(vel[2], tz, weight));
-  if (jump && on_floor) {
-    if (m.b->bhop && holding && m.time_on_ground(p) <= BHOP_GROUND_WINDOW)
-      hops = hops + 1 < BHOP_MAX_HOPS ? hops + 1 : BHOP_MAX_HOPS;
-    else
-      hops = 0;
-    vel[1] = (float)JUMP_VELOCITY;
-    m.time_on_ground(p) = 0.0;
+  weight *= m.wall_push(p) > 0.0 ? PUSH_CONTROL : 1.0;
+
+  // _ride_wall
+  if (on_floor) wall_land(m, p);
+  const float look[3] = {-zx, 0.0f, -zz};
+  float ride[3] = {vel[0], vel[1], vel[2]};
+  bool sprung = false;
+  bool on_wall = wall_tick(m, p, look, dir, w, jump, !on_floor && m.kb_timer(p) <= 0.0, ride, &sprung);
+  if (on_wall) {
+    m.mom_on(p) = 0;
+    m.knocked_back(p) = 0;
+    hops = 0;
+    if (sprung) assist_on_jump(m, p);
   }
-  if (!on_floor) vel[1] = f32((double)vel[1] - GRAVITY * delta);
+
+  if (m.mom_on(p) && ((double)h_speed <= current_speed || m.time_on_ground(p) > BHOP_GROUND_WINDOW)) m.mom_on(p) = 0;
+  if (on_wall) {
+    for (int k = 0; k < 3; k++) vel[k] = ride[k];
+  } else if (m.mom_on(p)) {
+    steer(vel, dir, delta * (m.kb_timer(p) > 0.0 ? KNOCKBACK_CONTROL : 1.0));
+  } else {
+    vel[0] = f32(lerpd(vel[0], tx, weight));
+    vel[2] = f32(lerpd(vel[2], tz, weight));
+  }
+
+  bool late = !on_wall && assisted && assist_late(m, p, just_pressed);
+  if (late || ((jump || early) && on_floor)) {
+    double ground_time = late ? m.ja_edge_time(p) : m.time_on_ground(p);
+    bool quick = assisted && holding && ground_time <= BHOP_GROUND_WINDOW;
+    hops = quick ? (hops + 1 < BHOP_MAX_HOPS ? hops + 1 : BHOP_MAX_HOPS) : 0;
+    vel[1] = f32(late ? JUMP_VELOCITY - GRAVITY * (m.ja_air(p) - delta) : fmax((double)vel[1], JUMP_VELOCITY));
+    assist_on_jump(m, p);
+    m.time_on_ground(p) = 0.0;
+    m.slide_on(p) = 0;
+  }
+  if (!on_floor && !on_wall) vel[1] = f32((double)vel[1] - GRAVITY * delta);
   m.prev_h_speed(p) = vec2_len(vel[0], vel[2]);
-  GridResult r;
-  grid_step(m, p, delta, &r);
-  // (The slam report is retired: the server scores slams at the hit.)
-  if (m.knocked_back(p) && m.kb_timer(p) <= 0.0 && m.on_floor(p)) m.knocked_back(p) = 0;
-  if (!m.knocked_back(p)) {
-    double t = ((double)h_speed - SPEED) / (SLIDE_SPEED - SPEED);
-    t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
-    double target = lerpd(FOV_NORMAL, FOV_MAX, t);
-    m.fov(p) = f32(lerpd(m.fov(p), target, FOV_LERP_SPEED * delta));
+  grid_step(m, p, delta);
+  if (m.knocked_back(p) && m.kb_timer(p) <= 0.0 && (m.on_floor(p) || m.mom_on(p))) m.knocked_back(p) = 0;
+
+  // SpeedFov
+  if (m.knocked_back(p) && m.bat_push(p)) {
+    m.fov_rate(p) = 0.0;
+  } else {
+    double goal = fmin(FOV_NORMAL + fmax((double)h_speed - SPEED, 0.0) * FOV_PER_SPEED, FOV_WIDEST);
+    double pull = 2.0 / FOV_SMOOTH_TIME, fade = exp(-pull * delta);
+    double off = (double)m.fov(p) - goal, step = (m.fov_rate(p) + pull * off) * delta;
+    m.fov_rate(p) = (m.fov_rate(p) - pull * step) * fade;
+    m.fov(p) = f32(goal + (off + step) * fade);
   }
 }
 

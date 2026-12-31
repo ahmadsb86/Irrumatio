@@ -53,6 +53,12 @@ API void irr_bind(Batch* b, void** ptrs) {
 API void irr_set_threads(int n) { omp_set_num_threads(n > 0 ? n : omp_get_num_procs()); }
 API void irr_set_bhop(Batch* b, int on) { b->bhop = on != 0; }
 API void irr_set_line(Batch* b, int on) { b->line = on != 0; }
+// PlayerShopNet.free_items, PlayerHealth.respawn_delay, MatchRules.buy_time.
+API void irr_set_rules(Batch* b, int free_items, double respawn_delay, double buy_time) {
+  b->free_items = free_items != 0;
+  b->respawn_delay = respawn_delay;
+  b->buy_time = buy_time;
+}
 
 // After Python changed world slots directly.
 API void irr_reindex(Batch* b) {
@@ -101,10 +107,10 @@ API void irr_world_add(Batch* b, const u8* mask, const i64* cells, const i64* ki
   }
 }
 
-API void irr_world_remove(Batch* b, const u8* mask, const i64* cells, const i64* breaker, u8* ok) {
+API void irr_world_remove(Batch* b, const u8* mask, const i64* cells, const i64*, u8* ok) {
   for (int e = 0; e < b->E; e++) {
     bool r = false;
-    if (mask[e]) r = world_remove(M{b, e}, cells[e * 3], cells[e * 3 + 1], cells[e * 3 + 2], (int)breaker[e]);
+    if (mask[e]) r = world_remove(M{b, e}, cells[e * 3], cells[e * 3 + 1], cells[e * 3 + 2]);
     if (ok) ok[e] = r;
   }
 }
@@ -129,4 +135,4 @@ API void irr_memory_update(Batch* b, double seconds) {
 API double irr_test_piece_hit(Batch* b, int e, int s, const double* o, const double* d) {
   return piece_hit(M{b, e}, s, o, d);
 }
-API double irr_test_build_ray(Batch* b, int e, int p) { return build_ray_length(M{b, e}, p); }
+API void irr_test_build_ray(Batch* b, int e, int p) { update_build_ray(M{b, e}, p); }

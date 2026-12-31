@@ -191,6 +191,9 @@ double nearest_piece_t(M m, const double o[3], const double d[3]) {
     double t = piece_hit(m, slots[i], o, d);
     if (t < best) best = t;
   }
+  const Box* walls;
+  int count = walls_of(m, &walls);
+  for (int i = 0; i < count; i++) best = fmin(best, box_hit(walls[i], o, d, nullptr));
   return best;
 }
 
@@ -203,6 +206,10 @@ bool segment_clear(M m, const double a[3], const double b[3]) {
     if (!maybe_near(m, s, a, d, 1.0 + 1e-6)) continue;
     if (piece_hit(m, s, a, d) <= 1.0) return false;
   }
+  const Box* walls;
+  int count = walls_of(m, &walls);
+  for (int i = 0; i < count; i++)
+    if (box_hit(walls[i], a, d, nullptr) <= 1.0) return false;
   return true;
 }
 

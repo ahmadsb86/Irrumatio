@@ -29,7 +29,7 @@ static float* self_part(M m, int p, float* o) {
   *o++ = m.on_floor(p) ? 1.0f : 0.0f;
   *o++ = m.grounded(p) >= GROUND_TIME_TO_BUILD ? 1.0f : 0.0f;
   *o++ = m.health(p) / (float)MAX_HEALTH;
-  *o++ = (float)m.w_quota(p) / (float)PLAYER_SHARE;
+  *o++ = (float)purse(m, p) / (float)PURSE;
   *o++ = m.can_attack(p) ? 1.0f : 0.0f;
   *o++ = m.item(p) == BUILD ? 1.0f : 0.0f;
   *o++ = m.last_build(p) == RAMP ? 1.0f : 0.0f;
@@ -80,7 +80,7 @@ static float* opp_part(M m, int p, float* o) {
   *o++ = fcos(their);
   *o++ = m.health(q) / (float)MAX_HEALTH;
   *o++ = m.pending(q) ? 1.0f : 0.0f;
-  *o++ = (float)m.w_quota(q) / (float)PLAYER_SHARE;
+  *o++ = (float)purse(m, q) / (float)PURSE;
   *o++ = (float)m.respawn_left(q) / (float)RESPAWN_DELAY;
   *o++ = mirror_x(mp[0], p) / LAST_X;
   *o++ = m.mem_seen(p) ? 1.0f : 0.0f;

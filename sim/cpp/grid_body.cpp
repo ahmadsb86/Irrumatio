@@ -42,7 +42,8 @@ struct Body {
   M m;
   float* vel;
   bool on_floor;
-  GridResult* r;
+  const Box* walls;
+  int walls_n;
 
   // _span: (bottom, top, is_ramp) over the part of the footprint inside the cell.
   Span span(int s, const i64* cell, double px, double pz) const {
@@ -140,11 +141,24 @@ struct Body {
       limit = d > 0.0 ? fmin(limit, face) : fmax(limit, face);
     }
     limit = d > 0.0 ? fmax(limit, old) : fmin(limit, old);
-    r->hit = true;
-    for (int k = 0; k < 3; k++) r->hit_cell[k] = bl[0].cell[k];
     *coord = f32(limit);
     *new_feet = f32(feet);
     return true;
+  }
+
+  // _stop_at_walls: a move from (px, pz) that move_axis allowed, cut short at a wall.
+  bool stop_at_walls(double px, double pz, bool along_x, double* coord, double feet, bool blocked) const {
+    for (int i = 0; i < walls_n; i++) {
+      const Box& b = walls[i];
+      double nx = along_x ? *coord : px, nz = along_x ? pz : *coord;
+      if (feet >= (double)b.end[1] - EPS || feet + HEIGHT <= (double)b.pos[1] + EPS || !over_box(b, nx, nz)) continue;
+      if (over_box(b, px, pz)) continue;
+      int k = along_x ? 0 : 2;
+      bool from_low = (along_x ? px : pz) < (double)b.mid[k];
+      *coord = f32(from_low ? (double)b.pos[k] - HALF_WIDTH - SKIN : (double)b.end[k] + HALF_WIDTH + SKIN);
+      blocked = true;
+    }
+    return blocked;
   }
 
   double ground(double px, double pz, double lo, double hi) const {
@@ -158,6 +172,10 @@ struct Body {
           double top = span(s, cell, px, pz).top;
           if (top >= lo && top <= hi && top > best) best = top;
         }
+    for (int i = 0; i < walls_n; i++) {
+      double top = walls[i].end[1];
+      if (top >= lo && top <= hi && over_box(walls[i], px, pz)) best = fmax(best, top);
+    }
     return best;
   }
 
@@ -172,12 +190,12 @@ struct Body {
           double bottom = span(s, cell, px, pz).bottom;
           if (bottom >= lo && bottom <= hi && bottom < best) {
             best = bottom;
-            r->hit = true;
-            r->hit_cell[0] = cx;
-            r->hit_cell[1] = cy;
-            r->hit_cell[2] = cz;
           }
         }
+    for (int i = 0; i < walls_n; i++) {
+      double bottom = walls[i].pos[1];
+      if (bottom >= lo && bottom <= hi && over_box(walls[i], px, pz)) best = fmin(best, bottom);
+    }
     return best;
   }
 
@@ -225,10 +243,10 @@ struct Body {
 
 }  // namespace
 
-void grid_step(M m, int p, double delta, GridResult* r) {
+void grid_step(M m, int p, double delta) {
   float* pos = m.pos(p);
-  Body b{m, m.vel(p), m.on_floor(p) != 0, r};
-  r->hit = false;
+  Body b{m, m.vel(p), m.on_floor(p) != 0, nullptr, 0};
+  b.walls_n = walls_of(m, &b.walls);
   bool grounded = b.on_floor;
   double px = pos[0], pz = pos[2];
   double feet = (double)pos[1] - FEET_BELOW_ORIGIN;
@@ -245,6 +263,7 @@ void grid_step(M m, int p, double delta, GridResult* r) {
     if (sx != 0.0) {
       double c, f;
       bool blocked = b.move_axis(px, pz, feet, sx, true, grounded, &c, &f);
+      blocked = b.stop_at_walls(px, pz, true, &c, f, blocked);
       px = c;
       feet = f;
       if (blocked) {
@@ -259,6 +278,7 @@ void grid_step(M m, int p, double delta, GridResult* r) {
     if (sz != 0.0) {
       double c, f;
       bool blocked = b.move_axis(px, pz, feet, sz, false, grounded, &c, &f);
+      blocked = b.stop_at_walls(px, pz, false, &c, f, blocked);
       pz = c;
       feet = f;
       if (blocked) {
@@ -276,6 +296,14 @@ void grid_step(M m, int p, double delta, GridResult* r) {
   pos[1] = f32(feet + FEET_BELOW_ORIGIN);
   pos[2] = f32(pz);
   m.on_floor(p) = b.on_floor ? 1 : 0;
+  for (int k = 0; k < 3; k++) m.grid_pos(p)[k] = pos[k];
+}
+
+// JumpAssist's probe: a body standing still at pos (no walls) keeps its ground.
+bool ground_at(M m, const float pos[3]) {
+  Body b{m, nullptr, true, nullptr, 0};
+  double feet = (double)pos[1] - FEET_BELOW_ORIGIN;
+  return b.ground(pos[0], pos[2], feet - SNAP, feet + GROUND_EPS) > -INF;
 }
 
 }  // namespace irr
