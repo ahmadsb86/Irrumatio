@@ -10,6 +10,8 @@ var _most_players := 0
 #   --host / --join      host, or join this PC, without the menu
 #   --join=ADDRESS       join another one
 #   --port=NNNN          port to use instead of the default
+#   --play               with --host: a person's game, not a dev run (their window settings)
+#   --bot=PORT           with --join: the learned bot plays this one (bot_player/bot_player.gd)
 #   --smoke-seconds=N    after N seconds print how many players this peer sees, then quit
 #   --smoke-build        host and client each build and break a piece through the
 #                        normal requests; the smoke run then compares both worlds
@@ -42,7 +44,8 @@ func _ready() -> void:
 		elif arg.begins_with("--join="):
 			join_address = arg.trim_prefix("--join=")
 		replay = replay or arg.begins_with("--replay=")
-	var plain := not ("--host" in args or join_address or replay)  # the menu, not a dev run
+	# The menu, not a dev run; --play is a person's game that skips the menu.
+	var plain := "--play" in args or not ("--host" in args or join_address or replay)
 	if plain and not GameSession.launched and Settings.fullscreen:
 		Settings.apply_window(get_window())
 	if WarmUp.needed():
@@ -73,6 +76,7 @@ func _ready() -> void:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
 	ReplayDriver.start_from_args.call_deferred(self, args)
+	BotPlayer.start_from_args(self, args)
 
 
 func _finish_smoke_run(seconds: float) -> void:

@@ -77,6 +77,7 @@ void bot_mask(M m, int p, u8* out);                              // USES flags, 
 void bot_decode(M m, int p, const int32_t* a, Choice* c);
 void bot_encode(M m, int p, const Choice& c, int32_t* a);           // the nearest choice the heads can make
 void bot_play(M m, const Choice c[2], int prev_use[2]);          // DECISION ticks
+void bot_keys(M m, int p, const Choice& c, int prev, i64 bits[DECISION], double dyaw[DECISION], double dpitch[DECISION]);
 void bot_script(M m, int p, Script* s, Rng* r, Choice* c);
 constexpr int STYLES = 13;
 void bot_start(M m, Rng* r, double near_home);

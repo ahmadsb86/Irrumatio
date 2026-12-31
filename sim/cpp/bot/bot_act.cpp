@@ -78,6 +78,19 @@ static i64 press(M m, int p, const Choice& c, int prev, int t) {
   return b;
 }
 
+// The same key presses for a match played elsewhere (the real game), all at once: whatever a key does
+// along the way is not in m yet, so what the later keys count on is put there for the moment.
+void bot_keys(M m, int p, const Choice& c, int prev, i64 bits[DECISION], double dyaw[DECISION], double dpitch[DECISION]) {
+  const i64 held = m.item(p);
+  for (int t = 0; t < DECISION; t++) {
+    if (c.use == U_LIFT && t == 1) m.item(p) = CROSS;
+    bits[t] = press(m, p, c, prev, t);
+    dyaw[t] = t < TURN_TICKS ? c.dyaw / TURN_TICKS : 0;
+    dpitch[t] = t < TURN_TICKS ? c.dpitch / TURN_TICKS : 0;
+  }
+  m.item(p) = held;
+}
+
 void bot_play(M m, const Choice c[2], int prev[2]) {
   for (int t = 0; t < DECISION; t++) {
     i64 bits[2];

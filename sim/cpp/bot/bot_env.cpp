@@ -273,6 +273,26 @@ API void bot_step(Bot* t, const int32_t* act, const int32_t* style, float* vec, 
   }
 }
 
+// A match played elsewhere (the real game), whose state Python put into the arrays: what each player sees
+// now, `seconds` after the last look. first: a new match, so nothing is remembered.
+API void bot_look(Bot* t, double seconds, int first, float* vec, u8* near_, u8* far_, u8* mask, int32_t* aux) {
+  for (int e = 0; e < t->b->E; e++) {
+    M m{t->b, e};
+    for (int p = 0; p < 2; p++) update_build_ray(m, p);
+    if (first) memory_reset(m);
+    memory_update(m, first ? 0 : seconds);
+    see(t, e, vec + (i64)e * 2 * VEC_MAX, near_ + (i64)e * 2 * GRID, far_ + (i64)e * 2 * FAR, mask + (i64)e * 2 * (USES + 1), aux + e * 2 * AUX);
+  }
+}
+
+// Player p's choice in match 0 as the keys of the next DECISION ticks.
+API void bot_press(Bot* t, int p, const int32_t* act, int prev, int64_t* bits, double* dyaw, double* dpitch) {
+  M m{t->b, 0};
+  Choice c;
+  bot_decode(m, p, act, &c);
+  bot_keys(m, p, c, prev, bits, dyaw, dpitch);
+}
+
 // Test help: how many numbers bot_vec really writes.
 API int bot_vec_used(Batch* b) {
   std::vector<float> v(4096);
