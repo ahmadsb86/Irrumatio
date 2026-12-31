@@ -116,7 +116,7 @@ func test_replays_keep_nothing() -> bool:
 	t.player.movement.bhop_enabled = false
 	var first := await _swing_and_wait(JUST_BEFORE)
 	_click(MOUSE_BUTTON_LEFT)
-	t.check(not await _swung_again(first), "without bunny hops (the old bots' line) a click in the cooldown is lost")
+	t.check(not await _swung_again(first), "without bunny hops (the old line) a click in the cooldown is lost")
 	return true
 
 

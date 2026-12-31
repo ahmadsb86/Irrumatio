@@ -1,4 +1,4 @@
-// Bat swings (match_actions._swing, sim/combat.py: MeleeHitArea and
+// Bat swings (MeleeHitArea and
 // player.gd's perform_attack_attempt / handle_hit / request_deletion). A swing
 // hits the opponent when any of the 11 x 7 rays through the centre-screen box
 // reaches it before a piece; otherwise it hits the piece at the crosshair.

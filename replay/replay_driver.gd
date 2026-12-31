@@ -60,7 +60,7 @@ func _set_up(main: Node, out_path: String) -> void:
 		var player := main.get_node(str(peer_id)) as Player
 		players.append(player)
 		player.movement.keys.scripted = true
-		player.movement.bhop_enabled = clip.is_match  # off for the old bots' line
+		player.movement.bhop_enabled = clip.is_match  # off on the old line
 	var world := BuildWorld.of(get_tree())
 	for cell: Vector3 in clip.pieces:
 		world.add_piece(cell, clip.pieces[cell])
@@ -129,7 +129,7 @@ func _apply_event(event: Dictionary) -> void:
 
 
 ## One tick of scripted input: [bits, yaw change, pitch change] (ReplayClip's
-## action). Also used by AiPilot, so the AI presses keys exactly as replays do.
+## action).
 static func apply_action(player: Player, action: Array) -> void:
 	var bits := int(action[0])
 	var keys := player.movement.keys

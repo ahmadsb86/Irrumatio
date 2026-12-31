@@ -1,6 +1,6 @@
-// What each player sees of the other (sim/sight.py): line of sight past builds
+// What each player sees of the other: line of sight past builds
 // and smoke clouds to the opponent's feet, middle or head, and the last-seen
-// memory the bot plays from (mem_* fields).
+// memory (mem_* fields).
 #include "irr.h"
 
 namespace irr {

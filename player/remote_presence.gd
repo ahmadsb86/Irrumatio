@@ -29,7 +29,7 @@ func hide_for(seconds: float) -> void:
 	_set_present(false)
 
 
-## Hidden while it waits to respawn (AiSenses reads this).
+## Hidden while it waits to respawn.
 func is_hidden() -> bool:
 	return _hidden_left != INF
 

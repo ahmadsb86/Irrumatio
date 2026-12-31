@@ -121,11 +121,6 @@ API void irr_visible(Batch* b, u8* out) {
     for (int p = 0; p < 2; p++) out[e * 2 + p] = visible(M{b, e}, p);
 }
 
-API void irr_purse(Batch* b, i64* out) {
-  for (int e = 0; e < b->E; e++)
-    for (int p = 0; p < 2; p++) out[e * 2 + p] = purse(M{b, e}, p);
-}
-
 API void irr_memory_reset(Batch* b, const u8* mask) {
   for (int e = 0; e < b->E; e++)
     if (!mask || mask[e]) memory_reset(M{b, e});

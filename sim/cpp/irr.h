@@ -17,7 +17,7 @@ typedef uint8_t u8;
 
 static inline float f32(double v) { return (float)v; }
 
-// --- constants (sim/config.py, each names its game file) -------------------
+// --- constants (sim/config.py has the ones Python needs) -------------------
 constexpr double TICKS_PER_SECOND = 165.0;
 constexpr double DT = 1.0 / 165.0;
 constexpr double RADIUS = 0.2;
@@ -96,7 +96,6 @@ constexpr double BUILD_REACH_SLACK = 2.0;
 constexpr double BUILD_REACH = 1.5;
 constexpr bool BUILD_NEEDS_GROUND = false;
 constexpr double GROUND_TIME_TO_BUILD = 0.15;
-constexpr i64 PURSE = 45;  // BuildWorld.player_share: what the bots call a full purse
 constexpr int BUILD_LEVELS = 4;  // PlacementRules: how far above LINE_Y
 constexpr double SURFACE_RADIUS = 0.95, SEARCH_MARGIN = 2.0;
 constexpr double DRAG_MOVE = 0.4, DRAG_TURN_DEG = 10.0;
@@ -137,7 +136,7 @@ constexpr double FIST_DAMAGE = 5.0;
 
 // --- per-match state ---------------------------------------------------------
 // X(name, C type, numpy dtype, shape after the match axis; P = piece slots).
-// Same names as sim/match.py's Match (world fields: w_ + World's names).
+// sim/native.py shows them under these names (world fields: w_ + name).
 #define IRR_FIELDS(X)                                    \
   X(pos, float, "f4", "2,3")                             \
   X(vel, float, "f4", "2,3")                             \
@@ -441,7 +440,7 @@ struct M {
   u8& damaged(int s) const { return b->w_damaged[(i64)e * b->P + s]; }
 };
 
-// --- world.cpp: pieces (sim/world.py World) ----------------------------------
+// --- world.cpp: pieces ----------------------------------
 extern const i64 MINT[MINTS][3];
 bool spawn_cell(i64 x, i64 y, i64 z);
 bool fixed_cell(M m, i64 x, i64 y, i64 z);     // SeedLayout.is_fixed_cell: spawn floors and mints
@@ -456,7 +455,7 @@ void world_hit(M m, i64 x, i64 y, i64 z, bool heavy, int breaker);  // _server_h
 // Slots in registry order (insertion order, like BuildWorld's Dictionary).
 int world_ordered(M m, const int16_t** slots);
 
-// --- geom.cpp: camera and ray casts (sim/combat.py, sim/rays.py) -------------
+// --- geom.cpp: camera and ray casts -------------
 void camera_pos(const float* pos, float yaw, double out[3]);
 void camera_basis(float yaw, float pitch, double right[3], double up[3], double back[3]);
 void look_dir(float yaw, float pitch, double out[3]);
@@ -536,7 +535,7 @@ void teleport_step(M m, int p);
 void place_teleport(M m, int p);
 void lift_teleport(M m, int p);
 
-// --- items.cpp: grenades (sim/items.py) ---------------------------------------
+// --- items.cpp: grenades ---------------------------------------
 bool can_throw(M m, int p);
 bool heavy_stunned(M m, int p);
 bool charging(M m, int p);
@@ -548,7 +547,7 @@ void drop_smoke(M m, int p);
 void fly(M m, int p, int g);
 void items_idle(M m);
 
-// --- sight.cpp: sim/sight.py ----------------------------------------------------
+// --- sight.cpp: what each player sees ----------------------------------------------------
 bool visible(M m, int p);  // p sees 1 - p
 void memory_reset(M m);
 void memory_update(M m, double seconds);
@@ -557,7 +556,6 @@ void memory_update(M m, double seconds);
 void update_build_ray(M m, int p);              // BuildRayCast, as of the end of p's physics
 void press_build(M m, int p, int kind);         // player._build_now
 void drag_build(M m, int p, i64 bits);          // update_preview + drag_build_kind
-i64 purse(M m, int p);                          // builds p can pay for now, at most PURSE
 // building_aim.cpp: PlacementRules.find_placement (the client's aim) and the
 // spots one piece offers (-1: a floor next to a floor, the four axes).
 // p: whose unanswered builds (pend_*) count as standing. closest_on_floor: the
@@ -568,7 +566,7 @@ bool find_placement(M m, int p, int build, const float origin[3], const float di
                     float out[3], bool* inferred);
 int piece_candidates(int build, const float f[3], const float key[3], int kind, int rdir, float out[2][3]);
 
-// --- combat.cpp: swings (match_actions._swing, sim/combat.py) ----------------
+// --- combat.cpp: swings ----------------
 void try_swing(M m, int p, bool heavy);  // PlayerInput._try_swing
 void do_swing(M m, int p, bool heavy);   // PlayerInput._swing
 bool may_swing_kept(M m, int p);
@@ -592,7 +590,7 @@ void bat_idle(M m);            // end of the frame: fresh bats fly next tick
 void closest_points_between_segments(const float p0[3], const float p1[3], const float q0[3], const float q1[3],
                                      float ps[3], float qt[3]);
 
-// --- match.cpp: the tick (sim/match.py, match_actions.inputs) ------------------
+// --- match.cpp: the tick ------------------
 void match_reset(M m);  // two fresh players and the match just started
 i64 now_ms(M m);        // ReplayClock.now_ms
 void server_respawn(M m, int p, bool restart, double seconds);

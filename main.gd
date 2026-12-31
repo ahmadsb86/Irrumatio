@@ -27,11 +27,6 @@ var _most_players := 0
 #                        the game stop (tests/hitch_test.gd, tools/hitch_test.ps1)
 #   --replay=CLIP --replay-out=OUT   dev only: play a simulator clip headless and
 #                        record the state every tick (replay/replay_driver.gd)
-#   --ai=POLICY          the trained policy plays this peer's player (with --join, or
-#                        --host for the showcase) (ai/ai_pilot.gd, tools/play_vs_ai.ps1)
-#   --ai-vision=PATH     the bot writes what it knows each decision (python -m rl.viz --live)
-#   --ai-record=PATH     the bot records the whole game for the viewer, until --ai-game-to=N
-#                        points or --ai-game-seconds=S (python -m rl.viz --showcase)
 # Normal play (no flags) is unchanged.
 func _ready() -> void:
 	Settings.load_all()
@@ -78,7 +73,6 @@ func _ready() -> void:
 		if arg.begins_with("--smoke-seconds="):
 			_finish_smoke_run(arg.trim_prefix("--smoke-seconds=").to_float())
 	ReplayDriver.start_from_args.call_deferred(self, args)
-	AiPilot.start_from_args.call_deferred(self, args)
 
 
 func _finish_smoke_run(seconds: float) -> void:

@@ -52,20 +52,6 @@ static func piece_cell(node: Node) -> Variant:
 	return node.get_meta(CELL_META) if node and node.has_meta(CELL_META) else null
 
 
-## Building is free now. The bots (ai/) were trained on the old build points
-## and still ask for these: they always see a full purse.
-static func player_share() -> int:
-	return 45
-
-
-static func build_cost(_cell: Vector3) -> int:
-	return 1
-
-
-func quota_left(_peer_id: int) -> int:
-	return player_share()
-
-
 func has_piece(cell: Vector3) -> bool:
 	return registry.has(cell_of(cell))
 

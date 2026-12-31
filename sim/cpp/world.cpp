@@ -1,4 +1,4 @@
-// Pieces of one match (sim/world.py World): P slots holding a cell, kind, ramp
+// Pieces of one match: P slots holding a cell, kind, ramp
 // direction, owner, insertion order (seq) and damage. A private hash finds a cell's slot; registry order (seq order) is
 // cached until the pieces change.
 #include "irr.h"

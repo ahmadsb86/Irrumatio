@@ -149,11 +149,6 @@ static bool can_pay(M m, int p) {
   return m.bricks(p) >= build_price(m) * n;
 }
 
-i64 purse(M m, int p) {
-  i64 price = build_price(m);
-  return price == 0 || m.bricks(p) / price > PURSE ? PURSE : m.bricks(p) / price;
-}
-
 // BuildController.placement_for
 static Spot placement_for(M m, int p, int kind) {
   Spot r;

@@ -5,9 +5,9 @@
     m.run(bits, dyaw, dpitch)         # T whole frames: (T, E, 2) arrays
 
 The state lives in numpy arrays shared with the C++ code (no copies). Every
-field has Match's name (sim/match.py) and reads as a CPU torch tensor; a field
-set with `m.pos = t` copies into the shared array. `m.world` has World's
-fields (cell, kind, rdir, owner, seq, damaged) plus add / remove and `quota`.
+field (IRR_FIELDS in sim/cpp/irr.h) reads as a CPU torch tensor; a field set
+with `m.pos = t` copies into the shared array. `m.world` has the pieces (cell,
+kind, rdir, owner, seq, damaged) plus add / remove.
 
 The library builds itself with the MSYS2 UCRT g++ the first time (or when a
 source changed): `python -m sim.native` builds it on its own.
@@ -32,13 +32,13 @@ FLAGS = ["-O2", "-std=c++17", "-fopenmp", "-shared", "-ffp-contract=off", "-fno-
 
 
 def sources() -> list[Path]:
-    return sorted(SRC.glob("*.cpp")) + sorted(SRC.glob("rl/*.cpp")) + sorted(SRC.glob("fb/*.cpp"))
+    return sorted(SRC.glob("*.cpp"))
 
 
 def build(out: Path = OUT, force: bool = False, defines: tuple = ()) -> Path:
     """Compiles sim/cpp into one DLL (when a source or header is newer)."""
     out = Path(out)
-    deps = sources() + sorted(SRC.glob("*.h")) + sorted(SRC.glob("rl/*.h")) + sorted(SRC.glob("fb/*.h"))
+    deps = sources() + sorted(SRC.glob("*.h"))
     if not force and out.exists() and out.stat().st_mtime >= max(p.stat().st_mtime for p in deps):
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -70,7 +70,7 @@ def load(path: Path = OUT) -> ctypes.CDLL:
             "irr_set_rules": [P, I, D, D], "irr_reindex": [P], "irr_reset": [P, P], "irr_run": [P, I, P, P, P, L],
             "irr_step_only": [P, P, P, P], "irr_run_timers": [P],
             "irr_world_add": [P, P, P, P, P, P, P], "irr_world_remove": [P, P, P, P, P],
-            "irr_visible": [P, P], "irr_purse": [P, P], "irr_memory_reset": [P, P], "irr_memory_update": [P, D],
+            "irr_visible": [P, P], "irr_memory_reset": [P, P], "irr_memory_update": [P, D],
         }.items():
             getattr(lib, name).argtypes = args
             getattr(lib, name).restype = None
@@ -142,14 +142,6 @@ class NativeWorld(_Fields):
         drop = torch.where(self.kind == C.RAMP, 0.55, 0.05)
         return c - torch.stack([torch.zeros_like(drop), drop, torch.zeros_like(drop)], -1)
 
-    @property
-    def quota(self) -> torch.Tensor:
-        """(E, 2) builds each player can pay for now, at most C.PLAYER_SHARE (what the bots read)."""
-        m = object.__getattribute__(self, "_m")
-        out = np.zeros((m.E, 2), dtype=np.int64)
-        m.lib.irr_purse(m.h, _ptr(out))
-        return torch.from_numpy(out)
-
     def reindex(self) -> None:
         """After writing slots directly (cell / kind / ...): rebuild the lookups."""
         m = object.__getattribute__(self, "_m")
@@ -215,7 +207,7 @@ class NativeMatch(_Fields):
         return torch.tensor(list(C.SPAWN_YAW))[None].expand(self.E, 2)
 
     def apply_start(self, env: int, starts: list, pieces: list) -> None:
-        """A replay clip's start (Match.apply_start): extra pieces, then players."""
+        """A replay clip's start: extra pieces, then players."""
         a = self._arrays
         for x, y, z, kind in pieces:
             mask = np.zeros(self.E, dtype=np.uint8)

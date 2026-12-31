@@ -29,7 +29,7 @@ const PUFF_COLOR := Color("#dccbd6")
 
 static var _material: ShaderMaterial
 
-## The landing cell it is centred on; AiSight and AiSenses read it.
+## The landing cell it is centred on.
 var base := Vector3.ZERO
 var _age := 0.0
 var _lifetime := SmokeThrow.CLOUD_TIME

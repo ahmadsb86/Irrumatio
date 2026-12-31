@@ -1,4 +1,4 @@
-// Smoke and impulse grenades (sim/items.py): charging, throwing, flight,
+// Smoke and impulse grenades: charging, throwing, flight,
 // smoke clouds and the impulse blast. One grenade slot per type and player; a
 // grenade thrown this tick first flies next tick.
 #include "irr.h"

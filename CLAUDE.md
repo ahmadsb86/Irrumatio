@@ -172,12 +172,9 @@ expensive kind of bug in this project, so:
   `--host`, `--join`, `--join=ADDRESS`, `--port=N`, `--smoke-seconds=N` after `--`).
   Each run takes a free port and its own log folder, so several can run at once; `-Port N` picks one.
 - Compiled sim (C++, `sim/cpp/`, loaded by `sim/native.py`; builds itself with MSYS2 g++):
-  the game's exact rules, used for training. `python -m sim.bench --native` measures it. The
-  bot's planner, walk graph, pilot and observation are compiled too (`sim/cpp/rl/`,
-  `rl/nmenv.py`, checked against the Python by `python -m rl.test_native_macro`).
+  the game's exact rules, for training bots. `python -m sim.bench` measures its speed.
 - Headless sim round trip: `python -m sim.roundtrip` plays clips of every part of a match
-  in the compiled sim and the real game and compares every tick;
-  `python -m sim.bench` measures throughput. See `sim/README.md`. A change to
+  in the compiled sim and the real game and compares every tick. See `sim/README.md`. A change to
   movement, building, combat, health or scoring rules needs the same change in
   `sim/` and a passing round trip.
 - Agent skills: Godot skills from awesome-gamedev-agent-skills are stored in
@@ -385,20 +382,6 @@ replay/replay_clock.gd         ReplayClock: milliseconds for the rules; counts t
 player/player_keys.gd          PlayerKeys: per-player key reads (real keyboard, or a replay script)
 sim/cpp/, sim/native.py        Compiled match sim (C++, the game's exact rules) + Python wrapper (sim/README.md)
 sim/scenarios.py, roundtrip.py  Clips of every mechanic, compared between sim and game
-sim/                           The rest: old PyTorch sim (sim/README.md)
-rl/                            Self-play PPO on the sim, eval, report, export to ai/ (rl/README.md)
-rl/nmenv.py                    NativeMacroEnv: macro rounds on the compiled sim (--native in mtrain/strain)
-ai/ai_pilot.gd                 AiPilot: --ai=POLICY plays this client's player via ReplayDriver.apply_action [owner only]
-ai/ai_obs.gd, ai_net.gd        AiObs / AiNet: exact GDScript copies of rl/obs.py and rl/net.py (ai/policy.json)
-ai/ai_senses.gd                AiSenses: reads the game into the snapshot AiObs reads              [owner only]
-tools/play_vs_ai.ps1           Host windowed + a headless bot client; tools/ai_parity.gd checks GDScript == Python
-ai/ai_macro_pilot.gd           AiMacroPilot: plays a macro policy (ai/macro_policy.json, rl/mtrain.py) [owner only]
-ai/ai_plan.gd, ai_plan_goals.gd AiPlan / AiPlanGoals: the macro options' mask and plans (copy of rl/macro.py) [owner only]
-ai/ai_nav.gd, ai_steer.gd      AiNav / AiSteer: walk graph + search, a plan's keys per tick (rl/nav.py, rl/pilot.py) [owner only]
-ai/ai_macro_obs.gd, _net.gd    AiMacroObs / AiMacroNet: copies of rl/mobs.py and rl/mnet.py; tools/ai_macro_parity.gd checks
-ai/ai_sight.gd, ai_throw.gd    AiSight: line of sight + last-seen memory (sim/sight.py); AiThrow: grenade options [owner only]
-ai/ai_vision.gd                AiVision: --ai-vision=PATH writes the bot's view for python -m rl.viz --live [owner only]
-ai/ai_game_record.gd           AiGameRecord: --ai-record=PATH records a whole bot game (python -m rl.viz --showcase) [owner only]
 HitParticles.tscn              One-shot hit VFX (hit_particles.gd adds sparks, ring, flash)
 PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its AnimationTree is off, BodyMotion poses it
 ```
@@ -481,7 +464,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - `WallRun` (owning peer, so no RPCs): touching a long face in the air latches on. W runs
   along it level, no W slips down, a new jump press springs off, a key away from it lets go.
   A streak holds once until the player lands or takes another. `CameraMoves.WALL_LEAN` tilts the view.
-- Runs on the old line (`SeedLayout.with_line`), the bots and the PyTorch sim know no walls.
+- The old line (`SeedLayout.with_line`) has no walls.
 
 ### Combat
 - Light and heavy swings (`AttackRules`): with the bat (or fists), left click
@@ -537,7 +520,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - Health (server-authoritative, `PlayerHealth`): a hit deals `HIT_DAMAGE`
   and its knockback is scaled 1x (full health) to `KNOCKBACK_MAX_MULTIPLIER`
   (0 health). There is no slam damage (Haiqa, 2026-12-16): a hit into a build
-  deals `HIT_DAMAGE` only, in the game and both sims. The old client-reported slam (`report_slam`, PlayerMovement's
+  deals `HIT_DAMAGE` only, in the game and the sim. The old client-reported slam (`report_slam`, PlayerMovement's
   `slam_cell`) is retired and scores nothing; removing that RPC awaits approval.
   The server broadcasts `set_health`; at 0 it resets health and sends
   `respawn_rpc` to the owning peer. `HealthBar` shows the local player's health.
@@ -659,7 +642,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   Ground is `PlayerMovement.on_floor()`, not `is_on_floor()`. Ramps are 0.1 m
   slabs, so a body can walk a little way under a ramp's high end. Pieces only:
   other colliders (a test's StaticBody3D) are not walls.
-- The compiled sim copies `GridBody`; the old PyTorch sim still ports `move_and_slide`.
+- The compiled sim copies `GridBody`.
 
 ### Collision layers
 - Players: layer bit 4. Buildables: layer bit 8.
@@ -670,7 +653,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 ### Gotchas
 - Movement reads raw keycodes. The only input actions are `attack`, `floor`,
   `ramp` and `ui_accept`. Building is on mouse buttons only: floor = mouse
-  button 8, ramp = middle mouse (the replay driver and bot press the same).
+  button 8, ramp = middle mouse (the replay driver presses the same).
 - `playback_path` syncs by node name only, so new states must exist in the
   `StateMachine` on all peers.
 - Below y = -10 the player respawns at (0, 1, 0), at full health with the bat
@@ -687,9 +670,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   until the next match; a third player shares the client's spawn end. Someone joining a
   running match sees the starting build price until the next one (the server still charges
   the real price): sending them the clock needs a networking change.
-- The bots (`ai/`, `rl/`) still play for the old goal (race to the other spawn) and know no
-  flags, shop or teleports. Haiqa, 2026-12-26: leave them, retrain later. The compiled sim
-  they train on plays the current game; the PyTorch sim in `sim/` the old one.
+- There is no bot in the game. The old ones (`ai/`, `rl/`) and the old PyTorch sim were for an older
+  game and were removed on 2026-12-31 (Haiqa); a new one starts from the compiled sim.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
   doesn't stop melee targeting, so the hit-box corners still turn red at an
   opponent inside a cloud.

@@ -1,4 +1,4 @@
-// Camera and ray casts (sim/combat.py camera_*, sim/rays.py). Camera vectors
+// Camera and ray casts. Camera vectors
 // are float32 like the game's transforms; ray maths is double.
 #include "irr.h"
 
