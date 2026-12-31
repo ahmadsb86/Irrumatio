@@ -193,6 +193,8 @@ expensive kind of bug in this project, so:
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
+     These are the default keys; real input goes through `Keybinds` (`user://keybinds.cfg`), so check
+     that file first. Game code only names default keys; a new one also goes in `Keybinds.ACTIONS`.
 
 ## Architecture
 
