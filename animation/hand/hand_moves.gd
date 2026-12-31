@@ -15,6 +15,12 @@ const HEAVY_LENGTH := 0.62
 ## Seconds into a swing at which it meets what it hits.
 const LIGHT_CONTACT := 0.05
 const HEAVY_CONTACT := 0.075
+## How far a light swing tips the bat (radians), and how much of that the arm does; the wrist
+## does the rest.
+const DIP := 0.4
+const DIP_ARM := 0.75
+## How straight the arm gets for it: less, and its near end comes up; more, and it leaves the view.
+const DIP_STIFF := 0.6
 ## A heavy swing: drawn back until HEAVY_BACK, through its arc by HEAVY_END, then held there
 ## until HEAVY_HOLD, which is what makes it weigh something.
 const HEAVY_BACK := 0.035
@@ -44,16 +50,16 @@ static func rest(item: String, has_bat: bool) -> HandPose:
 	return HandPose.make(Vector3(0.33, -0.23, -0.46), Vector3(-0.277, 0.75, 0.6), Vector3(-0.266, 0.54, -0.8))
 
 
-## The light swing: the arm stays where it is and rises a little; the wrist tips the bat
-## forward, away from the eye, and back.
+## The light swing: a little dip. The arm goes down about its shoulder and the wrist tips
+## the bat on a bit further; nothing is drawn up first, and it comes back no higher than rest.
 static func stab(home: HandPose) -> HandClip:
 	var clip := HandClip.new()
-	clip.key(0.0, _tipped(home, Vector3(0.0, 0.004, 0.0), 0.2))
-	clip.key(0.025, _tipped(home, Vector3(-0.002, 0.012, -0.004), 0.62))
-	clip.key(LIGHT_CONTACT, _tipped(home, Vector3(-0.004, 0.018, -0.008), 1.05))
-	clip.key(0.075, _tipped(home, Vector3(-0.004, 0.02, -0.01), 1.2))
-	clip.key(0.12, _tipped(home, Vector3(-0.004, 0.019, -0.01), 1.2))
-	clip.key(0.22, _tipped(home, Vector3(0.0, 0.004, 0.0), 0.12))
+	clip.key(0.0, _dipped(home, 0.18))
+	clip.key(0.025, _dipped(home, 0.6))
+	clip.key(LIGHT_CONTACT, _dipped(home, 0.92))
+	clip.key(0.075, _dipped(home, 1.0))
+	clip.key(0.12, _dipped(home, 1.0))
+	clip.key(0.22, _dipped(home, 0.12))
 	clip.key(STAB_LENGTH, home)
 	return clip.smear(0.0, 0.085)
 
@@ -204,10 +210,13 @@ static func _home_after_heavy(clip: HandClip, home: HandPose) -> HandClip:
 	return clip.key(HEAVY_LENGTH, home)
 
 
-# The hand at rest, moved, with the bat in it tipped forward by `by` radians.
-static func _tipped(home: HandPose, shift: Vector3, by: float) -> HandPose:
-	var pose := home.swung(Quaternion.IDENTITY, home.at, shift)
-	pose.flick = home.turn.inverse() * Quaternion(Vector3.RIGHT, -by) * home.turn
+# The hand at rest, `share` of the way down a light swing's dip.
+static func _dipped(home: HandPose, share: float) -> HandPose:
+	var by := DIP * share
+	var pose := home.swung(Quaternion(Vector3.RIGHT, -by * DIP_ARM), SHOULDER, Vector3.ZERO)
+	pose.flick = pose.turn.inverse() * Quaternion(Vector3.RIGHT, -by * (1.0 - DIP_ARM)) * pose.turn
+	# A loose elbow would come up as the hand goes down: straightened, the whole arm sinks.
+	pose.stiff = share * DIP_STIFF
 	return pose
 
 

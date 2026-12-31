@@ -19,7 +19,7 @@ const TESTS: Array[String] = [
 	"test_feet_never_jump_when_a_run_stops",
 	"test_my_step_is_the_low_point_of_the_hand",
 	"test_a_heavy_swing_is_one_stiff_arm_that_holds",
-	"test_a_light_swing_is_all_wrist",
+	"test_a_light_swing_is_a_little_dip",
 	"test_the_heavy_bat_goes_round_in_one_arc",
 	"test_building_never_moves_the_arm",
 ]
@@ -33,8 +33,10 @@ const FOOT_MOST := 0.001
 ## The furthest a wrist may turn (radians) in this many seconds of a swing.
 const CLOSE_LOOK := 0.005
 const WRIST_MOST := 0.35
-## The furthest a light swing may take the hand from its rest (view metres).
-const ARM_STILL := 0.03
+## How far a light swing takes the hand down (view metres), and the most it may rise on the way.
+const DIP_LEAST := 0.05
+const DIP_MOST := 0.15
+const NO_RISE := 0.0005
 ## The furthest a foot goes in a frame (figure's units).
 const FOOT_FAST := 0.2
 
@@ -283,18 +285,40 @@ func test_a_heavy_swing_is_one_stiff_arm_that_holds() -> bool:
 	return true
 
 
-func test_a_light_swing_is_all_wrist() -> bool:
+# Mostly the arm, a little wrist, and nothing on it ever above where it rests.
+func test_a_light_swing_is_a_little_dip() -> bool:
 	var home := HandMoves.rest(HeldItems.BAT, true)
 	var clip := HandMoves.stab(home)
-	var furthest := 0.0
+	var arm := t.player.held_items.motion._arm
+	var bones: Array[int] = [arm._bones[HandArm.HAND], arm._bones[HandArm.FORE]]
+	arm.draw(home)
+	var rest_y: Array[float] = []
+	for bone in bones:
+		rest_y.append(_seen_height(arm, bone))
+	var lowest := home.at.y
+	var rise := -1.0
 	for i in int(clip.length / CLOSE_LOOK):
 		var pose := clip.at(i * CLOSE_LOOK)
-		furthest = maxf(furthest, pose.at.distance_to(home.at))
-		t.check(pose.turn.angle_to(home.turn) < 0.001, "the arm doesn't turn")
-	t.check(furthest < ARM_STILL, "and hardly moves (%.3f m)" % furthest)
-	var tipped := clip.at(HandMoves.LIGHT_CONTACT)
-	t.check((Basis(tipped.held()).y).z < -0.8, "while the bat tips forward, away from the eye")
+		lowest = minf(lowest, pose.at.y)
+		arm.draw(pose)
+		for n in bones.size():
+			rise = maxf(rise, _seen_height(arm, bones[n]) - rest_y[n])
+	t.check(rise < NO_RISE, "no part of the arm goes up on the screen (%.4f)" % rise)
+	var dip := home.at.y - lowest
+	t.check(dip > DIP_LEAST and dip < DIP_MOST, "the arm dips a little (%.3f m)" % dip)
+	var down := clip.at(0.1)
+	var by_arm := down.turn.angle_to(home.turn)
+	var by_wrist := down.flick.get_angle()
+	t.check(absf(by_arm / (by_arm + by_wrist) - 0.75) < 0.01, "three quarters arm, one quarter wrist")
 	return true
+
+
+# A bone's height as the player sees it (1 = as far up as away).
+func _seen_height(arm: HandArm, bone: int) -> float:
+	var camera := arm._skeleton.get_viewport().get_camera_3d()
+	var at := arm._skeleton.global_transform * arm._skeleton.get_bone_global_pose(bone).origin
+	var seen := camera.global_transform.affine_inverse() * at
+	return seen.y / -seen.z
 
 
 func test_building_never_moves_the_arm() -> bool:
