@@ -7,7 +7,7 @@ import threading
 import time
 
 EASY, HOT, STOP = 78.0, 83.0, 88.0
-FEWEST, MOST = 2, 10
+FEWEST, MOST = 2, 6  # 10 were hardly faster and touched 88 C
 
 _k = ctypes.windll.kernel32
 _k.OpenFileMappingW.restype = _k.MapViewOfFile.restype = ctypes.c_void_p
