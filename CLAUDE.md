@@ -186,7 +186,7 @@ expensive kind of bug in this project, so:
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
      ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / X / V / Z / Q / E
-     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop. Bat throw = key F (70), pressed
+     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop, R (held) captures a teleporter. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -254,7 +254,7 @@ player_impulse_net.gd          PlayerImpulseNet, Player's base class: impulse RP
                                (request_impulse, spawn_thrown_impulse, impulse_blast)
 player_teleport_net.gd         PlayerTeleportNet, Player's base class: teleport RPCs  [NETWORK]
                                (request_place_teleport / request_lift_teleport, place_teleport, lift_teleport,
-                               set_teleports for joiners, set_teleport_stock to the owner only)
+                               set_teleports for joiners, set_teleport_stock to the owner only; request_capture, set_capture, take_teleport)
 player_shop_net.gd             PlayerShopNet, Player's base class: credits and buying  [NETWORK]
                                (request_buy / request_refund, set_wallet and set_loadout to the owner only)
 player_match_net.gd            PlayerMatchNet, Player's base class: flags, mints,     [NETWORK]
@@ -263,7 +263,7 @@ match/match_rules.gd           MatchRules: the match's numbers, flag touch and d
 match/match_state.gd           MatchState: flags and mint holders, one per machine (/root/MatchState), no RPCs
 match/match_view.gd            MatchView: shows MatchState in the world (every peer, no RPCs)
 teleport/teleport_piece.gd     TeleportPiece: one piece, plain data; teleport_link.gd: a connection
-teleport/teleport_rules.gd     TeleportRules: which pieces connect (pure maths)
+teleport/teleport_rules.gd     TeleportRules: which pieces connect, the spawn ban, what can be captured (pure maths)
 teleport/teleport_world.gd     TeleportWorld: placed pieces and live links, one per machine (/root/TeleportWorld), no RPCs
 teleport/teleport_view.gd      TeleportView + teleport_tile_fx / _beam: marks and beams (every peer, no RPCs)
 teleport/teleport_marker.gd    TeleportMarker: a placed piece in 3D, a pole and an emblem facing the camera; beams join tip to tip
@@ -294,6 +294,7 @@ player/hud/buy_control.gd      BuyControl: opens/closes it (C, countdowns), the 
 player/hud/win_banner.gd       WinBanner: Victory / Defeat                             [owner only]
 player/hud/stun_indicator.gd   StunIndicator: centre stun ring, red light / purple heavy, fades in/out [owner only]
 player/player_health.gd        PlayerHealth: health, damage, knockback scaling (server decides)
+player/hud/capture_ring.gd     CaptureRing: the key beside an enemy teleporter, the ring that fills while it is held [owner only]
 player/health_bar.gd           HealthBar: health number, segmented bar                [owner only]
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: FPS with 1% low, ping, players, under the minimap; F3 hides it [owner only]
@@ -626,6 +627,13 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   and right click picks up your own, of any kind. The server checks the sender, stun, reach,
   stock and `TeleportWorld.can_place`. A floor with a piece can't be broken and
   no ramp goes on top of it.
+- None within `TeleportRules.SPAWN_BAN` (5) cells of either spawn floor, diagonals counting as one
+  (Haiqa, 2026-12-31: one beside each spawn won a match in 12 s).
+- An opponent can always capture a piece (Haiqa, 2026-12-31): holding R (`PlayerInput.CAPTURE_KEY`) within
+  `CAPTURE_REACH` (1.5 m) for `CAPTURE_TIME` (3 s) makes it theirs, to use and to pick up. Letting go,
+  leaving, a stun or a death starts it over. The client only sends whether the key is down; the server
+  decides from the synced position. Every peer counts along (`capture_cell`, `capture_time`) to show it.
+  By capturing, a player can own more than the shop's limit.
 - Stepping onto a linked tile moves the player at once to the linked piece most
   in line with its look (`TeleportStep`); velocity, flight and bhop carry on.
   It must step off before that tile works again. No RPC is involved: the owning

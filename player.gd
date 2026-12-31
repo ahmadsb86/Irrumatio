@@ -111,9 +111,12 @@ func _physics_process(delta: float) -> void:
 	_tick_stun(delta)
 	if multiplayer.is_server():
 		_server_tick_protection(delta, sync_position)
+	_tick_capture(delta)
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
 		teleport_step.tick()
+		var may_capture := movement.respawn_left <= 0.0 and not player_input.blocked()
+		_hold_capture(may_capture and movement.keys.key(PlayerInput.CAPTURE_KEY))
 		# Update sync vars for others
 		sync_position = global_position
 		sync_velocity = velocity

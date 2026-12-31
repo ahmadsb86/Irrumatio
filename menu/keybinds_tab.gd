@@ -8,7 +8,7 @@ extends VBoxContainer
 const COLUMNS := 2
 const GAP := 14.0
 ## Small enough that all of them show without scrolling (PauseMenu.PAGE_HEIGHT).
-const ROW := 25.0
+const ROW := 24.0
 const ROW_GAP := 3.0
 const RESET_GAP := 10.0
 const KEY_WIDTH := 86.0

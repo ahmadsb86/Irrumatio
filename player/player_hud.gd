@@ -32,6 +32,7 @@ var flag_hud: FlagHud
 var win_banner: WinBanner
 var shop: BuyControl
 var stun_indicator: StunIndicator
+var capture_ring: CaptureRing
 var death_wipe: DeathWipe
 var crosshair: Control
 var combat_watcher := CombatWatcher.new()
@@ -80,6 +81,8 @@ func _init(p_player: Player) -> void:
 	hud.add_child(combat_feed)
 	stun_indicator = StunIndicator.new()
 	hud.add_child(stun_indicator)
+	capture_ring = CaptureRing.new()
+	hud.add_child(capture_ring)
 	death_wipe = DeathWipe.new()
 	hud.add_child(death_wipe)  # covers the HUD below it
 	match_hud = MatchHud.new()
@@ -110,6 +113,7 @@ func update(delta: float) -> void:
 	# The crosshair turns red with the corners (white at heat 0).
 	crosshair.modulate = Color.WHITE.lerp(HitBoxOverlay.IN_RANGE_COLOR, hit_box_overlay.heat)
 	crosshair.visible = not stun_indicator.update(player, delta)  # the stun ring takes its place
+	capture_ring.update(player, delta)
 	var items := player.held_items
 	hotbar.update(items)
 	hotbar.update_price(player.build_price(), player.bricks >= player.build_price())

@@ -14,7 +14,7 @@ const DATA_SIZE := 4
 
 var id := 0
 var kind := CROSS
-## Peer id of the player who bought it. Its team follows from that.
+## Peer id of the player it belongs to: who bought it, or captured it last. Its team follows from that.
 var builder := 0
 ## The floor it stands on. In stock: the one it was last on, or NOWHERE.
 var cell := NOWHERE

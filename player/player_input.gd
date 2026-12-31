@@ -24,6 +24,8 @@ const PITCH_LIMIT_DEG := 89.9
 const HEAVY_BUTTON := MOUSE_BUTTON_RIGHT
 const THROW_KEY := KEY_F
 const SHOP_KEY := KEY_C
+## Held beside an opponent's teleporter to capture it (read in Player._physics_process).
+const CAPTURE_KEY := KEY_R
 ## A swing clicked this long (seconds) before the last one's cooldown ends is
 ## kept and comes the moment it does, never sooner.
 const SWING_BUFFER := 0.08

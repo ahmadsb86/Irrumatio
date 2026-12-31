@@ -35,10 +35,20 @@ static bool aimed_floor(M m, int p, i64 c[3]) {
   return (double)sqrtf(x * x + y * y + z * z) <= SERVER_REACH + BUILD_REACH_SLACK;
 }
 
+// TeleportRules.near_spawn
+static bool near_spawn(const i64* c) {
+  for (int team = 0; team < 2; team++) {
+    i64 x = llabs(c[0] - (team == 0 ? 0 : LINE_LENGTH - 1)), z = llabs(c[2]);
+    if (x <= SPAWN_BAN && z <= SPAWN_BAN) return true;
+  }
+  return false;
+}
+
 void place_teleport(M m, int p) {
   i64 c[3];
   if (!aimed_floor(m, p, c)) return;
   if (m.owner(world_find(m, c[0], c[1], c[2])) != p + 1 || world_kind_at(m, c[0], c[1] + 1, c[2]) == RAMP) return;
+  if (near_spawn(c)) return;
   int pick = -1;
   for (int i = 0; i < TP_MAX; i++) {
     if (m.tp_state(i) == TP_PLACED && cell_at(m, i)[0] == c[0] && cell_at(m, i)[2] == c[2]) return;
@@ -60,6 +70,49 @@ void lift_teleport(M m, int p) {
   m.tp_state(i) = TP_STOCK;
   m.tp_seq(i) = ++m.seq();
   share_teleports(m, p);
+}
+
+// TeleportRules.capture_target, from the position the server knows.
+static int capture_target(M m, int p) {
+  const float* at = m.sync_pos(p);
+  const i64* now = m.cap_cell(p);
+  int best = -1;
+  double best_gap = INF;
+  for (int i = 0; i < TP_MAX; i++) {
+    if (m.tp_state(i) != TP_PLACED || m.tp_owner(i) == p + 1) continue;
+    const i64* c = cell_at(m, i);
+    float x = at[0] - (float)c[0], y = at[1] - (float)c[1], z = at[2] - (float)c[2];
+    double gap = (double)sqrtf(x * x + y * y + z * z);
+    if (gap > CAPTURE_REACH) continue;
+    if (m.cap_on(p) && c[0] == now[0] && c[1] == now[1] && c[2] == now[2]) return i;
+    if (gap < best_gap || (gap == best_gap && m.tp_id(i) < m.tp_id(best))) {
+      best = i;
+      best_gap = gap;
+    }
+  }
+  return best;
+}
+
+void capture_tick(M m, int p) {
+  int i = m.cap_held(p) && m.stun_left(p) <= 0.0 && !m.pending(p) ? capture_target(m, p) : -1;
+  i64* now = m.cap_cell(p);
+  if (i < 0) {
+    m.cap_on(p) = 0;
+    m.cap_time(p) = 0.0;
+    return;
+  }
+  const i64* c = cell_at(m, i);
+  if (!m.cap_on(p) || c[0] != now[0] || c[1] != now[1] || c[2] != now[2]) {
+    m.cap_on(p) = 1;
+    m.cap_time(p) = 0.0;
+    for (int k = 0; k < 3; k++) now[k] = c[k];
+  }
+  m.cap_time(p) += DT;
+  if (m.cap_time(p) < CAPTURE_TIME) return;
+  m.tp_owner(i) = p + 1;
+  m.cap_on(p) = 0;
+  m.cap_time(p) = 0.0;
+  for (int q = 0; q < 2; q++) share_teleports(m, q);
 }
 
 // TeleportRules.destination: the linked piece most in line with the look.

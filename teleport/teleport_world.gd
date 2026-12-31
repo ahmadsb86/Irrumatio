@@ -9,6 +9,8 @@ extends Node
 signal changed
 ## A player went through this link (every peer notices it for itself, for show).
 signal hopped(link: TeleportLink)
+## Someone is capturing the piece on this cell: again and again while it goes on.
+signal contested(cell: Vector3)
 
 const NODE_NAME := "TeleportWorld"
 ## Metres a synced position may lag behind the tile's edge and still count as
@@ -66,6 +68,13 @@ func lift(cell: Vector3) -> TeleportPiece:
 	return piece
 
 
+## The piece on `cell` belongs to `peer_id` from now on.
+func hand_over(cell: Vector3, peer_id: int) -> void:
+	if pieces.has(cell):
+		pieces[cell].builder = peer_id
+		_relink()
+
+
 ## Makes the placed pieces exactly these (a joining client, or a new match).
 func set_all(new_pieces: Array[TeleportPiece]) -> void:
 	pieces.clear()
@@ -103,9 +112,11 @@ func link_near(from: Vector3, to: Vector3, team: int) -> TeleportLink:
 
 ## True when a piece may stand on `cell`: a floor `peer_id` built, with no
 ## teleport on it, above it or below it (on the board they would share a square)
-## and no ramp filling the space above it.
+## and no ramp filling the space above it, away from both spawns.
 func can_place(cell: Vector3, peer_id: int, builds: BuildWorld) -> bool:
 	if builds.registry.get(cell) != PlacementRules.FLOOR or builds.owners.get(cell, 0) != peer_id:
+		return false
+	if TeleportRules.near_spawn(cell):
 		return false
 	for taken in pieces:
 		if TeleportRules.flat(taken) == TeleportRules.flat(cell):

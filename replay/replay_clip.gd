@@ -57,6 +57,8 @@ const REFUND_SHIFT := 33
 const GOODS: Array[String] = [
 	HeldItems.BAT, ShopRules.SLIDE, HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.CROSS, HeldItems.ORTHO, HeldItems.ZONE
 ]
+## The capture key (R), held.
+const BIT_CAPTURE := 1 << 40
 ## The items as the sim numbers them.
 const ITEM_NUMBERS: Dictionary[String, int] = {
 	HeldItems.BAT: 0,

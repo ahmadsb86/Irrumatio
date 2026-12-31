@@ -141,7 +141,8 @@ static func apply_action(player: Player, action: Array) -> void:
 		[ReplayClip.BIT_BACK, KEY_S],
 		[ReplayClip.BIT_LEFT, KEY_A],
 		[ReplayClip.BIT_RIGHT, KEY_D],
-		[ReplayClip.BIT_SLIDE, SlideMove.KEY]
+		[ReplayClip.BIT_SLIDE, SlideMove.KEY],
+		[ReplayClip.BIT_CAPTURE, PlayerInput.CAPTURE_KEY]
 	]:
 		if ReplayClip.has_bit(bits, pair[0]):
 			keys.held_keys[pair[1]] = true

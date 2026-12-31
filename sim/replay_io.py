@@ -17,7 +17,7 @@ FIELDS = [
     "heavy_stunned", "item", "smoke_left", "impulse_left", "charge", "owns_bat", "has_bat", "credits", "bricks",
     "buy_bat", "buy_slide", "buy_impulse", "buy_smoke", "buy_cross", "buy_ortho", "buy_zone", "slides", "slide_on",
     "slide_cd", "bhop_count", "time_on_ground", "momentum", "wall_on", "wall_push", "protect", "swing_kept",
-    "last_build", "stock_cross", "stock_ortho", "stock_zone", "bat_fly", "bat_x", "bat_y", "bat_z", "smoke_fly",
+    "last_build", "stock_cross", "stock_ortho", "stock_zone", "capture_x", "capture_z", "capture_time", "bat_fly", "bat_x", "bat_y", "bat_z", "smoke_fly",
     "smoke_x", "smoke_y", "smoke_z", "impulse_fly", "impulse_x", "impulse_y", "impulse_z",
 ]
 MATCH_FIELDS = [

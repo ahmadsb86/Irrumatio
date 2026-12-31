@@ -283,7 +283,8 @@ class NativeMatch(_Fields):
             a["owns_bat"], a["has_bat"], a["credits"], a["bricks"], *(a["buy"][..., k] for k in range(7)),
             a["slide_left"], a["slide_on"], a["slide_cd"], a["bhop_count"], a["time_on_ground"], a["mom_on"],
             a["wall_on"], a["wall_push"], a["protect"], a["swing_kept"], a["last_build"],
-            *(a["tp_seen_stock"][..., k] for k in range(3)), *thrown,
+            *(a["tp_seen_stock"][..., k] for k in range(3)),
+            *(np.where(a["cap_on"], a["cap_cell"][..., k], -99) for k in (0, 2)), a["cap_time"], *thrown,
         ]
         return np.stack([np.asarray(c, dtype=np.float64).reshape(E, 2) for c in cols], -1)
 

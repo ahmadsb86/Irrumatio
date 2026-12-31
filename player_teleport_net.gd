@@ -11,9 +11,22 @@ extends PlayerImpulseNet
 ## stock are told only to their owner (set_teleport_stock). They are kept
 ## through deaths, for the whole match. Going through a link needs no RPC: the
 ## owning peer moves its own player (TeleportStep).
+##
+## Capturing an opponent's piece: the owner only says whether it holds the key
+## (request_capture). The server finds the piece from the position it knows, tells every
+## peer when a capture starts or stops (set_capture) and, after TeleportRules.CAPTURE_TIME, whose
+## the piece is now (take_teleport). Letting go, walking off, a stun or a death ends it.
+
+## Seconds between two flashes of a piece being captured.
+const CONTEST_BEAT := 0.5
 
 ## Server and owning peer: bought pieces not on the board now.
 var teleport_stock: Array[TeleportPiece] = []
+## Every peer: the piece this player is capturing (its cell, or NOWHERE) and for how long.
+var capture_cell := TeleportPiece.NOWHERE
+var capture_time := 0.0
+## Owning peer: what it last told the server. Server: what it was told.
+var capture_held := false
 
 
 ## Owning peer: put the piece in hand on the floor under the crosshair (Player).
@@ -60,6 +73,66 @@ func request_lift_teleport(cell: Vector3) -> void:
 	teleport_stock.append(world.pieces[cell].copy())
 	lift_teleport.rpc(cell)
 	_share_teleport_stock()
+
+
+## Owning peer: tells the server when the capture key goes down or up.
+func _hold_capture(held: bool) -> void:
+	if held != capture_held:
+		capture_held = held
+		request_capture.rpc_id(1, held)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_capture(held: bool) -> void:
+	if multiplayer.is_server() and _sender_owns_me():
+		capture_held = held
+
+
+## Every peer, every physics frame. Only the server decides; the others count along to show it.
+func _tick_capture(delta: float) -> void:
+	if multiplayer.is_server():
+		_server_aim_capture()
+	if capture_cell == TeleportPiece.NOWHERE:
+		return
+	var beat := floori(capture_time / CONTEST_BEAT)
+	capture_time += delta
+	if floori(capture_time / CONTEST_BEAT) != beat:
+		TeleportWorld.of(get_tree()).contested.emit(capture_cell)
+	if multiplayer.is_server() and capture_time >= TeleportRules.CAPTURE_TIME:
+		_server_take_teleport(capture_cell)
+
+
+## Server: which piece this player is capturing now, told to everyone when it changes.
+func _server_aim_capture() -> void:
+	var cell := TeleportPiece.NOWHERE
+	if capture_held and _server_can_act() and not respawn_pending:
+		var pieces := TeleportWorld.of(get_tree()).all()
+		var team := SeedLayout.team_of(str(name).to_int())
+		var target := TeleportRules.capture_target(pieces, team, _server_position(), capture_cell)
+		if target:
+			cell = target.cell
+	if cell != capture_cell:
+		set_capture.rpc(cell)
+
+
+func _server_take_teleport(cell: Vector3) -> void:
+	take_teleport.rpc(cell)
+	set_capture.rpc(TeleportPiece.NOWHERE)
+	# Whose piece it was and is: what they own changed, and with it what they can hold and buy.
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		(node as PlayerTeleportNet)._share_teleport_stock()
+
+
+@rpc("authority", "call_local", "reliable")
+func set_capture(cell: Vector3) -> void:
+	capture_cell = cell
+	capture_time = 0.0
+
+
+## The piece on `cell` is this player's from now on.
+@rpc("authority", "call_local", "reliable")
+func take_teleport(cell: Vector3) -> void:
+	TeleportWorld.of(get_tree()).hand_over(cell, str(name).to_int())
 
 
 ## Server: the sender may place or pick up a piece at `cell` now.

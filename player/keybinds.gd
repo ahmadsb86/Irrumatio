@@ -33,6 +33,7 @@ const ACTIONS: Dictionary[int, String] = {
 	KEY_Z: "Zone",
 	KEY_Q: "Impulse",
 	KEY_E: "Smoke",
+	KEY_R: "Capture",
 	-MOUSE_BUTTON_WHEEL_DOWN: "Next item",
 	-MOUSE_BUTTON_WHEEL_UP: "Prev item",
 	KEY_C: "Shop",
@@ -179,14 +180,27 @@ static func load_all(path := PATH) -> void:
 	_set_for.clear()
 	var file := ConfigFile.new()
 	file.load(path)  # a missing file leaves the defaults
-	var used: Dictionary[int, bool] = {}
+	var used: Dictionary[int, int] = {}  # code -> the action on it
 	for action in ACTIONS:
-		var value: Variant = file.get_value(SECTION, _saved_name(action), action)
-		var code := value as int if value is int else action
-		if code == NONE or code in FIXED or used.has(code):
+		var value: Variant = file.get_value(SECTION, _saved_name(action), NONE)
+		if not value is int or value == NONE:
+			continue
+		var code := value as int
+		if code in FIXED or used.has(code):
 			_set_for.clear()  # a damaged file: two things on one key
-			break
-		used[code] = true
+			_refresh()
+			return
+		used[code] = action
+		_put(action, code)
+	for action in ACTIONS:
+		if file.has_section_key(SECTION, _saved_name(action)):
+			continue
+		# An action newer than the file, whose key the player gave to something else: it gets
+		# the key that was freed, as if they had been swapped.
+		var code := action
+		while used.has(code):
+			code = used[code]
+		used[code] = action
 		_put(action, code)
 	_refresh()
 

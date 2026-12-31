@@ -113,8 +113,10 @@ constexpr double SPAWN_YAW[2] = {-3.14159265358979323846 / 2, 3.1415926535897932
 constexpr int EMPTY = 0, FLOOR = 1, RAMP = 2;
 constexpr int AXES[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 constexpr int CLOUDS = 16;
-constexpr int TP_KINDS = 3, TP_MAX = 12;  // both players: 2 of each kind
+constexpr int TP_KINDS = 3, TP_MAX = 24;  // 2 of each kind bought at a time, more by capturing
 constexpr int TP_NONE = 0, TP_STOCK = 1, TP_PLACED = 2;
+constexpr i64 SPAWN_BAN = 5;  // TeleportRules
+constexpr double CAPTURE_TIME = 3.0, CAPTURE_REACH = 1.5;
 constexpr int SMOKE_G = 0, IMPULSE_G = 1;
 constexpr double INF = HUGE_VAL;
 
@@ -126,6 +128,7 @@ constexpr i64 HEAVY = 1024, RELEASE = 2048, EQUIP_SMOKE = 4096, EQUIP_IMPULSE = 
 constexpr i64 HOLD_FLOOR = 1 << 16, HOLD_RAMP = 1 << 17, HOLD_LEFT = 1 << 18, HOLD_RIGHT = 1 << 19, SLIDE = 1 << 20;
 constexpr i64 EQUIP_CROSS = 1 << 21, EQUIP_ORTHO = 1 << 22, EQUIP_ZONE = 1 << 23, WHEEL_DOWN = 1 << 24, WHEEL_UP = 1 << 25;
 constexpr int BUY_SHIFT = 26, REFUND_SHIFT = 33;  // one bit per good, in the order of PRICES
+constexpr i64 CAPTURE = (i64)1 << 40;      // R, held
 constexpr i64 BIT_THROW = 16384, BIT_THROW_RELEASE = 32768;  // F pressed / released (bat throw)
 
 // Bat throw (player/bat_throw.gd, thrown_bat.gd, player_health.gd).
@@ -282,12 +285,16 @@ constexpr double FIST_DAMAGE = 5.0;
   X(flag_left, double, "f8", "2") \
   X(mint_owner, i64, "i8", "4") \
   X(mint_clock, double, "f8", "4") \
-  X(tp_state, i64, "i8", "12") \
-  X(tp_kind, i64, "i8", "12") \
-  X(tp_owner, i64, "i8", "12") \
-  X(tp_id, i64, "i8", "12") \
-  X(tp_seq, i64, "i8", "12") \
-  X(tp_cell, i64, "i8", "36")
+  X(tp_state, i64, "i8", "24") \
+  X(tp_kind, i64, "i8", "24") \
+  X(tp_owner, i64, "i8", "24") \
+  X(tp_id, i64, "i8", "24") \
+  X(tp_seq, i64, "i8", "24") \
+  X(tp_cell, i64, "i8", "72") \
+  X(cap_held, u8, "u1", "2") \
+  X(cap_on, u8, "u1", "2") \
+  X(cap_cell, i64, "i8", "2,3") \
+  X(cap_time, double, "f8", "2")
 
 
 constexpr int MAX_SLOTS = 1024;  // there is no limit on builds; bricks keep a match well under this
@@ -425,12 +432,16 @@ struct M {
   double& flag_left(int i) const { return b->flag_left[(i64)e * 2 + i]; }
   i64& mint_owner(int i) const { return b->mint_owner[(i64)e * 4 + i]; }
   double& mint_clock(int i) const { return b->mint_clock[(i64)e * 4 + i]; }
-  i64& tp_state(int i) const { return b->tp_state[(i64)e * 12 + i]; }
-  i64& tp_kind(int i) const { return b->tp_kind[(i64)e * 12 + i]; }
-  i64& tp_owner(int i) const { return b->tp_owner[(i64)e * 12 + i]; }
-  i64& tp_id(int i) const { return b->tp_id[(i64)e * 12 + i]; }
-  i64& tp_seq(int i) const { return b->tp_seq[(i64)e * 12 + i]; }
-  i64& tp_cell(int i) const { return b->tp_cell[(i64)e * 36 + i]; }
+  i64& tp_state(int i) const { return b->tp_state[(i64)e * TP_MAX + i]; }
+  i64& tp_kind(int i) const { return b->tp_kind[(i64)e * TP_MAX + i]; }
+  i64& tp_owner(int i) const { return b->tp_owner[(i64)e * TP_MAX + i]; }
+  i64& tp_id(int i) const { return b->tp_id[(i64)e * TP_MAX + i]; }
+  i64& tp_seq(int i) const { return b->tp_seq[(i64)e * TP_MAX + i]; }
+  i64& tp_cell(int i) const { return b->tp_cell[(i64)e * TP_MAX * 3 + i]; }
+  u8& cap_held(int p) const { return b->cap_held[e * 2 + p]; }
+  u8& cap_on(int p) const { return b->cap_on[e * 2 + p]; }
+  i64* cap_cell(int p) const { return b->cap_cell + (e * 2 + p) * 3; }
+  double& cap_time(int p) const { return b->cap_time[e * 2 + p]; }
   // World slots.
   i64* cell(int s) const { return b->w_cell + ((i64)e * b->P + s) * 3; }
   i64& kind(int s) const { return b->w_kind[(i64)e * b->P + s]; }
@@ -534,6 +545,7 @@ bool tp_at(M m, i64 x, i64 y, i64 z);  // a placed piece stands on this cell
 void teleport_step(M m, int p);
 void place_teleport(M m, int p);
 void lift_teleport(M m, int p);
+void capture_tick(M m, int p);  // PlayerTeleportNet._tick_capture
 
 // --- items.cpp: grenades ---------------------------------------
 bool can_throw(M m, int p);

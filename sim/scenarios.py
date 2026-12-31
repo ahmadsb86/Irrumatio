@@ -21,6 +21,7 @@ HOLD_FLOOR, HOLD_RAMP, HOLD_LEFT, HOLD_RIGHT, SLIDE = 1 << 16, 1 << 17, 1 << 18,
 EQUIP_TELEPORT = (1 << 21, 1 << 22, 1 << 23)
 WHEEL_DOWN, WHEEL_UP = 1 << 24, 1 << 25
 BUY_SHIFT, REFUND_SHIFT, GOODS = 26, 33, 7
+CAPTURE = 1 << 40
 BUY_BAT, BUY_SLIDE, BUY_IMPULSE, BUY_SMOKE, BUY_CROSS, BUY_ORTHO, BUY_ZONE = range(7)
 BAT, BUILD, SMOKE, IMPULSE, CROSS = range(5)
 EYE = 0.113
@@ -291,22 +292,22 @@ class Teleport(Kind):
 
     def scene(self):
         self.goods = [BUY_CROSS, BUY_CROSS, BUY_ORTHO, BUY_ORTHO, BUY_ZONE, BUY_ZONE, BUY_BAT, BUY_IMPULSE]
-        self.platform(3, 7, -2, 2, owners=(1,))
-        self.platform(15, 19, -2, 2, owners=(2,))
-        self.events.append(piece(1, (5, 0, 1), 1, "ramp:1,0,0"))
-        self.events.append(piece(1, (6, 0, 1), 1))
-        self.respawned(20, [((5.0, -0.5, 0.0), 0.0), ((17.0, -0.5, 0.0), 0.0)])
+        self.platform(5, 9, -2, 2, owners=(1,))  # its first column is too close to the spawn
+        self.platform(14, 18, -2, 2, owners=(2,))
+        self.events.append(piece(1, (7, 0, 1), 1, "ramp:1,0,0"))
+        self.events.append(piece(1, (8, 0, 1), 1))
+        self.respawned(20, [((7.0, -0.5, 0.0), 0.0), ((16.0, -0.5, 0.0), 0.0)])
 
     def act(self, a, t, p, h):
         r = self.rng
-        x0 = 3 if p == 0 else 15
+        x0 = 5 if p == 0 else 14
         if t > self.ready and (float(a["pos"][self.e, p, 1]) < -3 or abs(float(a["pos"][self.e, p, 0]) - x0 - 2) > 3.5) and h.chance(4):
             self.events.append(move(t, p, (x0 + r.uniform(0, 4), -0.55, r.uniform(-2, 2)), float(r.uniform(-3, 3))))
         if h.target is None or h.chance(1.5):
             h.target = (x0 + int(r.integers(0, 5)), -1.0, int(r.integers(-2, 3)))
-            mine = [i for i in range(12) if a["tp_state"][self.e, i] == 2 and a["tp_owner"][self.e, i] == p + 1]
+            mine = [i for i in range(C.TP_MAX) if a["tp_state"][self.e, i] == 2 and a["tp_owner"][self.e, i] == p + 1]
             if mine and r.random() < 0.5:  # onto one, or to pick it up
-                h.target = [float(v) for v in a["tp_cell"][self.e].reshape(12, 3)[mine[int(r.integers(len(mine)))]]]
+                h.target = [float(v) for v in a["tp_cell"][self.e].reshape(C.TP_MAX, 3)[mine[int(r.integers(len(mine)))]]]
         turn = h.look_at(a, h.target, 0.08)
         bits = h.walk(0.85, 0.1)
         if h.chance(3):
@@ -318,6 +319,65 @@ class Teleport(Kind):
             bits |= (EQUIP_BAT, EQUIP_BUILD, WHEEL_DOWN, WHEEL_UP)[int(r.integers(4))]
         if h.chance(0.3):
             bits |= RAMP_KEY
+        return bits, turn
+
+
+class Capture(Kind):
+    """Capturing the other's teleports: whole captures, broken off ones, and going through what was won."""
+
+    name = "capture"
+    seconds = 25.0
+
+    def scene(self):
+        self.goods = [BUY_CROSS, BUY_CROSS, BUY_ORTHO, BUY_ORTHO, BUY_ZONE, BUY_ZONE, BUY_BAT, BUY_IMPULSE]
+        self.platform(7, 10, -2, 2)
+        self.platform(13, 16, -2, 2)
+        self.respawned(20, [((8.0, -0.5, 0.0), 0.0), ((15.0, -0.5, 0.0), 0.0)])
+        self.calm = self.rng.random() < 0.6  # else they fight over them
+
+    def act(self, a, t, p, h):
+        r, e = self.rng, self.e
+        me = [float(v) for v in a["pos"][e, p]]
+        if t < self.ready:
+            return 0, [0.0, 0.0]
+        cells = a["tp_cell"][e].reshape(C.TP_MAX, 3)
+        placed = [i for i in range(C.TP_MAX) if a["tp_state"][e, i] == 2]
+        theirs = [i for i in placed if a["tp_owner"][e, i] != p + 1]
+        if (me[1] < -3 or me[0] < 5 or me[0] > 18) and h.chance(4):
+            self.events.append(move(t, p, (r.choice([7, 8, 9, 10, 13, 14, 15, 16]), -0.55, r.uniform(-2, 2)), float(r.uniform(-3, 3))))
+        if theirs and h.held_left <= 0 and h.chance(0.8):  # beside one, somewhere round the edge of its reach
+            c = cells[theirs[int(r.integers(len(theirs)))]]
+            self.events.append(move(t, p, (c[0] + r.uniform(-1.3, 1.3), -0.55, c[2] + r.uniform(-1.3, 1.3)), float(r.uniform(-3, 3))))
+            h.held, h.held_left = CAPTURE, int(r.integers(300, 900))
+            h.keys_left = 0
+        if h.chance(0.3):
+            h.held, h.held_left = CAPTURE, int(r.integers(5, 600))
+        bits = h.holding()
+        if bits:
+            q = [float(v) for v in a["pos"][e, 1 - p]]
+            near = math.dist(me, q) < 1.6
+            still = h.keys_left <= 0 and not h.chance(0.15)  # mostly stands there
+            turn = h.look_at(a, q, 0.12, 0.02) if near else h.drift()
+            if not still:
+                bits |= h.walk(0.4, 0.1)
+            if near and h.chance(0.4 if self.calm else 3):
+                bits |= ATTACK if r.random() < 0.6 else HEAVY
+            return bits, turn
+        if h.target is None or h.chance(1.5):
+            x0 = 7 if r.random() < 0.5 else 13
+            h.target = (x0 + int(r.integers(0, 4)), -1.0, int(r.integers(-2, 3)))
+            if placed and r.random() < 0.4:
+                h.target = [float(v) for v in cells[placed[int(r.integers(len(placed)))]]]
+        turn = h.look_at(a, h.target, 0.08)
+        bits = h.walk(0.6, 0.1)
+        if h.chance(5):
+            bits |= EQUIP_TELEPORT[int(r.integers(3))]
+            h.after(t + 1 + int(r.integers(0, 30)), ATTACK if r.random() < 0.9 else HEAVY)
+        if h.chance(0.3):  # what was bought again after losing some
+            good = int(r.integers(BUY_CROSS, BUY_ZONE + 1))
+            bits |= buy(good)
+        if h.chance(0.05):
+            self.events.append({"tick": t, "kind": "health", "player": p, "health": 5.0})
         return bits, turn
 
 
@@ -541,14 +601,16 @@ class Chaos(Kind):
         bits = h.walk(0.6, 0.3, 0.1) | h.holding()
         if h.chance(12):
             b = int(self.rng.integers(5, 40))
-            if b in (16, 17, 18, 19):
+            if self.rng.random() < 0.05:
+                bits |= h.hold(CAPTURE, int(self.rng.integers(1, 700)))
+            elif b in (16, 17, 18, 19):
                 bits |= h.hold(1 << b, int(self.rng.integers(1, 200)))
             else:
                 bits |= 1 << b
         return bits, h.drift()
 
 
-KINDS = {k.name: k for k in (Fight, Build, Teleport, Walls, Run, Mints, Flags, Match, Chaos)}
+KINDS = {k.name: k for k in (Fight, Build, Teleport, Capture, Walls, Run, Mints, Flags, Match, Chaos)}
 
 
 def play(kinds: list, seed: int, watch=None, only=None) -> list:

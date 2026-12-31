@@ -13,6 +13,12 @@ TICKS_PER_SECOND = 165
 # match/match_rules.gd
 CAPTURES_TO_WIN = 3
 
+# teleport/teleport_rules.gd
+SPAWN_BAN = 5
+CAPTURE_TIME = 3.0
+CAPTURE_REACH = 1.5
+TP_MAX = 24  # irr.h: pieces a match can hold, both players', placed and in stock
+
 # building/seed_layout.gd
 LINE_LENGTH = 24
 LINE_Y = -1

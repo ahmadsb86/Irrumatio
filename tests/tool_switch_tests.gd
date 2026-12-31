@@ -23,8 +23,10 @@ const TESTS: Array[String] = [
 	"test_bar_shows_only_what_you_have",
 ]
 const Y := -1.0
-const NORTH := Vector3(0, Y, -1)
-const WEST := Vector3(-1, Y, 0)
+## Far enough from the spawns for teleports to be placed.
+const HERE := Vector3(0, Y, 20)
+const NORTH := HERE + Vector3(0, 0, -1)
+const WEST := HERE + Vector3(-1, 0, 0)
 const YAW_NORTH := 0.0
 const YAW_WEST := PI / 2
 const YAW_SOUTH := PI
@@ -81,7 +83,7 @@ func _look(yaw: float) -> void:
 	await t._look(PITCH, yaw)
 
 
-## Only these floors, all the test player's own, and no teleports; it stands on (0, -1, 0).
+## Only these floors, all the test player's own, and no teleports; it stands on HERE.
 func _path(cells: Array[Vector3]) -> void:
 	var floors: Dictionary = {}
 	var builders: Dictionary = {}
@@ -92,6 +94,8 @@ func _path(cells: Array[Vector3]) -> void:
 	BuildWorld.of(t).owners = builders  # add_piece keeps no builder for the arena's own cells
 	t.player.set_teleports([])
 	t.player._server_clear_teleport_stock()
+	t.player.velocity = Vector3.ZERO
+	t.player.global_position = HERE + Vector3(0, GridBody.FEET_BELOW_ORIGIN, 0)
 	await _look(YAW_NORTH)
 
 
@@ -184,7 +188,7 @@ func test_getting_items_leaves_the_hand_alone() -> bool:
 
 
 func test_several_teleport_kinds() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH, WEST])
+	await _path([HERE, NORTH, WEST])
 	_stock({TeleportPiece.CROSS: 2, TeleportPiece.ORTHO: 1, TeleportPiece.ZONE: 1})
 	var items := _items()
 	var counts := [items.count(HeldItems.CROSS), items.count(HeldItems.ORTHO), items.count(HeldItems.ZONE)]
@@ -225,7 +229,7 @@ func test_running_out_goes_back() -> bool:
 
 
 func test_going_back_skips_what_is_used_up() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH, WEST])
+	await _path([HERE, NORTH, WEST])
 	_loadout(1, 0)
 	_stock({TeleportPiece.CROSS: 1, TeleportPiece.ORTHO: 1})
 	_key(KEY_2)
@@ -245,7 +249,7 @@ func test_going_back_skips_what_is_used_up() -> bool:
 
 
 func test_picking_up_brings_that_kind_to_hand() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH])
+	await _path([HERE, NORTH])
 	_stock({TeleportPiece.CROSS: 1, TeleportPiece.ORTHO: 1})
 	_key(KEY_X)
 	_click(MOUSE_BUTTON_LEFT)
@@ -261,7 +265,7 @@ func test_picking_up_brings_that_kind_to_hand() -> bool:
 
 
 func test_placed_kind_still_comes_out() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH, WEST])
+	await _path([HERE, NORTH, WEST])
 	_loadout(0, 0)
 	_stock({TeleportPiece.ZONE: 1})
 	_key(KEY_Z)
@@ -284,7 +288,7 @@ func test_placed_kind_still_comes_out() -> bool:
 
 
 func test_held_button_lays_no_floor_after_a_teleport() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH])
+	await _path([HERE, NORTH])
 	_stock({TeleportPiece.CROSS: 1})
 	_key(KEY_2)
 	_key(KEY_X)
@@ -306,7 +310,7 @@ func test_held_button_lays_no_floor_after_a_teleport() -> bool:
 
 
 func test_losing_everything_ends_on_the_bat_slot() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH])
+	await _path([HERE, NORTH])
 	_loadout(1, 1)
 	_stock({TeleportPiece.CROSS: 2, TeleportPiece.ZONE: 1})
 	for code: Key in [KEY_E, KEY_Q, KEY_Z, KEY_X]:
@@ -324,7 +328,7 @@ func test_losing_everything_ends_on_the_bat_slot() -> bool:
 
 
 func test_floor_and_ramp_without_side_buttons() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH])
+	await _path([HERE, NORTH])
 	var world := BuildWorld.of(t)
 	_key(KEY_2)
 	_click(MOUSE_BUTTON_RIGHT)
@@ -337,7 +341,7 @@ func test_floor_and_ramp_without_side_buttons() -> bool:
 
 
 func test_holding_right_click_goes_on_with_ramps() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH, WEST])
+	await _path([HERE, NORTH, WEST])
 	var world := BuildWorld.of(t)
 	_key(KEY_2)
 	_button(MOUSE_BUTTON_RIGHT, true)
@@ -353,7 +357,7 @@ func test_holding_right_click_goes_on_with_ramps() -> bool:
 
 
 func test_side_buttons_take_out_and_build() -> bool:
-	await _path([Vector3(0, Y, 0), NORTH])
+	await _path([HERE, NORTH])
 	var world := BuildWorld.of(t)
 	_key(KEY_1)
 	_click(RAMP_BUTTON)

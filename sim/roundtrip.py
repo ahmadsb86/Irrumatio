@@ -152,6 +152,10 @@ def happened(run) -> dict:
     step = np.abs(np.diff(s[..., [FIELDS.index("x"), FIELDS.index("z")]], axis=0)).max(-1)
     hop = (step > 0.4) & (np.abs(np.diff(col["y"], axis=0)) < 1.5) & (col["on_floor"][1:] > 0) & (col["on_floor"][:-1] > 0)
     stock = sum(col[f"stock_{k}"] for k in ("cross", "ortho", "zone"))
+    began = np.diff(col["capture_time"], axis=0)
+    ids = lambda cells: {c[:4]: c[4] for c in cells}  # noqa: E731
+    handed = [(ids(a), ids(b)) for a, b in zip(run["teleports"], run["teleports"][1:]) if a != b]
+    captured = sum(a[k] != b[k] for a, b in handed for k in a.keys() & b.keys())
     pending = sum(col[f"buy_{k}"] for k in ("bat", "slide", "impulse", "smoke", "cross", "ortho", "zone"))
     return {
         "swings": down(col["can_attack"]), "kept swings": up(col["swing_kept"]), "stuns": up(col["stun_left"]),
@@ -163,6 +167,7 @@ def happened(run) -> dict:
         "hops": up(col["bhop_count"]), "ramps built": up(col["last_build"]), "item switches": int((np.diff(col["item"], axis=0) != 0).sum()),
         "bought": up(pending), "teleports out": up(stock), "placed": sum(len(b) > len(a) for a, b in zip(run["teleports"], run["teleports"][1:])),
         "picked up": sum(len(b) < len(a) for a, b in zip(run["teleports"], run["teleports"][1:])), "teleported": int(hop.sum()),
+        "captures begun": int(((col["capture_time"][:-1] == 0) & (began > 0)).sum()), "captured": captured,
         "flags taken": int((np.diff(flags[0], axis=0) * (flags[0][1:] == 1) != 0).sum()), "dropped": up(flags[1]),
         "wins": up(per["win_left"]), "mints taken": int(((np.diff(owners, axis=0) != 0) & (owners[1:] >= 0)).sum()),
         "mints lost": int(((np.diff(owners, axis=0) != 0) & (owners[1:] < 0)).sum()),
@@ -190,9 +195,9 @@ def clouds_of(m: NativeMatch) -> tuple:
 
 def teleports_of(m: NativeMatch) -> tuple:
     a = m.arrays()
-    placed = [i for i in range(12) if a["tp_state"][0, i] == 2]
+    placed = [i for i in range(C.TP_MAX) if a["tp_state"][0, i] == 2]
     placed.sort(key=lambda i: a["tp_id"][0, i])
-    cells = a["tp_cell"][0].reshape(12, 3)
+    cells = a["tp_cell"][0].reshape(C.TP_MAX, 3)
     return tuple((*(int(v) for v in cells[i]), int(a["tp_kind"][0, i]), int(a["tp_owner"][0, i])) for i in placed)
 
 

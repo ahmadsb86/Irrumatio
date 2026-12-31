@@ -18,10 +18,16 @@ const TESTS: Array[String] = [
 	"test_enemy_pieces_do_nothing",
 	"test_buying_teleports",
 	"test_buttons_place_and_pick_up",
+	"test_none_near_the_spawns",
+	"test_capturing",
+	"test_what_ends_a_capture",
+	"test_the_capture_key",
 ]
 const Y := -1.0
 const STANDING := Vector3(0, GridBody.FEET_BELOW_ORIGIN, 0)
 const ENEMY := 2
+## Far enough along Z from the spawns for pieces to be placed.
+const AWAY := 20
 
 var t: TestRunner
 
@@ -34,11 +40,11 @@ func _init(runner: TestRunner) -> void:
 
 
 # A 13 x 13 field of floors the test player built, and a clean board.
-func _field() -> void:
+func _field(middle_z := 0) -> void:
 	var floors: Dictionary = {}
 	var builders: Dictionary = {}
 	for x in range(-6, 7):
-		for z in range(-6, 7):
+		for z in range(middle_z - 6, middle_z + 7):
 			floors[Vector3(x, Y, z)] = PlacementRules.FLOOR
 			builders[Vector3(x, Y, z)] = 1
 	BuildWorld.of(t).apply_snapshot(floors, builders)
@@ -123,49 +129,49 @@ func test_nothing_interferes() -> bool:
 
 
 func test_server_checks_a_placement() -> bool:
-	_field()
-	await _stand(Vector3(0, Y, 0))
+	_field(AWAY)
+	await _stand(Vector3(0, Y, AWAY))
 	var p := t.player
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, 0))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY))
 	t.check_eq(_world().pieces.size(), 0, "nothing in stock, nothing placed")
 	p._server_stock_teleports({TeleportPiece.CROSS: 2})
 	t.check_eq(p.held_items.count(HeldItems.CROSS), 2, "the hand knows the stock")
-	p.request_place_teleport.rpc_id(1, "nonsense", Vector3(1, Y, 0))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.ZONE, Vector3(1, Y, 0))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y + 1, 0))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(60, Y, 0))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(NAN, Y, 0))
-	BuildWorld.of(t).owners[Vector3(1, Y, 1)] = ENEMY
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, 1))
-	BuildWorld.of(t).owners.erase(Vector3(1, Y, 1))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, 1))
-	BuildWorld.of(t).add_piece(Vector3(1, Y + 1, 0), BuildWorld.ramp_type(Vector3(1, 0, 0)), 1)
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, 0))
+	p.request_place_teleport.rpc_id(1, "nonsense", Vector3(1, Y, AWAY))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.ZONE, Vector3(1, Y, AWAY))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y + 1, AWAY))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(60, Y, AWAY))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(NAN, Y, AWAY))
+	BuildWorld.of(t).owners[Vector3(1, Y, AWAY + 1)] = ENEMY
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY + 1))
+	BuildWorld.of(t).owners.erase(Vector3(1, Y, AWAY + 1))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY + 1))
+	BuildWorld.of(t).add_piece(Vector3(1, Y + 1, AWAY), BuildWorld.ramp_type(Vector3(1, 0, 0)), 1)
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY))
 	t.check_eq(_world().pieces.size(), 0, "wrong kind, no floor, too far, not your floor, under a ramp: refused")
 	p.set_stunned(0.5, false)
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, 0))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, AWAY))
 	t.check_eq(_world().pieces.size(), 0, "refused while stunned")
 	p.stun_left = 0.0
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, 0))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, 0))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, AWAY))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(-1, Y, AWAY))
 	t.check_eq(_world().pieces.size(), 1, "your own free floor takes one")
 	t.check_eq(p.teleport_stock.size(), 1, "and it leaves the stock")
-	BuildWorld.of(t).add_piece(Vector3(-1, Y + 2, 0), PlacementRules.FLOOR, 1)
-	t.check(not _world().can_place(Vector3(-1, Y + 2, 0), 1, BuildWorld.of(t)), "nor one right above another")
+	BuildWorld.of(t).add_piece(Vector3(-1, Y + 2, AWAY), PlacementRules.FLOOR, 1)
+	t.check(not _world().can_place(Vector3(-1, Y + 2, AWAY), 1, BuildWorld.of(t)), "nor one right above another")
 	return true
 
 
 func test_moving_a_piece() -> bool:
-	_field()
-	await _stand(Vector3(0, Y, 0))
+	_field(AWAY)
+	await _stand(Vector3(0, Y, AWAY))
 	t.player._server_stock_teleports({TeleportPiece.ORTHO: 1})
-	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(1, Y, 0))
-	t.player.request_lift_teleport.rpc_id(1, Vector3(1, Y, 0))
+	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(1, Y, AWAY))
+	t.player.request_lift_teleport.rpc_id(1, Vector3(1, Y, AWAY))
 	t.check(_world().pieces.is_empty() and t.player.teleport_stock.size() == 1, "picked up, back in stock")
 	t.player._server_equip()
 	t.check_eq(t.player.teleport_stock.size(), 1, "a death keeps the stock")
-	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(0, Y, 1))
-	t.check(_world().has_piece(Vector3(0, Y, 1)), "and it goes down somewhere else")
+	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, Vector3(0, Y, AWAY + 1))
+	t.check(_world().has_piece(Vector3(0, Y, AWAY + 1)), "and it goes down somewhere else")
 	return true
 
 
@@ -305,7 +311,7 @@ func test_enemy_pieces_do_nothing() -> bool:
 
 
 func test_buying_teleports() -> bool:
-	_field()
+	_field(AWAY)
 	var p := t.player
 	p.credits = 1000
 	p.pending = {}
@@ -316,8 +322,8 @@ func test_buying_teleports() -> bool:
 	p.request_refund.rpc_id(1, TeleportPiece.CROSS)
 	p._server_equip()
 	t.check(p.teleport_stock.size() == 1 and p.pending.is_empty(), "handed over at the spawn")
-	await _stand(Vector3(0, Y, 0))
-	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, 0))
+	await _stand(Vector3(0, Y, AWAY))
+	p.request_place_teleport.rpc_id(1, TeleportPiece.CROSS, Vector3(1, Y, AWAY))
 	p.request_buy.rpc_id(1, TeleportPiece.CROSS)
 	p.request_buy.rpc_id(1, TeleportPiece.CROSS)
 	t.check_eq(p.pending[TeleportPiece.CROSS], 1, "a placed one counts toward the limit")
@@ -327,8 +333,8 @@ func test_buying_teleports() -> bool:
 
 
 func test_buttons_place_and_pick_up() -> bool:
-	_field()
-	await _stand(Vector3(0, Y, 0))
+	_field(AWAY)
+	await _stand(Vector3(0, Y, AWAY))
 	var p := t.player
 	p._server_stock_teleports({TeleportPiece.CROSS: 1, TeleportPiece.ZONE: 1})
 	p.rotation.y = 0.0
@@ -337,7 +343,7 @@ func test_buttons_place_and_pick_up() -> bool:
 	_press_key(HeldItems.KEYS[HeldItems.CROSS])
 	t.check_eq(p.held_items.equipped, HeldItems.CROSS, "its key takes the cross out")
 	await _frames(3)
-	var cell := Vector3(0, Y, -1)
+	var cell := Vector3(0, Y, AWAY - 1)
 	t.check_eq(p.teleport_aim.outline.shown_kind, "floor", "the floor aimed at is outlined")
 	_press_button(MOUSE_BUTTON_LEFT)
 	t.check(_world().has_piece(cell) and _world().pieces[cell].kind == TeleportPiece.CROSS, "left click places it")
@@ -348,6 +354,96 @@ func test_buttons_place_and_pick_up() -> bool:
 	_press_button(MOUSE_BUTTON_RIGHT)
 	t.check(not _world().has_piece(cell) and p.teleport_stock.size() == 2, "right click picks it up")
 	t.check_eq(p.held_items.equipped, HeldItems.CROSS, "and what was picked up comes to hand")
+	return true
+
+
+func test_none_near_the_spawns() -> bool:
+	_field()
+	await _stand(Vector3(3, Y, 0))
+	t.player._server_stock_teleports({TeleportPiece.ZONE: 2})
+	for cell: Vector3 in [Vector3(0, Y, 0), Vector3(5, Y, 0), Vector3(5, Y, 5), Vector3(-5, Y, 2)]:
+		t.player.request_place_teleport.rpc_id(1, TeleportPiece.ZONE, cell)
+	t.check_eq(_world().pieces.size(), 0, "refused up to five cells from a spawn, diagonals too")
+	t.player.request_place_teleport.rpc_id(1, TeleportPiece.ZONE, Vector3(6, Y, 0))
+	t.check_eq(_world().pieces.size(), 1, "the sixth is free")
+	var far := SeedLayout.team_spawn_cell(1)
+	t.check(TeleportRules.near_spawn(far + Vector3(-5, 3, 5)), "the other spawn's too, at any height")
+	t.check(not TeleportRules.near_spawn(far + Vector3(-6, 0, 0)), "and no further")
+	return true
+
+
+func test_capturing() -> bool:
+	_field()
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0), ENEMY)
+	_put(TeleportPiece.ORTHO, Vector3(5, Y, 0), ENEMY)
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, 5))
+	var p := t.player
+	await _stand(Vector3(1, Y, 0))
+	p.movement.keys.scripted = true
+	p.movement.keys.held_keys[PlayerInput.CAPTURE_KEY] = true
+	var ticks := roundi(TeleportRules.CAPTURE_TIME * Engine.physics_ticks_per_second)
+	await _frames(ticks - 10)
+	t.check_eq(p.capture_cell, Vector3(0, Y, 0), "the one beside it is being captured")
+	t.check_eq(_world().pieces[Vector3(0, Y, 0)].builder, ENEMY, "not yet its own")
+	await _frames(20)
+	t.check_eq(_world().pieces[Vector3(0, Y, 0)].builder, 1, "now it is")
+	t.check(p.capture_cell == TeleportPiece.NOWHERE and p.capture_time == 0.0, "and the capture is over")
+	t.check_eq(p.teleports_owned()[TeleportPiece.ORTHO], 2, "it counts as owned")
+	t.check(_world().live.size() == 1 and _world().live[0].team() == 0, "linked with the own one, cut from the enemy's")
+	t.check_eq(TeleportView.of(t)._teams[_world().pieces[Vector3(0, Y, 0)].id], 0, "and drawn in the new colour")
+	await _stand(Vector3(0, Y, 0))
+	t.check(_is_on(Vector3(0, Y, 5)), "it takes you where it leads")
+	await _stand(Vector3(1, Y, 0))
+	p.request_lift_teleport.rpc_id(1, Vector3(0, Y, 0))
+	t.check_eq(p.teleport_stock.size(), 1, "and is its own to pick up")
+	p._server_clear_teleport_stock()
+	return true
+
+
+func test_what_ends_a_capture() -> bool:
+	_field()
+	var cell := Vector3(0, Y, 0)
+	_put(TeleportPiece.CROSS, cell, ENEMY)
+	_put(TeleportPiece.CROSS, Vector3(4, Y, 0))
+	var p := t.player
+	p.movement.keys.scripted = true
+	await _stand(Vector3(4, Y, 1))
+	p.movement.keys.held_keys[PlayerInput.CAPTURE_KEY] = true
+	await _frames(5)
+	t.check_eq(p.capture_cell, TeleportPiece.NOWHERE, "your own is not captured")
+	for how: String in ["letting go", "walking off", "a stun", "a pick-up"]:
+		p.movement.keys.held_keys[PlayerInput.CAPTURE_KEY] = true
+		await _stand(Vector3(1, Y, 1))
+		await _frames(20)
+		t.check(p.capture_cell == cell and p.capture_time > 0.1, "capturing before %s" % how)
+		match how:
+			"letting go":
+				p.movement.keys.held_keys.clear()
+				await _frames(3)
+			"walking off":
+				await _stand(Vector3(3, Y, 0))
+			"a stun":
+				p.set_stunned(0.1, false)
+				await _frames(3)
+			"a pick-up":
+				_world().lift(cell)
+				await _frames(3)
+		t.check(p.capture_cell == TeleportPiece.NOWHERE and p.capture_time == 0.0, "%s ends it" % how)
+		p.stun_left = 0.0
+	return true
+
+
+func test_the_capture_key() -> bool:
+	_field()
+	_put(TeleportPiece.ZONE, Vector3(0, Y, 0), ENEMY)
+	var ring := t.player.player_hud.capture_ring
+	await _stand(Vector3(4, Y, 0))
+	ring.update(t.player, 1.0)
+	t.check(not ring.visible, "nothing shows away from one")
+	await _stand(Vector3(1, Y, 0))
+	ring.update(t.player, 1.0)
+	t.check(ring.visible, "the key shows beside one")
+	t.check(Keybinds.ACTIONS.has(PlayerInput.CAPTURE_KEY), "and can be changed in the menu")
 	return true
 
 

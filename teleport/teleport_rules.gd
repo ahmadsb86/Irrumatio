@@ -10,6 +10,13 @@ extends RefCounted
 ## from the same pieces.
 
 const ZONE_RADIUS := 1.0
+## No teleporter this close (cells, seen from above, diagonals count as one) to a spawn floor:
+## one beside each spawn used to win a match in seconds.
+const SPAWN_BAN := 5.0
+## Seconds an opponent holds the key beside a teleporter to make it its own.
+const CAPTURE_TIME := 3.0
+## How near (metres, from the body's centre to the teleporter's cell): its own tile and the 8 around it.
+const CAPTURE_REACH := 1.5
 
 
 ## The board square of a cell: seen from above.
@@ -28,6 +35,35 @@ static func reaches(piece: TeleportPiece, at: Vector2) -> bool:
 		TeleportPiece.CROSS:
 			return off.x == off.y
 	return maxf(off.x, off.y) <= ZONE_RADIUS
+
+
+## True when `cell` is too close to either team's spawn floor for a teleporter.
+static func near_spawn(cell: Vector3) -> bool:
+	for team in MatchRules.TEAMS:
+		var off := (flat(cell) - flat(SeedLayout.team_spawn_cell(team))).abs()
+		if maxf(off.x, off.y) <= SPAWN_BAN:
+			return true
+	return false
+
+
+## The teleporter a player of `team` standing at `body` captures: the one it is at already
+## (`current`, a cell) as long as it can, else the nearest of the other team in reach. Null: none.
+## `pieces` in id order, so equally near ones give every peer the same answer.
+static func capture_target(
+	pieces: Array[TeleportPiece], team: int, body: Vector3, current := TeleportPiece.NOWHERE
+) -> TeleportPiece:
+	var best: TeleportPiece = null
+	var best_gap := INF
+	for piece in pieces:
+		var gap := body.distance_to(piece.cell)
+		if piece.team() == team or gap > CAPTURE_REACH:
+			continue
+		if piece.cell == current:
+			return piece
+		if gap < best_gap:
+			best = piece
+			best_gap = gap
+	return best
 
 
 ## Every connection between these pieces.

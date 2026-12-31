@@ -63,6 +63,9 @@ const FIELDS: Array[String] = [
 	"stock_cross",
 	"stock_ortho",
 	"stock_zone",
+	"capture_x",
+	"capture_z",
+	"capture_time",
 	"bat_fly",
 	"bat_x",
 	"bat_y",
@@ -103,6 +106,7 @@ const MATCH_FIELDS: Array[String] = [
 ]
 
 const MINTS := 4
+const NOT_CAPTURING := -99.0
 
 var players: Array[Player] = []
 var out_path := ""
@@ -198,6 +202,10 @@ func _movement_row(p: Player) -> Array:
 	]
 	for kind in TeleportPiece.KINDS:
 		row.append(float(p.held_items.count(kind)))
+	var capturing := p.capture_cell != TeleportPiece.NOWHERE
+	row.append(p.capture_cell.x if capturing else NOT_CAPTURING)
+	row.append(p.capture_cell.z if capturing else NOT_CAPTURING)
+	row.append(p.capture_time)
 	return row
 
 

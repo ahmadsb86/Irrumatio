@@ -57,7 +57,7 @@ minutes) the largest gap in a position was 0.0004 mm.
 | building*.cpp, combat*.cpp, bat.cpp | placement, swings, bat throws |
 | hand.cpp | items in hand, the shop, build prices, what a life starts with |
 | flags.cpp | flags, captures, mints, a match's start and end |
-| teleport.cpp | placing, picking up, links, stepping through |
+| teleport.cpp | placing, picking up, capturing, links, stepping through |
 | items.cpp, sight.cpp | grenades and clouds, line of sight and memory |
 | match.cpp, api.cpp | the tick, the C interface |
 

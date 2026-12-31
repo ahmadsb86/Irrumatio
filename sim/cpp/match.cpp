@@ -58,6 +58,8 @@ static void player_reset(M m, int p) {
   m.last_build(p) = FLOOR;
   m.clicked(p) = EMPTY;
   m.sent_on(p) = m.tp_spent_on(p) = 0;
+  m.cap_held(p) = m.cap_on(p) = 0;
+  m.cap_time(p) = 0.0;
   m.ray_kind(p) = 0;
   for (int k = 0; k < PENDING; k++) m.pend_kind(p)[k] = EMPTY;
   m.can_attack(p) = 1;
@@ -206,6 +208,7 @@ static void tick_protection(M m, int p) {
 static void physics(M m, int p, i64 bits) {
   physics_step(m, p, bits);
   teleport_step(m, p);
+  m.cap_held(p) = m.respawn_left(p) <= 0.0 && (bits & CAPTURE) != 0;
   for (int i = 0; i < 3; i++) {
     m.sync_pos(p)[i] = m.pos(p)[i];
     m.sync_vel(p)[i] = m.vel(p)[i];
@@ -246,6 +249,7 @@ void match_step(M m, const i64 bits[2], const double dyaw[2], const double dpitc
     if (p == 0) match_tick(m);
     m.stun_left(p) = fmax(m.stun_left(p) - DT, 0.0);
     tick_protection(m, p);
+    capture_tick(m, p);
     physics(m, p, bits[p]);
     update_build_ray(m, p);
     throws(m, p);
