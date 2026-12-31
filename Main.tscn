@@ -1,11 +1,10 @@
 [gd_scene format=3 uid="uid://tx8mq0l5u6lu"]
 
 [ext_resource type="Script" uid="uid://chykdi0qejj7u" path="res://main.gd" id="1_glv2v"]
-
-[ext_resource type="Environment" path="res://models/golden_hour.tres" id="2_golden"]
+[ext_resource type="Environment" uid="uid://cle7mup2pwmdu" path="res://models/golden_hour.tres" id="2_golden"]
 [ext_resource type="PackedScene" path="res://scenery/landscape.tscn" id="3_land"]
-[ext_resource type="Script" path="res://lighting/graphics_guard.gd" id="4_guard"]
-[ext_resource type="Script" path="res://lighting/clouds.gd" id="5_clouds"]
+[ext_resource type="Script" uid="uid://cu5b51hc6p3ll" path="res://lighting/graphics_guard.gd" id="4_guard"]
+[ext_resource type="Script" uid="uid://dih1yh02o74qd" path="res://lighting/clouds.gd" id="5_clouds"]
 
 [node name="Main" type="Node3D" unique_id=2029145128]
 script = ExtResource("1_glv2v")
@@ -15,8 +14,8 @@ script = ExtResource("1_glv2v")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=488020019]
 environment = ExtResource("2_golden")
 
-[node name="Sun" type="DirectionalLight3D" parent="." groups=["sun"]]
-rotation = Vector3(-0.418879, 2.792527, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=2026149394 groups=["sun"]]
+transform = Transform3D(-0.9396927, -0.13911206, 0.31245083, 0, 0.9135455, 0.4067366, -0.34202, 0.38220742, -0.858452, 0, 0, 0)
 light_color = Color(1, 0.77, 0.56, 1)
 light_energy = 2.9
 light_angular_distance = 0.6
@@ -24,32 +23,31 @@ light_cull_mask = 1048559
 shadow_enabled = true
 shadow_bias = 0.05
 shadow_normal_bias = 2.5
-shadow_blur = 1.0
 directional_shadow_blend_splits = true
 directional_shadow_max_distance = 38.0
 
-[node name="Fill" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.35, 6.43412, 0)
+[node name="Fill" type="DirectionalLight3D" parent="." unique_id=1675100884]
+transform = Transform3D(0.98863095, -0.051558953, 0.14124638, 0, 0.9393727, 0.3428978, -0.15036245, -0.3389994, 0.92869294, 0, 0, 0)
 light_color = Color(0.8, 0.72, 1, 1)
 light_energy = 0.35
 light_specular = 0.0
 light_cull_mask = 1048559
 sky_mode = 1
 
-[node name="HandSun" type="DirectionalLight3D" parent="."]
+[node name="HandSun" type="DirectionalLight3D" parent="." unique_id=924613128]
+transform = Transform3D(0.8191522, 0.3686878, -0.43938476, 0, 0.76604426, 0.6427878, 0.5735762, -0.52654105, 0.6275068, 0, 0, 0)
 layers = 16
-rotation = Vector3(-0.698132, -0.610865, 0)
 light_color = Color(1, 0.9, 0.76, 1)
 light_energy = 1.08
 light_cull_mask = 16
 sky_mode = 1
 
-[node name="GraphicsGuard" type="Node" parent="."]
+[node name="GraphicsGuard" type="Node" parent="." unique_id=873151627]
 script = ExtResource("4_guard")
 
-[node name="Landscape" parent="." instance=ExtResource("3_land")]
+[node name="Landscape" parent="." unique_id=1966894993 instance=ExtResource("3_land")]
 
-[node name="Clouds" type="Node3D" parent="."]
+[node name="Clouds" type="Node3D" parent="." unique_id=1738293584]
 script = ExtResource("5_clouds")
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="." unique_id=167306733]

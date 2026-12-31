@@ -1,9 +1,31 @@
-[gd_resource type="Environment" load_steps=4 format=3]
+[gd_resource type="Environment" format=3 uid="uid://cle7mup2pwmdu"]
 
-[ext_resource type="Shader" path="res://models/golden_sky.gdshader" id="1"]
+[ext_resource type="Shader" uid="uid://cr76aes64t2l6" path="res://models/golden_sky.gdshader" id="1"]
 
 [sub_resource type="ShaderMaterial" id="2"]
 shader = ExtResource("1")
+shader_parameter/horizon = Color(1, 0.62, 0.36, 1)
+shader_parameter/middle = Color(0.93, 0.5, 0.4, 1)
+shader_parameter/top = Color(0.45, 0.32, 0.45, 1)
+shader_parameter/below = Color(0.3, 0.33, 0.36, 1)
+shader_parameter/sun = Color(1, 0.86, 0.6, 1)
+shader_parameter/haze = Color(1, 0.63, 0.42, 1)
+shader_parameter/warm_low = Color(1, 0.68, 0.38, 1)
+shader_parameter/warm_mid = Color(0.96, 0.55, 0.42, 1)
+shader_parameter/cool_low = Color(0.93, 0.56, 0.5, 1)
+shader_parameter/cool_mid = Color(0.75, 0.49, 0.56, 1)
+shader_parameter/dusk = Color(0.58, 0.39, 0.51, 1)
+shader_parameter/zenith = Color(0.37, 0.28, 0.43, 1)
+shader_parameter/glow = Color(1, 0.8, 0.6, 1)
+shader_parameter/glow_far = Color(1, 0.68, 0.48, 1)
+shader_parameter/glow_high = Color(1, 0.58, 0.56, 1)
+shader_parameter/sun_core = Color(1, 0.87, 0.85, 1)
+shader_parameter/sun_limb = Color(1, 0.92, 0.79, 1)
+shader_parameter/sun_radius = 0.074
+shader_parameter/sun_strength = 1.5
+shader_parameter/streak = Color(0.95, 0.58, 0.62, 1)
+shader_parameter/streak_amount = 0.27
+shader_parameter/star_amount = 0.16
 
 [sub_resource type="Sky" id="3"]
 sky_material = SubResource("2")
@@ -17,25 +39,23 @@ ambient_light_color = Color(0.86, 0.79, 1, 1)
 ambient_light_sky_contribution = 0.326
 ambient_light_energy = 0.92
 reflected_light_source = 1
-tonemap_mode = 0
-fog_enabled = true
-fog_mode = 1
-fog_light_color = Color(1, 0.617, 0.413, 1)
-fog_light_energy = 1.104
-fog_sun_scatter = 0.073
-fog_density = 1.0
-fog_depth_curve = 0.6
-fog_depth_begin = 20.0
-fog_depth_end = 615.0
-fog_sky_affect = 0.0
 ssao_enabled = true
 ssao_radius = 1.2
 ssao_intensity = 3.0
 ssao_light_affect = 0.35
 glow_enabled = true
 glow_intensity = 0.8
-glow_blend_mode = 1
 glow_hdr_threshold = 1.1
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(1, 0.617, 0.413, 1)
+fog_light_energy = 1.104
+fog_sun_scatter = 0.073
+fog_density = 1.0
+fog_sky_affect = 0.0
+fog_depth_curve = 0.6
+fog_depth_begin = 20.0
+fog_depth_end = 615.0
 adjustment_enabled = true
 adjustment_contrast = 1.03
 adjustment_saturation = 1.04
