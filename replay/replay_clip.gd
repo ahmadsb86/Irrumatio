@@ -55,13 +55,7 @@ const BIT_WHEEL_UP := 1 << 25
 const BUY_SHIFT := 26
 const REFUND_SHIFT := 33
 const GOODS: Array[String] = [
-	HeldItems.BAT,
-	ShopRules.SLIDE,
-	HeldItems.IMPULSE,
-	HeldItems.SMOKE,
-	HeldItems.CROSS,
-	HeldItems.ORTHO,
-	HeldItems.ZONE
+	HeldItems.BAT, ShopRules.SLIDE, HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.CROSS, HeldItems.ORTHO, HeldItems.ZONE
 ]
 ## The items as the sim and the bots number them.
 const ITEM_NUMBERS: Dictionary[String, int] = {
@@ -105,9 +99,7 @@ static func load_file(path: String) -> ReplayClip:
 			var e := entry as Dictionary
 			var p: Array = e.get("pos", [0, 0, 0])
 			start = {
-				"pos": Vector3(p[0], p[1], p[2]),
-				"yaw": float(e.get("yaw", 0.0)),
-				"pitch": float(e.get("pitch", 0.0))
+				"pos": Vector3(p[0], p[1], p[2]), "yaw": float(e.get("yaw", 0.0)), "pitch": float(e.get("pitch", 0.0))
 			}
 		clip.starts.append(start)
 	for entry: Variant in d.get("pieces", []):

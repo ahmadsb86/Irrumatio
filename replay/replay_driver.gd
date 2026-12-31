@@ -116,9 +116,7 @@ func _apply_event(event: Dictionary) -> void:
 			player.velocity = Vector3.ZERO
 		"piece":
 			var c: Array = event["cell"]
-			BuildWorld.of(get_tree()).add_piece(
-				Vector3(c[0], c[1], c[2]), String(event["type"]), int(event["owner"])
-			)
+			BuildWorld.of(get_tree()).add_piece(Vector3(c[0], c[1], c[2]), String(event["type"]), int(event["owner"]))
 		"purse":
 			player.credits = int(event["credits"])
 			player.bricks = int(event["bricks"])
