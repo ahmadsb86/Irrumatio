@@ -82,6 +82,9 @@ def engine_path() -> str:
         real = pkg / "LocalCache" / "Local" / rest
         if real.exists():
             return str(real)
+    kept = Path.home() / "Desktop" / "Summer Engine" / "engine-0.8.8" / "Summer.exe"  # Summer 1.0 has no Summer.exe
+    if kept.exists():
+        return str(kept)
     return str(binary)
 
 

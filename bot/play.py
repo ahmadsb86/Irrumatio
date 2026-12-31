@@ -8,19 +8,12 @@ import threading
 import time
 from pathlib import Path
 
+from sim.replay_io import engine_path as engine
+
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "runs" / "play"
-FIND = ". '{}'; Find-Engine"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 JOIN_WAIT = 90.0  # a first launch shows its loading screen for a while
-
-
-def engine() -> str:
-    found = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", FIND.format(ROOT / "tools" / "find_engine.ps1")],
-                           capture_output=True, text=True, creationflags=HIDDEN).stdout.strip()
-    if not found:
-        raise RuntimeError("Summer Engine not found")
-    return found
 
 
 def free_port() -> int:
