@@ -1,29 +1,28 @@
 class_name PauseMenu
 extends CanvasLayer
 
-## Escape during a game: the host's addresses (a click copies one), mouse sensitivity,
-## volumes, frame rate limit, the minimap's size and zoom (it shows beside the menu), vsync,
-## camera shake, graphics, fullscreen, leave. The game goes on behind it. One per machine,
-## made by Main, which does the leaving; PlayerInput opens and closes it.
+## Escape during a game: the settings in tabs (_tabs), resume and leave, over the blurred
+## game, which goes on behind it. The minimap shows beside the menu. One per machine, made by
+## Main, which does the leaving; PlayerInput opens and closes it.
 
 signal leave_pressed
 
 const GROUP := "pause_menu"
 const WIDTH := 340.0
-## Two buttons on one line.
-const GAP := 10.0
-const HALF := (WIDTH - GAP) / 2.0
-const SCRIM := Color(0.0, 0.0, 0.0, 0.5)
+## The same for every tab, so nothing moves from one to the next.
+const PAGE_HEIGHT := 360.0
 const TOP_LAYER := 50
-const COPIED_TIME := 1.0
+const MAIN := "Main"
 
 ## Host only, else null.
 var addresses: HostAddress:
 	set(value):
 		addresses = value
 		if value:
-			value.changed.connect(_build)
+			value.changed.connect(_on_addresses_changed)
 var _root: Control
+var _page: ScrollContainer
+var _tab := MAIN
 ## The HUD, with its own minimap, is hidden while this is open.
 var _map: Minimap
 
@@ -88,10 +87,9 @@ func _build() -> void:
 	for child in _root.get_children():
 		child.queue_free()
 	var unit := MenuKit.unit_for(_root.size)
-	var scrim := ColorRect.new()
-	scrim.color = SCRIM
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(scrim)
+	_root.add_child(MenuBlur.fresh_copy())
+	_root.add_child(MenuBlur.new())
+	_root.add_child(MenuBlur.fresh_copy())  # so the minimap's glass shows the blurred game
 	_map = Minimap.new()
 	_map.hide()  # until there is a player to show it for
 	_root.add_child(_map)
@@ -100,107 +98,44 @@ func _build() -> void:
 	_root.add_child(centre)
 	var column := MenuKit.column(WIDTH, unit)
 	centre.add_child(column)
-	if addresses:
-		for row in addresses.rows():
-			_add_address(column, row[0], row[1], unit)
-	var slider := MenuKit.slider(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, Settings.sensitivity, unit)
-	var now := "%.2f" % Settings.sensitivity
-	column.add_child(MenuKit.slider_row("Sensitivity", slider, now, unit, _on_sensitivity))
-	_add_volume(column, "Volume", SoundSettings.ALL, unit)
-	_add_volume(column, "Music", SoundSettings.MUSIC, unit)
-	_add_volume(column, "Effects", SoundSettings.EFFECTS, unit)
-	_add_frame_rate(column, unit)
-	_add_map(column, unit)
-	_add_view(column, unit)
+	column.add_child(MenuKit.tab_bar(_tabs().keys(), _tab, unit, _show_tab))
+	_page = MenuKit.page(PAGE_HEIGHT, unit)
+	column.add_child(_page)
+	_show_tab(_tab)
 	var resume := MenuKit.button("Resume", unit)
 	resume.pressed.connect(_resume)
 	var leave := MenuKit.button("Leave", unit)
 	leave.pressed.connect(leave_pressed.emit)
-	_add_pair(column, resume, leave, unit)
+	column.add_child(MenuKit.pair(resume, leave, unit))
 
 
-func _add_volume(column: VBoxContainer, text: String, kind: String, unit: float) -> void:
-	var slider := MenuKit.slider(0.0, 1.0, SoundSettings.volume(kind), unit)
-	var changed := func(value: float) -> String:
-		SoundSettings.set_volume(kind, value)
-		return _percent(value)
-	column.add_child(MenuKit.slider_row(text, slider, _percent(slider.value), unit, changed))
+## Every tab's name and what fills it: `func(column: VBoxContainer, unit: float) -> void`.
+## A page longer than PAGE_HEIGHT scrolls.
+func _tabs() -> Dictionary[String, Callable]:
+	return {
+		MAIN: MainTab.fill.bind(addresses),
+		"Video": VideoTab.fill,
+		"Audio": AudioTab.fill,
+	}
 
 
-func _add_frame_rate(column: VBoxContainer, unit: float) -> void:
-	var slider := MenuKit.slider(Settings.MIN_FPS, Settings.NO_FPS_LIMIT, Settings.fps_limit, unit)
-	slider.step = Settings.FPS_STEP
-	var changed := func(value: float) -> String:
-		Settings.set_fps_limit(roundi(value))
-		return _fps_text()
-	column.add_child(MenuKit.slider_row("Max fps", slider, _fps_text(), unit, changed))
+func _show_tab(tab: String) -> void:
+	_tab = tab
+	for child in _page.get_children():
+		_page.remove_child(child)
+		child.queue_free()
+	_page.scroll_vertical = 0
+	var unit := MenuKit.unit_for(_root.size)
+	var column := MenuKit.column(0.0, unit)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page.add_child(column)
+	_tabs()[tab].call(column, unit)
 
 
-func _add_map(column: VBoxContainer, unit: float) -> void:
-	var size := MenuKit.slider(Settings.MIN_MAP_SIZE, Settings.MAX_MAP_SIZE, Settings.map_size, unit)
-	var resized := func(value: float) -> String:
-		Settings.map_size = value
-		return _percent(value)
-	column.add_child(MenuKit.slider_row("Map size", size, _percent(Settings.map_size), unit, resized))
-	var zoom := MenuKit.slider(1.0, Settings.MAX_MAP_ZOOM, Settings.map_zoom, unit)
-	var zoomed := func(value: float) -> String:
-		Settings.map_zoom = value
-		return _percent(value)
-	column.add_child(MenuKit.slider_row("Map zoom", zoom, _percent(Settings.map_zoom), unit, zoomed))
-
-
-func _fps_text() -> String:
-	return "∞" if Settings.fps_limit >= Settings.NO_FPS_LIMIT else str(Settings.fps_limit)
-
-
-func _add_view(column: VBoxContainer, unit: float) -> void:
-	var fullscreen := MenuKit.button("Fullscreen", unit)
-	fullscreen.pressed.connect(func() -> void: Settings.toggle_fullscreen(get_window()))
-	var vsync := MenuKit.button(_vsync_text(), unit)
-	vsync.pressed.connect(
-		func() -> void:
-			Settings.toggle_vsync()
-			vsync.text = _vsync_text().to_upper()
-	)
-	var shake := MenuKit.button(_shake_text(), unit)
-	shake.pressed.connect(
-		func() -> void:
-			Settings.toggle_shake()
-			shake.text = _shake_text().to_upper()
-	)
-	var look := MenuKit.button(_look_text(), unit)
-	look.pressed.connect(
-		func() -> void:
-			Settings.next_look()
-			look.text = _look_text().to_upper()
-			vsync.text = _vsync_text().to_upper()
-	)
-	_add_pair(column, fullscreen, vsync, unit)
-	column.add_child(shake)
-	column.add_child(look)
-
-
-func _vsync_text() -> String:
-	return "Vsync on" if Settings.vsync else "Vsync off"
-
-
-# What was picked, and that it waits for the next launch.
-func _look_text() -> String:
-	var text := "Graphics %s" % (Settings.Look.find_key(Settings.look) as String).to_lower()
-	return text + (" · restart" if Settings.look != Settings.look_now else "")
-
-
-func _shake_text() -> String:
-	return "Camera shake on" if FeelCamera.shake_on else "Camera shake off"
-
-
-func _percent(value: float) -> String:
-	return str(roundi(value * 100.0))
-
-
-func _on_sensitivity(value: float) -> String:
-	Settings.sensitivity = value
-	return "%.2f" % value
+# Only the main tab shows them.
+func _on_addresses_changed() -> void:
+	if visible and is_instance_valid(_page) and _tab == MAIN:
+		_show_tab(MAIN)
 
 
 func _resume() -> void:
@@ -214,33 +149,3 @@ func _local_player() -> Player:
 		if (node as Player).player_hud != null:
 			return node as Player
 	return null
-
-
-func _add_address(column: VBoxContainer, kind: String, address: String, unit: float) -> void:
-	column.add_child(MenuKit.label(kind, unit))
-	var shown := address
-	if address.is_empty():
-		shown = "···" if addresses.internet == HostAddress.Internet.ASKING else "Unavailable"
-	var button := MenuKit.button(shown, unit)
-	button.disabled = address.is_empty()
-	button.pressed.connect(_copy.bind(button, address))
-	column.add_child(button)
-
-
-func _copy(button: Button, address: String) -> void:
-	DisplayServer.clipboard_set(address)
-	button.text = "COPIED"
-	await get_tree().create_timer(COPIED_TIME).timeout
-	if is_instance_valid(button):
-		button.text = address
-
-
-# Side by side, so a host with many addresses still has it all on screen.
-func _add_pair(column: VBoxContainer, left: Button, right: Button, unit: float) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", roundi(GAP * unit))
-	column.add_child(row)
-	for button: Button in [left, right]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.x = roundf(HALF * unit)
-		row.add_child(button)

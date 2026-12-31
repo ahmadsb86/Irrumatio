@@ -12,6 +12,10 @@ const PAD := 14.0
 ## A slider row's name and number, so the sliders line up.
 const NAME_WIDTH := 92.0
 const NUMBER_WIDTH := 34.0
+## Between two buttons on one line.
+const GAP := 10.0
+const TAB_LINE := 2.0
+const SCROLL_BAR := 3.0
 const FIELD_BG := Color(0.0, 0.0, 0.0, 0.32)
 const HOVER_BG := Color(1.0, 1.0, 1.0, 0.08)
 
@@ -135,3 +139,75 @@ static func slider_row(
 			GameSound.press("ui_slider")
 	)
 	return row
+
+
+## A name and a control beside it, lined up with the sliders.
+static func named_row(text: String, control: Control, unit: float) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(12.0 * unit))
+	var title := label(text, unit)
+	title.custom_minimum_size.x = roundf(NAME_WIDTH * unit)
+	row.add_child(title)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
+	return row
+
+
+## Two buttons on one line, equally wide.
+static func pair(left: Button, right: Button, unit: float) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(GAP * unit))
+	for each: Button in [left, right]:
+		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(each)
+	return row
+
+
+## Names over a thin line, mint under the open one; `picked` is called with the name.
+static func tab_bar(names: Array[String], open: String, unit: float, picked: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	var group := ButtonGroup.new()
+	for tab in names:
+		var out := button(tab, unit)
+		out.toggle_mode = true
+		out.button_group = group
+		out.button_pressed = tab == open
+		out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		out.add_theme_font_size_override("font_size", roundi(SMALL_SIZE * unit))
+		out.add_theme_color_override("font_color", HudStyle.TEXT_DIM)
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			out.add_theme_stylebox_override(state, _tab_line("pressed" in state, unit))
+		out.pressed.connect(picked.bind(tab))
+		row.add_child(out)
+	return row
+
+
+static func _tab_line(open: bool, unit: float) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color.TRANSPARENT
+	box.border_color = HudStyle.ACCENT if open else HudStyle.PANEL_BORDER
+	box.border_width_bottom = maxi(1, roundi((TAB_LINE if open else 1.0) * unit))
+	return box
+
+
+## Holds a tab's rows; a thin bar appears when there are more than fit.
+static func page(height: float, unit: float) -> ScrollContainer:
+	var out := ScrollContainer.new()
+	out.custom_minimum_size.y = roundf(height * unit)
+	out.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var bar := out.get_v_scroll_bar()
+	var knob := StyleBoxFlat.new()
+	knob.bg_color = HudStyle.PANEL_BORDER
+	knob.content_margin_left = roundf(SCROLL_BAR * unit)
+	var lit := knob.duplicate() as StyleBoxFlat
+	lit.bg_color = HudStyle.ACCENT
+	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	bar.add_theme_stylebox_override("grabber", knob)
+	for state: String in ["grabber_highlight", "grabber_pressed"]:
+		bar.add_theme_stylebox_override(state, lit)
+	return out
+
+
+static func percent(value: float) -> String:
+	return str(roundi(value * 100.0))

@@ -12,6 +12,8 @@ const TESTS: Array[String] = [
 	"test_knockback_and_bhops_are_named",
 	"test_stats_show_the_one_percent_low",
 	"test_frame_rate_settings",
+	"test_weapon_bob_setting",
+	"test_pause_menu_tabs",
 	"test_text_is_plain_capitals",
 ]
 
@@ -131,6 +133,33 @@ func test_frame_rate_settings() -> bool:
 	Settings.vsync = vsync
 	Settings.fps_limit = limit
 	Engine.max_fps = engine_limit
+	return true
+
+
+func test_weapon_bob_setting() -> bool:
+	const FILE := "user://test_bob.cfg"
+	var before := HandSway.bob
+	HandSway.bob = 0.0
+	Settings.save(FILE)
+	HandSway.bob = 1.0
+	Settings.load_all(FILE)
+	t.check_eq(HandSway.bob, 0.0, "a weapon that stays still is kept in the file")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	Settings.load_all()
+	HandSway.bob = before
+	return true
+
+
+func test_pause_menu_tabs() -> bool:
+	var menu := PauseMenu.new()
+	t.root.add_child(menu)
+	menu.open()
+	for tab: String in menu._tabs():
+		menu._show_tab(tab)
+		t.check_eq(menu._page.get_child_count(true) - 2, 1, "%s replaces the tab before it" % tab)
+		t.check(menu._page.get_child(0).get_child_count() > 0, "%s has something in it" % tab)
+	menu.close(true)
+	menu.free()
 	return true
 
 
