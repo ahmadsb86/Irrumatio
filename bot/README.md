@@ -31,3 +31,8 @@ Rewards: winning the match, a little for captures, and hints (getting nearer to 
 damage) that fade to nothing before 60% of the run. Both sides' hints cancel out.
 
 When a rule of the game changes, `sim/` changes with it, and the bot has to be trained again.
+
+## How good is it?
+
+`python -m bot.duel --run night1` plays whole matches between the finished bot and its older copies.
+The scripts stop telling good bots apart after about two hours, this does not.
