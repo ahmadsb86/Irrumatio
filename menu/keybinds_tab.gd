@@ -13,8 +13,8 @@ const ROW_GAP := 3.0
 const RESET_GAP := 10.0
 const KEY_WIDTH := 86.0
 const NAME_WIDTH := 62.0
-const TEXT_SIZE := 14.0
-const PAD := 4.0
+const TEXT_SIZE := 13.0
+const PAD := 2.0
 const WAITING := "···"
 
 var _unit: float
@@ -46,6 +46,8 @@ func _init(unit: float) -> void:
 		for action: int in actions.slice(i * rows, (i + 1) * rows):
 			column.add_child(_row(action))
 	_reset = MenuKit.button("Reset", unit)
+	_reset.custom_minimum_size.y = roundf(ROW * unit)
+	_reset.add_theme_font_size_override("font_size", roundi(TEXT_SIZE * unit))
 	_reset.pressed.connect(_on_reset)
 	add_child(_reset)
 	_show_keys()

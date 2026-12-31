@@ -116,6 +116,7 @@ func _tabs() -> Dictionary[String, Callable]:
 		MAIN: MainTab.fill.bind(addresses),
 		"Video": VideoTab.fill,
 		"Audio": AudioTab.fill,
+		"Keybinds": KeybindsTab.fill,
 	}
 
 

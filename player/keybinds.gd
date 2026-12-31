@@ -34,7 +34,7 @@ const ACTIONS: Dictionary[int, String] = {
 	KEY_Q: "Impulse",
 	KEY_E: "Smoke",
 	-MOUSE_BUTTON_WHEEL_DOWN: "Next item",
-	-MOUSE_BUTTON_WHEEL_UP: "Last item",
+	-MOUSE_BUTTON_WHEEL_UP: "Prev item",
 	KEY_C: "Shop",
 	KEY_F3: "Stats",
 }
@@ -46,9 +46,9 @@ const INPUT_ACTIONS: Dictionary[StringName, int] = {
 	&"ui_accept": KEY_SPACE,
 }
 const MOUSE_NAMES: Dictionary[int, String] = {
-	MOUSE_BUTTON_LEFT: "Left click",
-	MOUSE_BUTTON_RIGHT: "Right click",
-	MOUSE_BUTTON_MIDDLE: "Middle click",
+	MOUSE_BUTTON_LEFT: "LMB",
+	MOUSE_BUTTON_RIGHT: "RMB",
+	MOUSE_BUTTON_MIDDLE: "MMB",
 	MOUSE_BUTTON_WHEEL_UP: "Wheel up",
 	MOUSE_BUTTON_WHEEL_DOWN: "Wheel down",
 	MOUSE_BUTTON_WHEEL_LEFT: "Wheel left",
@@ -58,9 +58,6 @@ const MOUSE_NAMES: Dictionary[int, String] = {
 }
 ## For the small labels on the HUD.
 const SHORT_NAMES: Dictionary[int, String] = {
-	-MOUSE_BUTTON_LEFT: "LMB",
-	-MOUSE_BUTTON_RIGHT: "RMB",
-	-MOUSE_BUTTON_MIDDLE: "MMB",
 	-MOUSE_BUTTON_WHEEL_UP: "WHL",
 	-MOUSE_BUTTON_WHEEL_DOWN: "WHL",
 	-MOUSE_BUTTON_WHEEL_LEFT: "WHL",
