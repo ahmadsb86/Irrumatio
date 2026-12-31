@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot</title>
+<style>
+@font-face { font-family: Sofia; src: url(/font.ttf); font-weight: 1 1000; }
+:root { --accent: #73e0b8; --danger: #ff4757; --text: #edf0eb; --dim: rgba(237,240,235,.62); --line: rgba(255,255,255,.22); --faint: rgba(255,255,255,.09); --plate: #0d0817; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #2a1f33; color: var(--text); font: 400 14px/1.25 Sofia, sans-serif; text-transform: uppercase; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 14px; }
+.pick { display: flex; border: 1px solid var(--line); background: #000a; }
+button { font: inherit; font-weight: 600; text-transform: inherit; letter-spacing: .05em; color: var(--dim); background: none; border: 0; padding: 7px 14px; cursor: pointer; }
+button:hover { color: var(--text); }
+button[aria-pressed=true] { background: var(--accent); color: #10241d; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+#score { font-size: 26px; font-weight: 600; margin-left: auto; display: flex; gap: 12px; align-items: baseline; }
+#score b { font-weight: 600; } #mine { color: var(--accent); } #theirs { color: var(--danger); } #clock { font-size: 15px; color: var(--dim); }
+main { display: grid; grid-template-columns: minmax(420px, 5fr) minmax(480px, 6fr); gap: 12px; padding: 0 14px 14px; align-items: start; }
+@media (max-width: 1050px) { main { grid-template-columns: minmax(0, 1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: #0b0710d9; border: 1px solid var(--line); padding: 10px 12px; min-width: 0; }
+h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; color: var(--dim); margin: 0 0 7px; }
+#mapbox { position: relative; background: #0b0710d9; border: 1px solid var(--line); aspect-ratio: 462 / 275; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#word { position: absolute; inset: 0; display: grid; place-content: center; font-size: 26px; font-weight: 600; background: #0b0710cc; }
+#word[hidden], #stack[hidden] { display: none; }
+#stack { position: absolute; pointer-events: none; background: #0b0710f2; border: 1px solid var(--line); padding: 5px 8px; display: grid; gap: 3px; font-size: 13px; white-space: nowrap; z-index: 2; }
+#stack div { display: flex; gap: 7px; align-items: center; } #stack i { width: 12px; height: 12px; }
+#out { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 14px 18px; }
+@media (max-width: 560px) { #out { grid-template-columns: 1fr 1fr; } .uses { grid-column: 1 / -1; } main { grid-template-columns: minmax(0,1fr); } }
+canvas.small { display: block; width: 100%; }
+.bar { position: relative; display: flex; justify-content: space-between; padding: 1px 6px; font-size: 13px; margin-bottom: 2px; background: var(--faint); overflow: hidden; }
+.bar::before { content: ""; position: absolute; inset: 0; background: #7f45d9; transform: scaleX(var(--v, 0)); transform-origin: left; }
+.bar span { position: relative; } .bar.on::before { background: var(--accent); } .bar.on { color: #fff; box-shadow: inset 0 0 0 1px var(--accent); }
+.bar.on span { mix-blend-mode: normal; font-weight: 600; } .bar.no { opacity: .3; }
+.uses > div { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+#pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; } #pad div { aspect-ratio: 1.5; display: grid; place-content: center; font-size: 13px; background: var(--faint); }
+#pad .on { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600; }
+#rows { columns: 3 190px; column-gap: 18px; }
+.group { break-inside: avoid; margin-bottom: 11px; } .group.long { break-inside: auto; }
+.row { display: grid; grid-template-columns: 1fr 46px 38px; gap: 6px; align-items: center; font-size: 12.5px; line-height: 15px; color: var(--dim); }
+.row.live { color: var(--text); } .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row output { text-align: right; }
+.row i { position: relative; height: 7px; background: linear-gradient(90deg, transparent 49%, var(--line) 49% 51%, transparent 51%), var(--faint); }
+.row i::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; background: var(--c, var(--accent)); transform: scaleX(var(--v, 0)); transform-origin: left; }
+.maps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; } .maps.three { grid-template-columns: repeat(3, 1fr); }
+figure { margin: 0; min-width: 0; } figcaption { font-size: 12px; color: var(--dim); margin-top: 3px; }
+#tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+</style>
+<header>
+  <div class="pick" id="mode" role="group" aria-label="Mode"><button data-v="watch">Watch</button><button data-v="play">Play it</button></div>
+  <div class="pick" id="speed" role="group" aria-label="Speed"><button data-v="0">Pause</button><button data-v="1">1x</button><button data-v="2">2x</button><button data-v="4">4x</button></div>
+  <div class="pick" id="who" role="group" aria-label="Whose view"><button data-v="0">Left bot</button><button data-v="1">Right bot</button></div>
+  <div id="score"><span id="clock"></span><b id="mine">0</b><b id="theirs">0</b></div>
+</header>
+<main>
+  <div class="side">
+    <div id="mapbox"><canvas id="map"></canvas><div id="stack" hidden></div><div id="word">Loading</div></div>
+    <section class="panel"><h2>What it does next</h2><div id="out">
+      <div><h2>Move</h2><div id="pad"></div><h2 style="margin-top:10px">Jump</h2><div id="jump"></div><h2 style="margin-top:10px">Capture</h2><div id="capture"></div></div>
+      <div><h2>Turn</h2><canvas class="small" id="turn"></canvas><h2 style="margin-top:10px">Look up or down</h2><canvas class="small" id="look"></canvas></div>
+      <div class="uses"><h2>Use</h2><div id="uses"></div></div>
+    </div></section>
+    <div class="two">
+      <section class="panel"><h2>Where it thinks the other one is</h2><canvas class="small" id="guess"></canvas></section>
+      <section class="panel"><h2>What it thinks they hold</h2><div id="holds"></div></section>
+    </div>
+    <section class="panel"><h2>Its memory</h2><canvas class="small" id="memory"></canvas></section>
+    <section class="panel"><div id="tables"></div></section>
+  </div>
+  <div class="side">
+    <section class="panel"><h2>Builds around it, by height</h2><div class="maps" id="near"></div></section>
+    <section class="panel"><h2>The whole arena, roughly</h2><div class="maps three" id="far"></div></section>
+    <section class="panel"><div id="rows"></div></section>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SHADES = [[.32,.16,.6],[.5,.27,.85],[.69,.43,1],[.83,.65,1]].map(c => `rgb(${c.map(v => Math.round(v * 255))})`);
+const ACCENT = "#73e0b8", DANGER = "#ff4757", PLATE = "#0d0817";
+// The minimap's own numbers (player/hud/minimap.gd, minimap_marks.gd).
+const PANEL = [462, 275], PADDING = 6, ROOM = [450, 263], EDGE = 1, ZOOM_SPEED = 6, BEAM_REACH = 3.5;
+const MINTS = [[5,-5],[18,5],[9,6],[14,-6]], ARENA = [-.5, -6.5, 23.5, 6.5];
+const ARROW = [[9.5,0],[-6.5,-6.5],[-3,0],[-6.5,6.5]], FLAG = 22, FLAG_REACH = 14;
+const CLOTH = [[-.22,.42],[.32,.42],[.19,.225],[.32,.03],[-.22,.03]], POLE_TOP = [-.24,.44], POLE_FOOT = [-.24,-.4];
+const AXES = [[1,0],[-1,0],[0,1],[0,-1]];
+let W, now = null, before = null, cameAt = 0, gap = 1 / 15, side = 0, zoom = 1, view = null, target = null, tiles = [], columns = new Map(), mouse = null;
+
+// --- the board: every block is kept, the map draws the topmost of each column ---
+function readBoard(pieces) {
+  columns = new Map();
+  for (const p of pieces) {
+    const [x, y, z] = p;
+    if (y === -1 && MINTS.some(m => m[0] === x && m[1] === z)) continue;  // the mints' own floors
+    const key = x + "," + z;
+    if (!columns.has(key)) columns.set(key, []);
+    columns.get(key).push(p);
+  }
+  tiles = [];
+  const b = [...ARENA];
+  for (const stack of columns.values()) {
+    stack.sort((a, c) => c[1] - a[1]);
+    const [x, y, z, kind, dir] = stack[0];
+    b[0] = Math.min(b[0], x - .5); b[1] = Math.min(b[1], z - .5); b[2] = Math.max(b[2], x + .5); b[3] = Math.max(b[3], z + .5);
+    if (kind === 2) {
+      const [ux, uz] = AXES[dir];
+      for (const s of [-1, 1]) {
+        const w = 1 - Math.abs(ux) * .5, h = 1 - Math.abs(uz) * .5, mx = x + s * ux * .25, mz = z + s * uz * .25;
+        tiles.push([mx - w / 2, mz - h / 2, mx + w / 2, mz + h / 2, level(s < 0 ? y - 1 : y)]);
+      }
+    } else tiles.push([x - .5, z - .5, x + .5, z + .5, level(y)]);
+  }
+  target = [b[0] - EDGE, b[1] - EDGE, b[2] + EDGE, b[3] + EDGE];
+  if (!view) view = [...target];
+}
+const level = y => Math.max(0, Math.min(3, Math.round(y + 1)));
+
+const map = $("map"), g = map.getContext("2d");
+let last = 0, place = null;
+function draw(t) {
+  requestAnimationFrame(draw);
+  const dt = Math.min((t - last) / 1000, .1); last = t;
+  if (!now || !now.at || !view) return;
+  const k = map.clientWidth / PANEL[0], dpr = devicePixelRatio || 1, S = k * dpr;
+  const wide = Math.round(map.clientWidth * dpr), high = Math.round(map.clientHeight * dpr);
+  if (map.width !== wide || map.height !== high) { map.width = wide; map.height = high; }
+  const share = 1 - Math.exp(-ZOOM_SPEED * dt);
+  view = view.map((v, i) => v + (target[i] - v) * share);
+  const size = [view[2] - view[0], view[3] - view[1]];
+  const ppm = Math.min(ROOM[0] / (size[0] / zoom), ROOM[1] / (size[1] / zoom));
+  const turn = side ? -1 : 1, s = Math.min((performance.now() - cameAt) / 1000 / gap, 1);
+  const at = [0, 1].map(p => glide(p, s));
+  const mid = [(view[0] + view[2]) / 2, (view[1] + view[3]) / 2], c = [0, 1].map(i => {
+    const reach = Math.max((size[i] - ROOM[i] / ppm) / 2, 0);
+    return Math.max(mid[i] - reach, Math.min(mid[i] + reach, at[side][i]));
+  });
+  const px = (x, z) => [Math.floor((PANEL[0] / 2 + (x - c[0]) * ppm * turn) * S + .5), Math.floor((PANEL[1] / 2 + (z - c[1]) * ppm * turn) * S + .5)];
+  const free = (x, z) => [PANEL[0] / 2 + (x - c[0]) * ppm * turn, PANEL[1] / 2 + (z - c[1]) * ppm * turn];
+  place = { px: free, inv: (x, y) => [(x - PANEL[0] / 2) / (ppm * turn) + c[0], (y - PANEL[1] / 2) / (ppm * turn) + c[1]], k };
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, wide, high);
+  g.save();
+  g.beginPath(); g.rect(PADDING * S, PADDING * S, ROOM[0] * S, ROOM[1] * S); g.clip();
+  for (const q of tiles) {
+    const a = px(q[0], q[1]), b = px(q[2], q[3]);
+    g.fillStyle = SHADES[q[4]];
+    g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  }
+  const color = who => who - 1 === side ? ACCENT : DANGER;
+  for (const [i, j] of now.links) {
+    const p = now.teleports[i], q = now.teleports[j];
+    beam(px(p[0], p[2]), px(q[0], q[2]), color(p[4]), BEAM_REACH * S, t / 1000);
+  }
+  for (const p of now.teleports) {
+    const a = px(p[0] - .5, p[2] - .5), b = px(p[0] + .5, p[2] + .5);
+    sign(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), p[3], color(p[4]));
+  }
+  g.restore();
+  g.setTransform(S, 0, 0, S, 0, 0);
+  for (const f of [0, 1]) {
+    let q = now.flag_state[f] === 1 ? at[1 - f] : [now.flags[f][0], now.flags[f][2]];
+    q = free(q[0], q[1]);
+    flag(Math.max(PADDING, Math.min(PANEL[0] - PADDING - FLAG_REACH, q[0])), Math.max(PADDING + FLAG, Math.min(PANEL[1] - PADDING, q[1])), f === side ? ACCENT : DANGER);
+  }
+  // The other one: where it is, or, for a bot that plays you, where the bot last saw you.
+  const foe = 1 - side, blind = now.mode === "play" && !now.seen[side] && now.flag_state[side] !== 1;
+  if (now.mode === "play") at[foe] = now.seen[side] || now.flag_state[side] === 1 ? at[foe] : [now.last[side][0], now.last[side][2], at[foe][2]];
+  g.globalAlpha = blind ? .45 : 1;
+  arrow(free(at[foe][0], at[foe][1]), at[foe][2], turn, DANGER);
+  g.globalAlpha = 1;
+  arrow(free(at[side][0], at[side][1]), at[side][2], turn, "#fff");
+  hover();
+}
+function glide(p, s) {
+  const b = now.at[p], a = before && before.at ? before.at[p] : b;
+  const jump = Math.hypot(a[0] - b[0], a[2] - b[2]) > 1.2;
+  let turned = now.yaw[p] - (before && before.yaw ? before.yaw[p] : now.yaw[p]);
+  turned = Math.atan2(Math.sin(turned), Math.cos(turned));
+  const r = jump ? 1 : s;
+  return [a[0] + (b[0] - a[0]) * r, a[2] + (b[2] - a[2]) * r, now.yaw[p] - turned * (1 - r)];
+}
+function beam(a, b, color, reach, time) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!l) return;
+  g.save();
+  g.translate(a[0], a[1]); g.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+  const grad = g.createLinearGradient(0, -reach, 0, reach), breath = .85 + .15 * Math.sin(time * 4), rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  for (let i = 0; i <= 20; i++) {
+    const off = Math.abs(i / 10 - 1), e = Math.max(0, Math.min(1, (off - .15) / .3)), core = 1 - e * e * (3 - 2 * e);
+    const alpha = Math.max(Math.pow(1 - off, 1.5) * .55 * breath, core);
+    grad.addColorStop(i / 20, `rgba(${rgb.map(v => Math.round(v + (255 - v) * core * .3))},${alpha})`);
+  }
+  g.fillStyle = grad; g.fillRect(0, -reach, l, reach * 2);
+  g.restore();
+}
+function sign(x, y, w, kind, color) {
+  const box = (r, f) => { g.fillStyle = f; g.fillRect(x + w * (.5 - r), y + w * (.5 - r), w * r * 2, w * r * 2); };
+  g.save(); g.beginPath(); g.rect(x, y, w, w); g.clip();
+  if (kind === 2) { box(.5, color); box(.34, PLATE); box(.13, color); }
+  else {
+    box(.5, PLATE);
+    g.translate(x + w / 2, y + w / 2);
+    if (kind === 0) g.rotate(Math.PI / 4);
+    const half = w * (kind === 0 ? .125 : .16);
+    g.fillStyle = color; g.fillRect(-w, -half, w * 2, half * 2); g.fillRect(-half, -w, half * 2, w * 2);
+  }
+  g.restore();
+}
+function flag(x, y, color) {
+  const o = [x - POLE_FOOT[0] * FLAG, y + POLE_FOOT[1] * FLAG], p = q => [o[0] + q[0] * FLAG, o[1] - q[1] * FLAG];
+  g.beginPath(); CLOTH.forEach((q, i) => g[i ? "lineTo" : "moveTo"](...p(q))); g.closePath(); g.fillStyle = color; g.fill();
+  g.beginPath(); g.moveTo(...p(POLE_TOP)); g.lineTo(x, y); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
+}
+function arrow(spot, yaw, turn, color) {
+  g.save();
+  g.translate(Math.max(PADDING, Math.min(PANEL[0] - PADDING, spot[0])), Math.max(PADDING, Math.min(PANEL[1] - PADDING, spot[1])));
+  g.rotate(Math.atan2(-Math.cos(yaw) * turn, -Math.sin(yaw) * turn));
+  for (const [grow, fill] of [[1.5, PLATE], [1, color]]) {
+    g.beginPath(); ARROW.forEach((q, i) => g[i ? "lineTo" : "moveTo"](q[0] * grow, q[1] * grow)); g.closePath(); g.fillStyle = fill; g.fill();
+  }
+  g.restore();
+}
+// Pointing at a tile lists every block stacked there.
+function hover() {
+  const box = $("stack");
+  if (!mouse || !place) { box.hidden = true; return; }
+  const [x, z] = place.inv(mouse[0] / place.k, mouse[1] / place.k).map(Math.round), stack = columns.get(x + "," + z);
+  if (!stack) { box.hidden = true; return; }
+  const who = o => o === 0 ? "" : o - 1 === side ? "its own" : "theirs";
+  const html = stack.map(p => `<div><i style="background:${SHADES[level(p[1])]}"></i>${level(p[1]) + 1} ${p[3] === 2 ? "ramp" : "floor"} ${who(p[5])}${p[6] ? " damaged" : ""}</div>`).join("");
+  if (box.innerHTML !== html) box.innerHTML = html;
+  box.hidden = false;
+  const r = $("mapbox");
+  box.style.left = Math.min(mouse[0] + 14, r.clientWidth - box.offsetWidth - 4) + "px";
+  box.style.top = Math.min(mouse[1] + 14, r.clientHeight - box.offsetHeight - 4) + "px";
+}
+$("mapbox").addEventListener("mousemove", e => { const r = map.getBoundingClientRect(); mouse = [e.clientX - r.left, e.clientY - r.top]; });
+$("mapbox").addEventListener("mouseleave", () => { mouse = null; });
+$("mapbox").addEventListener("wheel", e => { e.preventDefault(); zoom = Math.max(1, Math.min(5, zoom * Math.exp(-e.deltaY * .0012))); }, { passive: false });
+
+// --- the brain ---
+const rowsOf = [], cellsOf = [];
+const TABLE = /^(mint|own tele|their tele|its throws|their throws|smoke clouds)/;
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function bars(box, words) { return words.map(w => { const b = el("div", "bar"), n = el("span", "", ""); b.append(el("span", "", w), n); box.append(b); return [b, n]; }); }
+function setBars(list, chance, picked, can) {
+  list.forEach(([b, n], i) => {
+    b.style.setProperty("--v", chance[i]);
+    n.textContent = Math.round(chance[i] * 100);
+    b.classList.toggle("on", i === picked); b.classList.toggle("no", !!can && !can[i]);
+  });
+}
+let pads, jump, capture, uses, holds, nearC, farC;
+function build() {
+  const groups = new Map();
+  W.names.forEach(([group, name], i) => { const key = group.replace(/^mint \d$/, "mints"); if (!groups.has(key)) groups.set(key, []); groups.get(key).push([i, group, name]); });
+  for (const [group, list] of groups) {
+    const box = el("div", "group" + (list.length > 24 ? " long" : ""));
+    box.append(el("h2", "", group));
+    if (TABLE.test(group)) {
+      const c = el("canvas", "small"), wide = group === "mints" ? 10 : group.includes("tele") ? 7 : group === "smoke clouds" ? 5 : 12;
+      const spots = [];  // throws: the bat has 12 numbers, a grenade 9
+      let x = 0, y = 0, front = null;
+      for (const [i, g0, name] of list) {
+        const start = group === "mints" ? g0 : name.split(" ")[0];
+        if (front !== null && start !== front) { x = 0; y++; }
+        front = start; spots.push([i, x++, y, g0 === group ? name : g0 + " " + name]);
+      }
+      c.height = (y + 1) * 14; c.width = wide * 14; c.style.imageRendering = "pixelated";
+      c.addEventListener("mousemove", e => {
+        const cx = Math.floor(e.offsetX / c.clientWidth * wide), cy = Math.floor(e.offsetY / c.clientHeight * (y + 1)), s = spots.find(q => q[1] === cx && q[2] === cy);
+        const b = now && now.brains && now.brains[side];
+        c.title = s && b ? `${s[3]}: ${b.vec[s[0]]}` : "";
+      });
+      box.append(c); cellsOf.push([c.getContext("2d"), spots]); $("tables").append(box);
+    } else {
+      for (const [i, , name] of list) {
+        const r = el("div", "row"), bar = el("i"), n = el("output"), label = el("span", "", name);
+        label.title = name; r.append(label, bar, n); box.append(r); rowsOf.push([i, r, bar, n, null]);
+      }
+      $("rows").append(box);
+    }
+  }
+  const order = [5, 1, 6, 3, 0, 4, 7, 2, 8], signs = ["•", "↑", "↓", "←", "→", "↖", "↗", "↙", "↘"];
+  pads = []; for (const i of order) { const d = el("div", "", signs[i]); d.title = W.moves[i]; $("pad").append(d); pads[i] = d; }
+  jump = bars($("jump"), W.jump); capture = bars($("capture"), W.capture); uses = bars($("uses"), W.uses); holds = bars($("holds"), W.items);
+  const maps = (box, words) => words.map(w => { const f = el("figure"), c = el("canvas", "small"); f.append(c, el("figcaption", "", w)); $(box).append(f); return c; });
+  nearC = maps("near", ["1", "2", "3", "4", "5"]);
+  farC = maps("far", ["Its own", "Everyone else's", "How high"]);
+}
+const heat = v => `rgba(${v < 0 ? "255,71,87" : "115,224,184"},${Math.min(1, Math.abs(v))})`;
+function fit(c, w, h) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); return x; }
+function brain(b) {
+  for (const row of rowsOf) {
+    const v = b.vec[row[0]];
+    if (v === row[4]) continue;
+    row[4] = v;
+    row[1].classList.toggle("live", v !== 0);
+    row[2].style.setProperty("--v", Math.max(-1, Math.min(1, v))); row[2].style.setProperty("--c", v < 0 ? DANGER : ACCENT);
+    row[3].textContent = v.toFixed(2);
+  }
+  for (const [x, spots] of cellsOf) {
+    x.clearRect(0, 0, x.canvas.width, x.canvas.height);
+    for (const [i, cx, cy] of spots) { x.fillStyle = "rgba(255,255,255,.07)"; x.fillRect(cx * 14, cy * 14, 13, 13); x.fillStyle = heat(b.vec[i]); x.fillRect(cx * 14, cy * 14, 13, 13); }
+  }
+  // The 9 x 9 cells around it on each level: whose, floor or ramp (its high side is bright), damaged.
+  nearC.forEach((c, y) => {
+    const x = fit(c, 180, 180);
+    for (let i = 0; i < 81; i++) {
+      const code = b.near[y * 81 + i], cx = i % 9 * 20, cy = Math.floor(i / 9) * 20;
+      x.fillStyle = "rgba(255,255,255,.06)"; x.fillRect(cx, cy, 19, 19);
+      if (!code) continue;
+      const kind = (code - 1) % 5, owner = Math.floor((code - 1) % 15 / 5), hurt = code > 15;
+      x.fillStyle = ["#b9b2c4", ACCENT, DANGER][owner]; x.globalAlpha = hurt ? .5 : 1;
+      if (!kind) x.fillRect(cx, cy, 19, 19);
+      else {
+        const [ux, uz] = AXES[kind - 1];
+        x.globalAlpha *= .4; x.fillRect(cx, cy, 19, 19); x.globalAlpha = hurt ? .5 : 1;
+        x.fillRect(cx + (ux > 0 ? 10 : 0), cy + (uz > 0 ? 10 : 0), ux ? 9 : 19, uz ? 9 : 19);
+      }
+      x.globalAlpha = 1;
+    }
+    x.strokeStyle = "#fff"; x.lineWidth = 2; x.strokeRect(80, 80, 19, 19);
+  });
+  farC.forEach((c, part) => {
+    const x = fit(c, 160, 120);
+    for (let i = 0; i < 192; i++) {
+      const v = b.far[i * 3 + part], cx = i % 16 * 10, cy = Math.floor(i / 16) * 10;
+      x.fillStyle = "rgba(255,255,255,.06)"; x.fillRect(cx, cy, 9, 9);
+      if (!v) continue;
+      x.fillStyle = part === 2 ? SHADES[Math.min(v, 4) - 1] : [ACCENT, DANGER][part]; x.globalAlpha = part === 2 ? 1 : Math.min(1, .3 + v * .12); x.fillRect(cx, cy, 9, 9); x.globalAlpha = 1;
+    }
+  });
+  const m = fit($("memory"), 128 * 6, 4 * 12);
+  b.memory.forEach((v, i) => { m.fillStyle = heat(v); m.fillRect(i % 128 * 6, Math.floor(i / 128) * 12, 5, 11); });
+  // Out.
+  pads.forEach((d, i) => { d.style.background = `rgba(127,69,217,${.08 + b.chance[0][i] * .92})`; d.classList.toggle("on", b.act[0] === i); d.title = `${W.moves[i]} ${Math.round(b.chance[0][i] * 100)}`; });
+  setBars(jump, b.chance[1], b.act[1]); setBars(capture, b.chance[2], b.act[2], [1, b.mask[22]]); setBars(uses, b.chance[3], b.act[3], b.mask);
+  turnDial(b); lookDial(b);
+  setBars(holds, b.guess[2], b.guess[2].indexOf(Math.max(...b.guess[2])));
+  const q = fit($("guess"), 32 * 10, 24 * 10), top = Math.max(...b.guess[0]) * Math.max(...b.guess[1]);
+  for (let z = 0; z < 24; z++) for (let x = 0; x < 32; x++) {
+    q.fillStyle = "rgba(255,255,255,.05)"; q.fillRect(x * 10, z * 10, 9, 9);
+    q.fillStyle = `rgba(255,71,87,${b.guess[0][x] * b.guess[1][z] / top})`; q.fillRect(x * 10, z * 10, 9, 9);
+  }
+  for (const [x, c] of [[4, ACCENT], [27, DANGER]]) { q.strokeStyle = c; q.lineWidth = 1.5; q.strokeRect(x * 10, 120, 9, 9); }  // the spawns
+}
+function turnDial(b) {
+  const x = fit($("turn"), 300, 300), p = b.chance[4];
+  x.translate(150, 150);
+  x.strokeStyle = "rgba(255,255,255,.2)"; x.beginPath(); x.arc(0, 0, 45, 0, 7); x.stroke();
+  // Turns from where it looks (up); the four that face along the arena sit on the outer ring.
+  const ray = (deg, v, on, from) => {
+    const a = -Math.PI / 2 - deg * Math.PI / 180;
+    x.strokeStyle = on ? ACCENT : "#9a63ee"; x.lineWidth = on ? 9 : 6; x.beginPath();
+    x.moveTo(Math.cos(a) * from, Math.sin(a) * from); x.lineTo(Math.cos(a) * (from + 4 + v * 70), Math.sin(a) * (from + 4 + v * 70)); x.stroke();
+  };
+  const spread = d => Math.sign(d) * Math.pow(Math.abs(d) / 180, .6) * 180;  // small turns apart from each other
+  for (let i = 0; i < 20; i++) if (i !== b.act[4]) ray(spread(W.yaws[i]), p[i], false, 47);
+  const words = ["Ahead", "Back", "+", "−"], to = [[0, -128], [0, 142], [128, 5], [-128, 5]];
+  x.font = "600 17px Sofia"; x.textAlign = "center";
+  for (let i = 0; i < 4; i++) { x.fillStyle = b.act[4] === 20 + i ? ACCENT : `rgba(237,240,235,${.35 + p[20 + i] * .65})`; x.fillText((words[i] + " " + Math.round(p[20 + i] * 100)).toUpperCase(), ...to[i]); }
+  x.fillStyle = "#fff"; x.beginPath(); x.moveTo(0, -18); x.lineTo(12, 13); x.lineTo(0, 6); x.lineTo(-12, 13); x.fill();
+  if (b.act[4] < 20) ray(spread(W.yaws[b.act[4]]), p[b.act[4]], true, 47);
+}
+function lookDial(b) {
+  const x = fit($("look"), 300, 170), p = b.chance[5];
+  x.translate(30, 85);
+  p.forEach((v, i) => {
+    const a = -W.pitches[i] * Math.PI / 180, on = i === b.act[5];
+    x.strokeStyle = on ? ACCENT : "#9a63ee"; x.lineWidth = on ? 6 : 4; x.beginPath(); x.moveTo(Math.cos(a) * 22, Math.sin(a) * 22); x.lineTo(Math.cos(a) * (28 + v * 210), Math.sin(a) * (28 + v * 210)); x.stroke();
+  });
+  x.fillStyle = "#fff"; x.beginPath(); x.arc(0, 0, 9, 0, 7); x.fill();
+}
+
+// --- news from the bot ---
+function press(id, v) { for (const b of $(id).children) b.setAttribute("aria-pressed", String(b.dataset.v === String(v))); }
+const order = o => fetch("/do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
+$("mode").onclick = e => { if (e.target.dataset.v) order({ mode: e.target.dataset.v }); };
+$("speed").onclick = e => { if (e.target.dataset.v) order({ speed: +e.target.dataset.v }).then(() => press("speed", e.target.dataset.v)); };
+$("who").onclick = e => { if (e.target.dataset.v) { side = +e.target.dataset.v; press("who", side); show(); } };
+let mode = "";
+function show() {
+  if (now.brains && now.brains[side]) brain(now.brains[side]);
+  if (now.points) { $("mine").textContent = now.points[side]; $("theirs").textContent = now.points[1 - side]; const s = Math.floor(now.time); $("clock").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+}
+function news(f) {
+  $("word").hidden = f.mode !== "wait"; $("word").textContent = f.word || "Loading";
+  if (f.mode !== mode) {
+    mode = f.mode;
+    if (mode !== "wait") press("mode", mode);
+    $("speed").hidden = $("who").hidden = mode !== "watch";
+    $("speed").style.display = $("who").style.display = mode === "watch" ? "" : "none";
+    if (mode === "play") side = f.p;
+    press("who", side); before = null; view = null;
+  }
+  if (f.pieces) readBoard(f.pieces);
+  if (f.mode === "wait") return;
+  if (!view && target) view = [...target];
+  before = now; now = f;
+  const t = performance.now(); gap = Math.max(.02, Math.min(.2, f.mode === "watch" && f.speed ? 11 / 165 / f.speed : 11 / 165)); cameAt = t;
+  press("speed", f.speed);
+  if (!document.hidden) show();
+}
+fetch("/words").then(r => r.json()).then(w => {
+  W = w; build(); requestAnimationFrame(draw);
+  const live = new EventSource("/live");
+  live.onmessage = e => news(JSON.parse(e.data));
+  live.onerror = () => { $("word").hidden = false; $("word").textContent = "Bot is off"; };
+});
+</script>
+</html>

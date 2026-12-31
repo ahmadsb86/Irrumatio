@@ -36,3 +36,18 @@ When a rule of the game changes, `sim/` changes with it, and the bot has to be t
 
 `python -m bot.duel --run night1` plays whole matches between the finished bot and its older copies.
 The scripts stop telling good bots apart after about two hours, this does not.
+
+## Watching it and playing it
+
+Double-click `bot.cmd`, or `python -m bot.show`. It plays with `brains/night1.pt`.
+
+| File | What it does |
+| --- | --- |
+| `show.py` | the local server: bot against itself, or against a person, sent to the page 15 times a second |
+| `page.html` | the arena as the minimap draws it (all blocks are sent, point at a tile to see its stack), inputs, choices |
+| `live.py` | one bot choosing live, with its memory; puts a real game's state into the sim's arrays, so it sees through the code it was trained with |
+| `play.py` | starts the person's game and the bot's own, and talks to `bot_player/` over a local socket |
+| `names.py` | what each of the 340 numbers is, in the order of `bot_obs.cpp` |
+| `check_game.py` | two bots in the real game, unseen |
+
+While you play, the red arrow is where the bot last saw you (faded when it can't see you), not where you are.

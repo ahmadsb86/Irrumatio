@@ -175,6 +175,10 @@ expensive kind of bug in this project, so:
   the game's exact rules, for training bots. `python -m sim.bench` measures its speed.
 - Learning bot (`bot/`, `sim/cpp/bot/`): `tools/train_bot.ps1 -Run NAME -Hours 8` trains it by self-play in
   the compiled sim and goes on where it stopped; saves in `runs/bot/NAME`. See `bot/README.md`.
+- Watch the bot, or play against it: double-click `bot.cmd` (or `python -m bot.show`). A web page on this PC
+  only: WATCH is the bot against itself in the compiled sim, PLAY IT opens a real game it joins. The page
+  shows the arena like the minimap, all the bot takes in and what it chooses.
+  `python -m bot.check_game` lets two bots play the real game unseen.
 - Headless sim round trip: `python -m sim.roundtrip` plays clips of every part of a match
   in the compiled sim and the real game and compares every tick. See `sim/README.md`. A change to
   movement, building, combat, health or scoring rules needs the same change in
@@ -379,6 +383,9 @@ tests/match_bench.gd           MatchBench (+ match_bench_mark.gd): frame rate in
 tests/same_answer_tests.gd     The faster ways give the same answers as the plain ones
 tests/hitch_test.gd            HitchTest: the lag test's steps (--hitch-test), run by tools/hitch_test.ps1
 tools/verify.ps1               Runs every check; tools/run_host_client.ps1 host + client
+bot_player/bot_player.gd       BotPlayer (--bot=PORT): presses the learned bot's keys in a game that joined like anyone's, no RPC
+bot_player/bot_senses.gd       BotSenses: what that machine knows of the match, as plain data for bot/live.py
+bot/                           The learned bot: training, the web page (show.py, page.html), playing the real game (play.py)
 replay/                        Dev-only replay (--replay=CLIP --replay-out=OUT): scripted inputs for both
                                players in one offline process (owns both), per-tick state recording
 replay/replay_clock.gd         ReplayClock: milliseconds for the rules; counts ticks in a replay
@@ -680,8 +687,9 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   until the next match; a third player shares the client's spawn end. Someone joining a
   running match sees the starting build price until the next one (the server still charges
   the real price): sending them the clock needs a networking change.
-- There is no bot in the game yet. The old ones (`ai/`, `rl/`) and the old PyTorch sim were for an older
-  game and were removed on 2026-12-31 (Haiqa). The new one (`bot/`) so far only plays in the compiled sim.
+- The bot (`bot/`) is not in the menu or the exported game: it needs Python and this repo. It joins as an
+  ordinary second player in a game of its own (`bot_player/`), so it needs no networking code. It can't see
+  that an opponent is charging a throw, as no other player is told. The older bots were removed on 2026-12-31.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
   doesn't stop melee targeting, so the hit-box corners still turn red at an
   opponent inside a cloud.
