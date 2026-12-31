@@ -313,7 +313,7 @@ class Trainer:
             for c in torch.arange(len(pick), device=D).split(768):
                 with torch.autocast("cuda", torch.bfloat16):
                     y = self.actor.think(x["vec"][:, c], x["near"][:, c], x["far"][:, c], h[:, c], x["first"][:, c])
-                    logp, ent = self.actor.judge(y, mask[:, c], act[:, c].int())
+                    logp, ent, _ = self.actor.judge(y, mask[:, c], act[:, c].int())
                 loss = -logp.mean() - 0.4 * ent.sum()  # not too sure of itself: it has more to find out
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
@@ -340,6 +340,7 @@ class Trainer:
         for g in self.opt.param_groups:
             g["lr"] = math.exp(lr) * self.s["lr_scale"] * min(1.0, (self.s["round"] + 1) / 20)
         coef = torch.tensor(self.s["coef"], device=D)
+        keep = lerp(0.004, 0.0004, f)  # a tool it once found useless stays tried now and then: it may pay off once it plays better
         adv = b["adv"]
         adv = (adv - adv.mean()) / (adv.std() + 1e-5)
         size = max(self.a.batch // T, 1)
@@ -352,7 +353,7 @@ class Trainer:
                 vec, act = x["vec"].float(), x["act"].int()
                 with torch.autocast("cuda", torch.bfloat16):
                     y = self.actor.think(vec, x["near"], x["far"], b["h"][:, c], x["first"])
-                    logp, ent = self.actor.judge(y, x["mask"], act)
+                    logp, ent, forgot = self.actor.judge(y, x["mask"], act)
                     guess = self.actor.guess(y).float()
                     v = self.critic(vec, x["other"].float(), x["near"], x["far"], b["hc"][:, c], x["first"])
                 ratio = (logp - x["logp"]).exp()
@@ -362,7 +363,7 @@ class Trainer:
                 aux = x["aux"].long()
                 where = sum(torch.nn.functional.cross_entropy(g.flatten(0, 1), aux[..., j].flatten())
                             for j, g in enumerate(guess.split([32, 24, 7], -1)))
-                loss = pi + 0.5 * value - (coef * ent).sum() + 0.03 * where
+                loss = pi + 0.5 * value - (coef * ent).sum() + 0.03 * where + keep * forgot
                 self.opt.zero_grad(set_to_none=True)
                 loss.backward()
                 norm = torch.nn.utils.clip_grad_norm_(self.actor.parameters(), 0.5)
@@ -377,7 +378,7 @@ class Trainer:
                     continue
                 self.opt.step()
                 n += 1
-                for k, z in (("pi", pi), ("value", value), ("where", where), ("kl", kl), ("ent", ent), ("norm", norm)):
+                for k, z in (("pi", pi), ("value", value), ("where", where), ("forgot", forgot), ("kl", kl), ("ent", ent), ("norm", norm)):
                     sums[k] = sums.get(k, 0) + z.detach()
                 if float(kl) > 0.04:
                     stop = True

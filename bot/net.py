@@ -125,13 +125,17 @@ class Actor(nn.Module):
         return torch.stack(acts, -1), logp + chosen(l, acts[-1])
 
     def judge(self, y, mask, act):
-        """Log probability of choices made and each head's entropy (share of the most it can be)."""
+        """Log probability of choices made and each head's entropy (share of the most it can be),
+        and how forgotten its tools are: the mean -log chance of every use it could make."""
         logits = self.body_logits(y, mask)
         logits.append(self.aim_logits(y, act[..., 3])[0])
         logits.append(self.aim_logits(y, act[..., 3], act[..., 4]))
         logp, ent = 0, []
         for i, l in enumerate(logits):
             lp = l.log_softmax(-1)
+            if i == 3:
+                can = l > -1e8
+                forgot = -(lp.clamp(min=-12) * can).sum(-1) / can.sum(-1)
             logp = logp + lp.gather(-1, act[..., i : i + 1].long()).squeeze(-1)
             e = -(lp.exp() * lp.clamp(min=-50)).sum(-1)
             if i in (2, 3):
@@ -141,7 +145,7 @@ class Actor(nn.Module):
             else:
                 e = e / torch.log(torch.tensor(float(l.shape[-1])))
                 ent.append((e.sum(), e.numel()))
-        return logp, torch.stack([s / max(int(n), 1) for s, n in ent])
+        return logp, torch.stack([s / max(int(n), 1) for s, n in ent]), forgot.mean()
 
 
 def pick(logits):
