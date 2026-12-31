@@ -32,15 +32,13 @@ static float read_yaw(const float* b) {
   return atan2f(z0, z2);
 }
 
-// Node3D.set_rotation: the scale is read from the basis first when it changed
-// since (get_scale), then basis = from_euler(rotation) * diag(scale).
+// Node3D.set_rotation: the scale is read from the basis first (get_scale; the body
+// was always moved since the last time), then basis = from_euler(rotation) * diag(scale).
 void set_yaw(M m, int p, float yaw) {
   float* b = m.basis(p);
-  if (b[6] != 0.0f) {
-    b[4] = sqrtf(b[0] * b[0] + 0.0f * 0.0f + b[2] * b[2]);
-    b[5] = sqrtf(b[1] * b[1] + 0.0f * 0.0f + b[3] * b[3]);
-    b[6] = 0.0f;
-  }
+  b[4] = sqrtf(b[0] * b[0] + 0.0f * 0.0f + b[2] * b[2]);
+  b[5] = sqrtf(b[1] * b[1] + 0.0f * 0.0f + b[3] * b[3]);
+  b[6] = 0.0f;  // rotation.y reads back as given until the body moves
   float c = cosf(yaw), s = sinf(yaw);
   b[0] = b[4] * c;
   b[1] = b[5] * s;
@@ -52,8 +50,8 @@ void set_yaw(M m, int p, float yaw) {
 
 void reset_yaw(M m, int p, float yaw) {
   float* b = m.basis(p);
-  b[4] = b[5] = 1.0f;
-  b[6] = 0.0f;
+  b[0] = b[3] = 1.0f;
+  b[1] = b[2] = 0.0f;
   set_yaw(m, p, yaw);
 }
 
@@ -278,6 +276,10 @@ void physics_step(M m, int p, i64 bits) {
   if (!on_floor && !on_wall) vel[1] = f32((double)vel[1] - GRAVITY * delta);
   m.prev_h_speed(p) = vec2_len(vel[0], vel[2]);
   grid_step(m, p, delta);
+  if (bs[6] == 0.0f) {  // moving the body makes Godot read rotation.y from the basis again
+    m.basis(p)[6] = 1.0f;
+    m.yaw(p) = m.basis_yaw(p) = read_yaw(bs);
+  }
   if (m.knocked_back(p) && m.kb_timer(p) <= 0.0 && (m.on_floor(p) || m.mom_on(p))) m.knocked_back(p) = 0;
 
   // SpeedFov

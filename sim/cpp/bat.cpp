@@ -180,8 +180,11 @@ void bat_fly(M m, int p) {
   float from[3] = {bp[0], bp[1], bp[2]};
   double o[3] = {from[0], from[1], from[2]}, d[3] = {step[0], step[1], step[2]}, t;
   int s = ray_first_piece(m, o, d, 1.0, false, &t);
-  float k = s != -1 ? (float)t : 1.0f;
-  float end[3] = {from[0] + step[0] * k, from[1] + step[1] * k, from[2] + step[2] * k};
+  float end[3] = {from[0] + step[0], from[1] + step[1], from[2] + step[2]};
+  if (s != -1) {
+    const float to[3] = {end[0], end[1], end[2]};
+    ray_point(m, s, from, to, t, end);
+  }
   int q = 1 - p;
   if (reaches(m, q, from, end)) {
     m.bat_fly(p) = 0;

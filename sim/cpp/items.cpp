@@ -144,9 +144,13 @@ void fly(M m, int p, int g) {
   float step[3] = {gv[0] * (float)DT, gv[1] * (float)DT, gv[2] * (float)DT};
   double o[3] = {gp[0], gp[1], gp[2]}, d[3] = {step[0], step[1], step[2]};
   double t = INF;  // intersect_ray(from, to): a piece around `from` is skipped
-  bool wall = ray_first_piece(m, o, d, 1.0, false, &t) != -1;
-  float k = wall ? (float)t : 1.0f;
-  float end[3] = {gp[0] + step[0] * k, gp[1] + step[1] * k, gp[2] + step[2] * k};
+  int s = ray_first_piece(m, o, d, 1.0, false, &t);
+  bool wall = s != -1;
+  float end[3] = {gp[0] + step[0], gp[1] + step[1], gp[2] + step[2]};
+  if (wall) {
+    const float to[3] = {end[0], end[1], end[2]};
+    ray_point(m, s, gp, to, t, end);
+  }
   gp[0] = end[0];
   gp[1] = end[1];
   gp[2] = end[2];

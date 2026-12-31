@@ -83,6 +83,28 @@ int ray_first_piece(M m, const double o[3], const double d[3], double length, bo
   return best <= length ? idx : -1;
 }
 
+// The point intersect_ray reports for the segment from..to on slot s, `t` of the way
+// along it. On a floor with GodotSpace3D's own steps and roundings: the segment in the
+// box's space (AABB::intersects_segment), and back.
+void ray_point(M m, int s, const float from[3], const float to[3], double t, float out[3]) {
+  if (s < 0 || m.kind(s) != FLOOR) {
+    for (int i = 0; i < 3; i++) out[i] = from[i] + (to[i] - from[i]) * (float)t;
+    return;
+  }
+  const float half[3] = {0.5f, (float)FLOOR_THICKNESS * 0.5f, 0.5f}, shape[3] = {0.0f, -0.05f, 0.0f};
+  float near = 0.0f, a[3], b[3];
+  for (int i = 0; i < 3; i++) {
+    float back = -(float)m.cell(s)[i] - shape[i];
+    a[i] = from[i] + back;
+    b[i] = to[i] + back;
+    float lo = -half[i], hi = lo + half[i] * 2.0f, length = b[i] - a[i], c = 0.0f;
+    if (a[i] < b[i] && a[i] < lo) c = (lo - a[i]) / length;
+    if (a[i] >= b[i] && a[i] > hi) c = (hi - a[i]) / length;
+    if (c > near) near = c;
+  }
+  for (int i = 0; i < 3; i++) out[i] = (a[i] + (b[i] - a[i]) * near) + (shape[i] + (float)m.cell(s)[i]);
+}
+
 // intersect_ray(a, b) against pieces and walls finds nothing.
 bool ray_clear(M m, const double a[3], const double b[3]) {
   double d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};

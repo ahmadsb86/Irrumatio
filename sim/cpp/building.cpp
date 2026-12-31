@@ -45,8 +45,13 @@ void update_build_ray(M m, int p) {
   int s = ray_first_piece(m, cam, d, BUILD_REACH, false, &dist);
   m.ray_kind(p) = s >= 0 ? 1 : (s == WALL ? 2 : 0);
   if (s == -1) return;
+  float from[3], to[3];
   for (int k = 0; k < 3; k++) {
-    m.ray_point(p)[k] = f32(cam[k] + d[k] * dist);
+    from[k] = (float)cam[k];
+    to[k] = (float)d[k] * (float)BUILD_REACH + from[k];
+  }
+  ray_point(m, s, from, to, dist / BUILD_REACH, m.ray_point(p));
+  for (int k = 0; k < 3; k++) {
     m.ray_cell(p)[k] = s >= 0 ? m.cell(s)[k] : 0;
   }
 }

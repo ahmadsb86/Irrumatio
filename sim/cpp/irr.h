@@ -464,6 +464,7 @@ void shape_offset(float yaw, double out[3]);
 // The same from the body's accumulated basis (exactly the game's transforms):
 // prefer these for a player in a match.
 void cam_pos(M m, int p, double out[3]);
+void ray_point(M m, int s, const float from[3], const float to[3], double t, float out[3]);
 void cam_axes(M m, int p, float x[3], float y[3], float z[3]);  // camera.global_basis
 void cam_look(M m, int p, double out[3]);      // -camera.global_basis.z
 void body_forward(M m, int p, double out[3]);  // -basis.z of the body
