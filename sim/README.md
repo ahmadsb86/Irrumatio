@@ -47,8 +47,8 @@ What it can't show, since a replay is one process with no network:
 - An open shop screen blocks the other keys in the game; the sim lets a player buy
   and move in the same tick.
 
-Everything else should be equal to the last digit, except hits on ramps and walls by
-rays and long fights, where the last digit can differ (at most 0.06 mm in 73 minutes).
+Everything else should be equal, nearly always to the last digit: in 240 clips (75
+minutes) the largest gap in a position was 0.0004 mm.
 
 | File | What |
 |---|---|
