@@ -9,6 +9,7 @@ const TESTS: Array[String] = [
 	"test_an_early_click_is_lost",
 	"test_a_kept_click_is_dropped",
 	"test_replays_keep_nothing",
+	"test_a_replays_clock_counts_ticks",
 	"test_last_attack_heavy_tells_the_swing",
 ]
 ## When (seconds before the cooldown ends) the tests click, inside SWING_BUFFER.
@@ -115,7 +116,15 @@ func test_replays_keep_nothing() -> bool:
 	t.player.movement.bhop_enabled = false
 	var first := await _swing_and_wait(JUST_BEFORE)
 	_click(MOUSE_BUTTON_LEFT)
-	t.check(not await _swung_again(first), "a replay's click in the cooldown is lost, as in the simulator")
+	t.check(not await _swung_again(first), "without bunny hops (the old bots' line) a click in the cooldown is lost")
+	return true
+
+
+func test_a_replays_clock_counts_ticks() -> bool:
+	t.check(absi(ReplayClock.now_ms() - Time.get_ticks_msec()) <= 1, "in play it is the real clock")
+	ReplayClock.tick = Engine.physics_ticks_per_second * 2
+	t.check_eq(ReplayClock.now_ms(), 2000, "in a replay two seconds of ticks are two seconds")
+	ReplayClock.tick = -1
 	return true
 
 
