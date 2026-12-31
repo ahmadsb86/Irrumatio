@@ -7,8 +7,10 @@ extends VBoxContainer
 
 const COLUMNS := 2
 const GAP := 14.0
-const ROW := 30.0
-const ROW_GAP := 5.0
+## Small enough that all of them show without scrolling (PauseMenu.PAGE_HEIGHT).
+const ROW := 25.0
+const ROW_GAP := 3.0
+const RESET_GAP := 10.0
 const KEY_WIDTH := 86.0
 const NAME_WIDTH := 62.0
 const TEXT_SIZE := 14.0
@@ -22,10 +24,15 @@ var _reset: Button
 var _waiting := Keybinds.NONE
 
 
+## Fills a page of the pause menu.
+static func fill(column: VBoxContainer, unit: float) -> void:
+	column.add_child(KeybindsTab.new(unit))
+
+
 func _init(unit: float) -> void:
 	name = "KeybindsTab"
 	_unit = unit
-	add_theme_constant_override("separation", roundi(GAP * unit))
+	add_theme_constant_override("separation", roundi(RESET_GAP * unit))
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", roundi(GAP * unit))
 	add_child(columns)
