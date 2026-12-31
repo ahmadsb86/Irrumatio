@@ -1,5 +1,5 @@
 # One command that checks the project without opening the editor:
-#   1. every script compiles (untyped code is an error, see project.godot [debug])
+#   1. every script compiles (untyped code is an error, see check_scripts_compile.gd)
 #   2. gdlint + gdformat --check (config: gdlintrc)
 #   3. headless unit tests (tests/test_runner.gd)
 #   4. host + client smoke run (tools/run_host_client.ps1 -Smoke)
@@ -30,8 +30,8 @@ function Invoke-Step($name, [scriptblock]$body) {
 
 # Summer.exe / godot.exe are GUI-subsystem programs: PowerShell's & does not wait
 # for them, so run through Start-Process -Wait and read the real exit code.
-function Invoke-Godot([string[]]$godotArgs, [string]$showPattern) {
-    $p = Start-Process $godot -ArgumentList $godotArgs -Wait -PassThru -NoNewWindow `
+function Invoke-Godot([string[]]$godotArgs, [string]$showPattern, [string]$program = $godot) {
+    $p = Start-Process $program -ArgumentList $godotArgs -Wait -PassThru -NoNewWindow `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     if ($showPattern) {
         Get-Content $log, "$log.err" -ErrorAction SilentlyContinue |
@@ -44,7 +44,7 @@ Push-Location $project
 try {
     $gdFiles = git ls-files --cached --others --exclude-standard "*.gd" | Where-Object { $_ -notlike "addons/*" -and $_ -notlike "agent-skills/*" }
 
-    Invoke-Step "Import" { Invoke-Godot @("--headless", "--path", ".", "--import") ""; $global:LASTEXITCODE = 0 }
+    Invoke-Step "Import" { Invoke-Godot @("--headless", "--path", ".", "--import") "" (Find-Exporter); $global:LASTEXITCODE = 0 }
     Invoke-Step "Compile check (typed)" {
         Invoke-Godot @("--headless", "--path", ".", "--script", "res://tools/check_scripts_compile.gd") `
             "BROKEN|Parse Error|scripts checked"

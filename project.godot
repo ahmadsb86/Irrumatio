@@ -24,7 +24,7 @@ config/project_settings_override.template="user://renderer.cfg"
 
 [debug]
 
-gdscript/warnings/untyped_declaration=2
+gdscript/warnings/untyped_declaration=1
 
 [dotnet]
 
