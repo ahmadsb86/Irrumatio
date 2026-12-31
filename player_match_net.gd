@@ -112,7 +112,9 @@ func _server_touch_flags(p: PlayerMatchNet) -> void:
 	if state.flag_state[team] == MatchState.Flag.DROPPED and MatchRules.touches(at, state.flag_position[team]):
 		_server_send_flag_home(team)
 	if state.flag_state[enemy] != MatchState.Flag.CARRIED:
-		if MatchRules.touches(at, state.flag_position[enemy]):
+		var home := state.flag_state[enemy] == MatchState.Flag.HOME
+		var lies := state.flag_position[enemy]
+		if MatchRules.touches_home_flag(at, enemy) if home else MatchRules.touches(at, lies):
 			set_flag.rpc(enemy, MatchState.Flag.CARRIED, p._peer(), at, 0.0)
 	elif state.flag_carrier[enemy] == p._peer() and MatchRules.touches(at, MatchRules.flag_home(team)):
 		_server_capture(p)

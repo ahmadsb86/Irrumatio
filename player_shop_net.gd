@@ -10,19 +10,20 @@ extends PlayerTeleportNet
 ## and ShopRules, changes its own copy and tells only the owner (set_wallet):
 ## opponents never learn what you hold. At a respawn the server turns what is
 ## pending into the new life's items (_server_equip) and sends the owner the
-## result (set_loadout). The bat and teleports, once bought, are kept every life;
-## unused grenades and slides are lost.
+## result (set_loadout). Everyone has the bat, every life. Teleports, once
+## bought, are kept; unused grenades and slides are lost.
 ##
 ## Credits only buy from the shop and bricks only pay for builds (breaking one
 ## pays bricks); neither turns into the other.
 
-## Dev and test runs only: every life starts with the bat and full grenades.
+## Dev and test runs only: every life starts with full grenades.
 static var free_items := false
 
 ## Server and owning peer.
 var credits := ShopRules.START_CREDITS
 var bricks := MatchRules.START_BRICKS
-var owns_bat := false
+## Always true since everyone has the bat (Haiqa, 2026-12-31); set_wallet still carries it.
+var owns_bat := true
 ## Item id -> how many were bought but not yet spawned with.
 var pending: Dictionary = {}
 
@@ -41,7 +42,7 @@ func refund(item: String) -> void:
 func request_buy(item: String) -> void:
 	if not multiplayer.is_server() or not _sender_owns_me():
 		return
-	if not ShopRules.can_buy(credits, owns_bat, pending, item, teleports_owned()):
+	if not ShopRules.can_buy(credits, pending, item, teleports_owned()):
 		return
 	credits -= ShopRules.price(item)
 	pending[item] = ShopRules.pending_count(pending, item) + 1
@@ -100,7 +101,6 @@ func _server_piece_broken() -> void:
 func _server_reset_wallet() -> void:
 	credits = ShopRules.START_CREDITS
 	bricks = MatchRules.START_BRICKS
-	owns_bat = false
 	pending = {}
 	_share_wallet()
 	_server_clear_teleport_stock()
@@ -108,16 +108,14 @@ func _server_reset_wallet() -> void:
 
 ## Server only: the respawn countdown ended; what was bought is now in hand.
 func _server_equip() -> void:
-	owns_bat = owns_bat or ShopRules.pending_count(pending, HeldItems.BAT) > 0
-	var bat := owns_bat or free_items
 	var smokes := SmokeThrow.PER_LIFE if free_items else ShopRules.pending_count(pending, HeldItems.SMOKE)
 	var impulses := ImpulseThrow.PER_LIFE if free_items else ShopRules.pending_count(pending, HeldItems.IMPULSE)
 	var slides := ShopRules.pending_count(pending, ShopRules.SLIDE)
 	_server_stock_teleports(pending)
 	pending = {}
 	_share_wallet()
-	_apply_loadout(bat, smokes, impulses, slides)
-	set_loadout.rpc_id(synchronizer.get_multiplayer_authority(), bat, smokes, impulses, slides)
+	_apply_loadout(owns_bat, smokes, impulses, slides)
+	set_loadout.rpc_id(synchronizer.get_multiplayer_authority(), owns_bat, smokes, impulses, slides)
 
 
 func _share_wallet() -> void:

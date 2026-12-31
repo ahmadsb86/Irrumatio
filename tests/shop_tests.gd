@@ -20,12 +20,12 @@ const TESTS: Array[String] = [
 	"test_shop_clicks_reach_the_server",
 	"test_winner_closes_the_shop",
 ]
-const BAT := HeldItems.BAT
 const IMPULSE := HeldItems.IMPULSE
 const SMOKE := HeldItems.SMOKE
 const SLIDE := ShopRules.SLIDE
 ## Above every other layer, so clicks reach the screen first.
 const TOP_LAYER := 100
+const PURSE := 50
 
 var t: TestRunner
 var _bought: Array[String] = []
@@ -39,31 +39,28 @@ func _init(runner: TestRunner) -> void:
 
 
 func test_shop_prices() -> bool:
-	t.check_eq(ShopRules.price(BAT), ShopRules.BAT_PRICE, "bat price")
+	t.check_eq(ShopRules.price(HeldItems.BAT), ShopRules.NOT_SOLD, "everyone has the bat, so it isn't sold")
 	t.check_eq(ShopRules.price(IMPULSE), ShopRules.IMPULSE_PRICE, "impulse price")
 	t.check_eq(ShopRules.price(SMOKE), ShopRules.SMOKE_PRICE, "smoke price")
 	t.check_eq(ShopRules.price(SLIDE), ShopRules.SLIDE_PRICE, "slide price")
 	t.check(ShopRules.SLIDE_PRICE < ShopRules.IMPULSE_PRICE, "a slide costs a little less than an impulse")
 	t.check_eq(ShopRules.price(HeldItems.BUILD), ShopRules.NOT_SOLD, "the build tool isn't sold")
-	t.check(not ShopRules.can_buy(1000, false, {}, HeldItems.BUILD), "so it can't be bought")
-	t.check(not ShopRules.can_buy(1000, false, {}, "nonsense"), "nor can an unknown item")
+	t.check(not ShopRules.can_buy(1000, {}, HeldItems.BUILD), "so it can't be bought")
+	t.check(not ShopRules.can_buy(1000, {}, "nonsense"), "nor can an unknown item")
 	return true
 
 
 func test_shop_buying_limits() -> bool:
-	t.check(ShopRules.can_buy(ShopRules.BAT_PRICE, false, {}, BAT), "exactly enough credits buys")
-	t.check(not ShopRules.can_buy(ShopRules.BAT_PRICE - 1, false, {}, BAT), "one short doesn't")
-	t.check(not ShopRules.can_buy(1000, true, {}, BAT), "an owned bat can't be bought again")
-	t.check(not ShopRules.can_buy(1000, false, {BAT: 1}, BAT), "nor can a queued one")
-	t.check(ShopRules.can_buy(1000, true, {BAT: 1}, SMOKE), "the bat doesn't limit grenades")
-	t.check(ShopRules.can_buy(1000, false, {SLIDE: ShopRules.MAX_SLIDES - 1}, SLIDE), "slides up to their limit")
-	t.check(not ShopRules.can_buy(1000, false, {SLIDE: ShopRules.MAX_SLIDES}, SLIDE), "and no further")
+	t.check(ShopRules.can_buy(ShopRules.SMOKE_PRICE, {}, SMOKE), "exactly enough credits buys")
+	t.check(not ShopRules.can_buy(ShopRules.SMOKE_PRICE - 1, {}, SMOKE), "one short doesn't")
+	t.check(ShopRules.can_buy(1000, {SLIDE: ShopRules.MAX_SLIDES - 1}, SLIDE), "slides up to their limit")
+	t.check(not ShopRules.can_buy(1000, {SLIDE: ShopRules.MAX_SLIDES}, SLIDE), "and no further")
 	for item: String in [IMPULSE, SMOKE]:
 		var pending: Dictionary[String, int] = {item: ShopRules.MAX_PER_GRENADE - 1}
-		t.check(ShopRules.can_buy(1000, false, pending, item), "%s up to the limit" % item)
+		t.check(ShopRules.can_buy(1000, pending, item), "%s up to the limit" % item)
 		pending[item] += 1
-		t.check(not ShopRules.can_buy(1000, false, pending, item), "%s no further" % item)
-	t.check(ShopRules.can_buy(1000, false, {SMOKE: ShopRules.MAX_PER_GRENADE}, IMPULSE), "each has its own limit")
+		t.check(not ShopRules.can_buy(1000, pending, item), "%s no further" % item)
+	t.check(ShopRules.can_buy(1000, {SMOKE: ShopRules.MAX_PER_GRENADE}, IMPULSE), "each has its own limit")
 	return true
 
 
@@ -78,17 +75,16 @@ func test_shop_refunds() -> bool:
 
 func test_buy_screen_clicks() -> bool:
 	var screen := await _open_screen()
-	screen.update(100, false, {}, 0.0)
-	for item: String in [BAT, IMPULSE, SMOKE, SLIDE]:
+	screen.update(100, {}, 0.0)
+	for item: String in [IMPULSE, SMOKE, SLIDE]:
 		_click(_card(screen, item), MOUSE_BUTTON_LEFT)
-	t.check_eq(_bought, [BAT, IMPULSE, SMOKE, SLIDE] as Array[String], "a left click on each card buys it")
+	t.check_eq(_bought, [IMPULSE, SMOKE, SLIDE] as Array[String], "a left click on each card buys it")
 	_click(_card(screen, SMOKE), MOUSE_BUTTON_RIGHT)
 	t.check_eq(_refunded, [] as Array[String], "a right click gives nothing back when none is queued")
-	screen.update(5, true, {SMOKE: 1}, 0.0)
+	screen.update(5, {SMOKE: 1}, 0.0)
 	_bought.clear()
-	for item: String in [BAT, IMPULSE]:
-		_click(_card(screen, item), MOUSE_BUTTON_LEFT)
-	t.check_eq(_bought, [] as Array[String], "an owned bat or a too dear impulse isn't bought")
+	_click(_card(screen, IMPULSE), MOUSE_BUTTON_LEFT)
+	t.check_eq(_bought, [] as Array[String], "a too dear impulse isn't bought")
 	_click(_card(screen, SMOKE), MOUSE_BUTTON_RIGHT)
 	t.check_eq(_refunded, [SMOKE] as Array[String], "a queued smoke goes back")
 	screen.get_parent().queue_free()
@@ -98,16 +94,15 @@ func test_buy_screen_clicks() -> bool:
 func test_buy_screen_states() -> bool:
 	var screen := await _open_screen()
 	var pending: Dictionary[String, int] = {}
-	screen.update(10, false, pending, 0.0)
-	t.check_eq(_card(screen, BAT).state, BuyCard.State.TOO_EXPENSIVE, "10 credits don't buy the bat")
-	t.check_eq(_card(screen, SMOKE).state, BuyCard.State.AVAILABLE, "they buy a smoke")
+	t.check(_card(screen, HeldItems.BAT) == null, "no card for the bat")
+	screen.update(ShopRules.SMOKE_PRICE, pending, 0.0)
+	t.check_eq(_card(screen, IMPULSE).state, BuyCard.State.TOO_EXPENSIVE, "a smoke's price doesn't buy an impulse")
+	t.check_eq(_card(screen, SMOKE).state, BuyCard.State.AVAILABLE, "it buys a smoke")
 	pending[SMOKE] = ShopRules.MAX_PER_GRENADE  # the same dictionary, changed by its owner
-	screen.update(10, false, pending, 0.0)
+	screen.update(10, pending, 0.0)
 	t.check_eq(_card(screen, SMOKE).state, BuyCard.State.MAXED, "a full queue takes no more")
 	t.check_eq(_card(screen, SMOKE).count, ShopRules.MAX_PER_GRENADE, "and shows how many")
-	screen.update(0, true, {}, 2.5)
-	t.check(_card(screen, BAT).endless and not _card(screen, SLIDE).endless, "only the bat is for good")
-	t.check_eq(_card(screen, BAT).state, BuyCard.State.OWNED, "an owned bat shows as owned, not too dear")
+	screen.update(0, {}, 2.5)
 	t.check_eq(_card(screen, SMOKE).count, 0, "spawning empties the queue")
 	screen.get_parent().queue_free()
 	return true
@@ -115,7 +110,7 @@ func test_buy_screen_states() -> bool:
 
 func test_buy_screen_takes_the_mouse_only_while_open() -> bool:
 	var screen := await _open_screen()
-	screen.update(40, false, {}, 0.0)
+	screen.update(40, {}, 0.0)
 	t.check(screen.is_open() and screen.visible, "open")
 	t.check_eq(screen.mouse_filter, Control.MOUSE_FILTER_STOP, "the whole window stops the mouse")
 	var card := _card(screen, SMOKE)
@@ -147,9 +142,9 @@ func test_buy_screen_fits_the_window() -> bool:
 		screen.size = window
 		var area := Rect2(Vector2.ZERO, window)
 		t.check(_board_area(screen) < window.x * window.y * 0.55, "the board takes about half a %s window" % window)
-		var board := (_card(screen, BAT).get_parent() as Control).get_rect()
+		var board := (_card(screen, IMPULSE).get_parent() as Control).get_rect()
 		t.check(area.encloses(board), "the board is inside a %s window" % window)
-		for card: Node in _card(screen, BAT).get_parent().get_children():
+		for card: Node in _card(screen, IMPULSE).get_parent().get_children():
 			if card is BuyCard:
 				var inside := Rect2(Vector2.ZERO, board.size).encloses((card as BuyCard).get_rect())
 				t.check(inside, "every card is on the board at %s" % window)
@@ -232,19 +227,18 @@ func test_shop_stays_shut_for_scripted_players() -> bool:
 
 func test_shop_clicks_reach_the_server() -> bool:
 	var shop := t.player.player_hud.shop
-	t.player.credits = ShopRules.START_CREDITS
-	t.player.owns_bat = false
+	t.player.credits = PURSE
 	t.player.pending = {}
 	_key(PlayerInput.SHOP_KEY)
 	await t.create_timer(BuyScreen.OPEN_TIME * 2.0).timeout
-	_card(shop.screen, BAT).pressed.emit(BAT)
+	_card(shop.screen, IMPULSE).pressed.emit(IMPULSE)
 	await _frames(2)
-	t.check_eq(t.player.credits, ShopRules.START_CREDITS - ShopRules.BAT_PRICE, "the server took the price")
-	t.check_eq(_card(shop.screen, BAT).count, 1, "and the card shows the bat queued")
-	_card(shop.screen, BAT).refund_pressed.emit(BAT)
+	t.check_eq(t.player.credits, PURSE - ShopRules.IMPULSE_PRICE, "the server took the price")
+	t.check_eq(_card(shop.screen, IMPULSE).count, 1, "and the card shows the impulse queued")
+	_card(shop.screen, IMPULSE).refund_pressed.emit(IMPULSE)
 	await _frames(2)
-	t.check_eq(t.player.credits, ShopRules.START_CREDITS, "a refund gives it all back")
-	t.check_eq(_card(shop.screen, BAT).count, 0, "and the card is plain again")
+	t.check_eq(t.player.credits, PURSE, "a refund gives it all back")
+	t.check_eq(_card(shop.screen, IMPULSE).count, 0, "and the card is plain again")
 	return true
 
 
@@ -268,7 +262,7 @@ func test_winner_closes_the_shop() -> bool:
 
 
 func _board_area(screen: BuyScreen) -> float:
-	var board := (_card(screen, BAT).get_parent() as Control).size
+	var board := (_card(screen, IMPULSE).get_parent() as Control).size
 	return board.x * board.y
 
 

@@ -1,8 +1,8 @@
 class_name MintNetwork
 extends RefCounted
 
-## Which team holds each mint: the one whose own builds connect it to that
-## team's spawn floor. Pieces connect the way they are built onto each other
+## Which team holds each mint: the one whose own builds connect it to one of that
+## team's flag floors (its spawn floor is one). Pieces connect the way they are built onto each other
 ## (PlacementRules' connections). The first team to connect a mint keeps it
 ## until its path is cut. Pure maths on the registry, no networking: the server
 ## runs it whenever the pieces change (PlayerMatchNet) and shares the result.
@@ -47,7 +47,7 @@ static func settle(registry: Dictionary, owners: Dictionary, held: Dictionary) -
 	return out
 
 
-## By team, every cell its builds connected to its spawn floor last time.
+## By team, every cell its builds connected to its flag floors last time.
 static func reached() -> Array[Dictionary]:
 	return _reached.duplicate(true)
 
@@ -93,7 +93,7 @@ static func _catch_up(registry: Dictionary, owners: Dictionary) -> Array[Vector3
 # that takes more than a look around it.
 static func _carry_on(cell: Vector3, team: int) -> bool:
 	var seen := _reached[team]
-	if _held.has(cell) or cell == SeedLayout.team_spawn_cell(team):
+	if _held.has(cell) or SeedLayout.flag_cells(team).has(cell):
 		return false
 	if _pieces.has(cell):
 		if not _is_ours(cell, _builders, _held, team):
@@ -119,16 +119,15 @@ static func _carry_on(cell: Vector3, team: int) -> bool:
 	return true
 
 
-## Every cell connected to `team`'s spawn floor through its own builds. A mint
+## Every cell connected to `team`'s flag floors through its own builds. A mint
 ## can be passed through too, unless the other team holds it. Only for the pieces settle()
 ## was last asked about.
 static func reach(registry: Dictionary, owners: Dictionary, held: Dictionary, team: int) -> Dictionary:
-	var start := SeedLayout.team_spawn_cell(team)
 	var seen: Dictionary = {}
-	if not registry.has(start):
-		return seen
-	seen[start] = true
-	_flood(start, registry, owners, held, team, seen)
+	for start in SeedLayout.flag_cells(team):
+		if registry.has(start) and not seen.has(start):
+			seen[start] = true
+			_flood(start, registry, owners, held, team, seen)
 	return seen
 
 

@@ -56,6 +56,8 @@ func _on_flag_changed(team: int) -> void:
 	match now:
 		MatchState.Flag.CARRIED:
 			# Where the flag stood, not on the body: that may be the one at this screen.
+			if before == MatchState.Flag.HOME:
+				place = _nearest_floor(team, _places[team])
 			_burst(place, color, TAKEN_PETALS, 2.6, 0.55)
 		MatchState.Flag.DROPPED:
 			_burst(_places[team], color, DROPPED_PETALS, 1.5, 0.45)
@@ -65,6 +67,15 @@ func _on_flag_changed(team: int) -> void:
 				_celebrate(goal, color)
 			else:
 				_burst(_places[team], color, HOME_PETALS, 2.0, 0.5)
+
+
+# The flag floor it was taken from: the one its taker (at `taker`) stands on.
+func _nearest_floor(team: int, taker: Vector3) -> Vector3:
+	var best := MatchRules.flag_home(team)
+	for cell in SeedLayout.flag_cells(team):
+		if cell.distance_to(taker) < best.distance_to(taker):
+			best = cell
+	return best
 
 
 func _is_near(peer: int, place: Vector3) -> bool:

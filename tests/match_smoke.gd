@@ -43,11 +43,11 @@ const CUT_FROM := Vector3(18, -1, 1)
 ## Where the client is knocked out, and where the host stands to do it.
 const KO_SPOT := Vector3(20, -1, 0)
 const HIT_FROM := Vector3(21, -1, 0)
-## What is left after buying a bat and an impulse.
-const AFTER_SHOP := ShopRules.START_CREDITS - ShopRules.BAT_PRICE - ShopRules.IMPULSE_PRICE
-const START_WALLET := (
-	"%d credits, %d bricks, bat false, pending []" % [ShopRules.START_CREDITS, MatchRules.START_BRICKS]
-)
+## A match starts without credits: the host hands these out, so there is something to buy with.
+const PURSE := 100
+## What is left after buying a smoke and an impulse.
+const AFTER_SHOP := PURSE - ShopRules.SMOKE_PRICE - ShopRules.IMPULSE_PRICE
+const START_WALLET := "%d credits, %d bricks, bat true, pending []" % [ShopRules.START_CREDITS, MatchRules.START_BRICKS]
 ## The bricks left once PATH is built, all within the first price step.
 const AFTER_PATH := MatchRules.START_BRICKS - 9
 const HIT_PAUSE := 0.45
@@ -84,16 +84,17 @@ func _play_host() -> void:
 	_check("the host built before anyone joined", _world().has_piece(Vector3(1, -1, 0)))
 	await _until("the client joins", func() -> bool: return _client() != null)
 	await _match_starts("start")
-	me.buy(HeldItems.BAT)
+	for p: Player in [me, _client()]:
+		p.credits = PURSE
+		p._share_wallet()
+	me.buy(HeldItems.SMOKE)
 	await _until("the client buys", func() -> bool: return _client().credits == AFTER_SHOP)
-	await _until(
-		"the client gets its credits back", func() -> bool: return _client().credits == ShopRules.START_CREDITS
-	)
+	await _until("the client gets its credits back", func() -> bool: return _client().credits == PURSE)
 	await _until("the client buys again", func() -> bool: return _client().credits == AFTER_SHOP)
 	_tell("wallet_before_spawn", _wallet(_client()))
-	_check("the client has nothing yet on the server", _items(_client()) == "bat false, impulse 0, smoke 0")
+	_check("the client has nothing yet on the server", _items(_client()) == "bat true, impulse 0, smoke 0")
 	await _until("the host spawns", func() -> bool: return _respawns == 1)
-	await _until("the client is handed its items", func() -> bool: return _client().has_bat)
+	await _until("the client is handed its items", func() -> bool: return _client().smoke_left > 0)
 	_tell("wallet_after_spawn", _wallet(_client()))
 	_tell("items_after_spawn", _items(_client()))
 
@@ -148,7 +149,7 @@ func _play_client() -> void:
 	await _match_starts("start")
 	await _shop()
 	_tell("wallet_before_spawn", _wallet(me))
-	_check("the client has nothing in hand yet", _hand() == "bat false, impulse 0, smoke 0")
+	_check("the client has nothing in hand yet", _hand() == "bat true, impulse 0, smoke 0")
 	await _until("the client spawns", func() -> bool: return _respawns == 1)
 	_tell("wallet_after_spawn", _wallet(me))
 	_tell("items_after_spawn", _items(me))
@@ -174,15 +175,16 @@ func _play_client() -> void:
 
 
 func _shop() -> void:
-	me.buy(HeldItems.BAT)
+	await _until("the credits come through", func() -> bool: return me.credits == PURSE)
+	me.buy(HeldItems.SMOKE)
 	me.buy(HeldItems.IMPULSE)
 	await _until("the purchase comes through", func() -> bool: return me.credits == AFTER_SHOP)
-	me.refund(HeldItems.BAT)
+	me.refund(HeldItems.SMOKE)
 	me.refund(HeldItems.IMPULSE)
-	await _until("the refund comes through", func() -> bool: return me.credits == ShopRules.START_CREDITS)
+	await _until("the refund comes through", func() -> bool: return me.credits == PURSE)
 	await _wait(0.1)
 	me.buy(HeldItems.IMPULSE)
-	me.buy(HeldItems.BAT)
+	me.buy(HeldItems.SMOKE)
 	await _until("the second purchase comes through", func() -> bool: return me.credits == AFTER_SHOP)
 
 
@@ -267,7 +269,7 @@ func _captures() -> void:
 	var spawned := _respawns
 	await _until("the next match's players spawn", func() -> bool: return _respawns == spawned + 1)
 	_check("without the last match's teleports", TeleportWorld.of(get_tree()).pieces.is_empty())
-	_check("without the last match's bat", _hand() == "bat false, impulse 0, smoke 0")
+	_check("with nothing but the bat", _hand() == "bat true, impulse 0, smoke 0")
 	print("[match] %s done" % _role)
 	if _role == "host":
 		await _wait(1.0)  # let the client leave first

@@ -54,7 +54,7 @@ func test_building_never_runs_out() -> bool:
 	var world := BuildWorld.of(t)
 	world.apply_snapshot({Vector3(0, SPAWN_Y, 0): "floor"})
 	for i in 200:
-		var cell := Vector3(-((i + 1) % 10), SPAWN_Y, (i + 1) / 10)
+		var cell := Vector3(-1 - i % 10, SPAWN_Y, i / 10)  # clear of the flag floors
 		t.player.global_position = cell + Vector3(0, 0.4, 0)
 		t.player.request_floor.rpc_id(1, cell)
 	t.check_eq(world.registry.size(), 201, "two hundred floors in a row, all built")

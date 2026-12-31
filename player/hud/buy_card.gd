@@ -8,7 +8,7 @@ extends Control
 signal pressed(item: String)
 signal refund_pressed(item: String)
 
-enum State { SOON, AVAILABLE, TOO_EXPENSIVE, MAXED, OWNED }
+enum State { SOON, AVAILABLE, TOO_EXPENSIVE, MAXED }
 
 ## Sizes below are in design units; `unit` turns them into pixels.
 const PAD := 12.0
@@ -18,11 +18,9 @@ const PRICE_SIZE := 16.0
 const COUNT_SIZE := 24.0
 const SOON_SIZE := 13.0
 const COIN_RADIUS := 6.5
-const ENDLESS_SIZE := Vector2(30, 13)
 ## Half a capital's height as a share of the font size, to centre text on a line.
 const HALF_CAPITAL := 0.36
 const SVG_SIDE := 24.0
-const INFINITY_POINTS := 48
 
 ## Like HudStyle's icon shader, but keeping more of the model's shading.
 const ICON_SHADER := """
@@ -68,11 +66,8 @@ var item := ""
 var title := ""
 var state := State.SOON
 var count := 0
-## Bought once and kept: an infinity sign stands where others show how many.
-var endless := false
-## Icon square's side as a share of the card's height, and how it is turned.
+## Icon square's side as a share of the card's height.
 var icon_share := 1.0
-var icon_turn := 0.0
 
 var _unit := 1.0
 var _price := ""
@@ -83,14 +78,13 @@ var _hover_tween: Tween
 var _press_tween: Tween
 
 
-## An item for sale; `share` and `turn` (degrees) fit its icon to the card.
-static func for_item(p_item: String, p_title: String, price: int, share: float, turn: float = 0.0) -> BuyCard:
+## An item for sale; `share` fits its icon to the card.
+static func for_item(p_item: String, p_title: String, price: int, share: float) -> BuyCard:
 	var card := BuyCard.new()
 	card.item = p_item
 	card.title = p_title
 	card.state = State.AVAILABLE
 	card.icon_share = share
-	card.icon_turn = turn
 	card._price = str(price)
 	return card
 
@@ -152,7 +146,6 @@ func place(rect: Rect2, unit: float) -> void:
 		var side := icon_side()
 		_icon.size = Vector2(side, side)
 		_icon.pivot_offset = _icon.size * 0.5
-		_icon.rotation_degrees = icon_turn
 		_icon.position = Vector2((size.x - side) * 0.5, (size.y - FOOTER * unit - side) * 0.5)
 	queue_redraw()
 
@@ -199,7 +192,7 @@ func _draw() -> void:
 			var baseline := roundf((size.y + font_size * HALF_CAPITAL * 2.0) * 0.5)
 			HudStyle.draw_text(self, title, size.x * 0.5, baseline, font_size, TEXT_SOON, HudStyle.SEMIBOLD)
 		return
-	var lit := count > 0 or state == State.OWNED
+	var lit := count > 0
 	draw_rect(whole, FILL_QUEUED if lit else FILL)
 	var glow := _hover * (DEAR_HOVER if state == State.TOO_EXPENSIVE else 1.0)
 	if glow > 0.0:
@@ -221,8 +214,6 @@ func _draw_footer(footer: float, lit: bool) -> void:
 		name_color = HudStyle.TEXT_DIM
 	var name_font := HudStyle.font(HudStyle.SEMIBOLD)
 	_draw_line(name_font, title, Vector2(pad, middle), name_size, name_color)
-	if state == State.OWNED:
-		return  # nothing left to pay
 	var price_color := HudStyle.TEXT
 	if state == State.TOO_EXPENSIVE:
 		price_color = PRICE_DENIED
@@ -238,27 +229,16 @@ func _draw_footer(footer: float, lit: bool) -> void:
 	CreditsChip.draw_coin(self, Vector2(left - radius * 2.0, middle), radius, 0.0, coin_alpha)
 
 
-## Top right: how many are queued, or an infinity sign for one that is kept.
+## Top right: how many are queued.
 func _draw_corner() -> void:
 	var pad := roundf(PAD * _unit)
-	if endless and (state == State.OWNED or count > 0):
-		_draw_infinity(Vector2(size.x - pad, pad) + ENDLESS_SIZE * Vector2(-0.5, 0.5) * _unit)
-	elif count > 0:
+	if count > 0:
 		var font := HudStyle.display_font()
 		var font_size := roundi(COUNT_SIZE * _unit)
 		var text := "×%d" % count
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var middle := pad + font_size * HALF_CAPITAL
 		_draw_line(font, text, Vector2(roundf(size.x - pad - width), middle), font_size, HudStyle.ACCENT)
-
-
-# Drawn, since the font has no such sign.
-func _draw_infinity(centre: Vector2) -> void:
-	var loop := PackedVector2Array()
-	for i in INFINITY_POINTS + 1:
-		var turn := TAU * i / INFINITY_POINTS
-		loop.append(centre + Vector2(cos(turn), sin(turn * 2.0)) * ENDLESS_SIZE * 0.5 * _unit)
-	draw_polyline(loop, HudStyle.ACCENT, 2.5 * _unit, true)
 
 
 ## `at` is the text's left edge and the middle of its capitals.

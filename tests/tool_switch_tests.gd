@@ -323,7 +323,7 @@ func test_losing_everything_ends_on_the_bat_slot() -> bool:
 	t.check(not HeldItems.is_teleport(_items().equipped), "out of the hand too")
 	t.player._server_equip()
 	_expect(HeldItems.BAT, "with the grenades gone as well, the bat slot")
-	t.check(not _items().has_bat, "which is fists")
+	t.check(_items().has_bat, "which always has the bat")
 	return true
 
 

@@ -42,7 +42,7 @@ func test_price_climbs_to_the_last_one() -> bool:
 	for i in range(1, prices.size()):
 		t.check(prices[i] >= prices[i - 1], "never cheaper than before (step %d)" % i)
 	t.check_eq(MatchRules.build_price(LATE), prices[-1], "the last price stays")
-	var mint_pay := MatchRules.BUILD_PRICE_STEP / MatchRules.MINT_PAY_TIME * MatchRules.MINT_PAY
+	var mint_pay := MatchRules.BUILD_PRICE_STEP / MatchRules.MINT_PAY_TIME * MatchRules.MINT_BRICKS
 	t.check(prices[-1] > 2.0 * mint_pay * 4.0, "two mints take over four minutes to pay for one build")
 	return true
 

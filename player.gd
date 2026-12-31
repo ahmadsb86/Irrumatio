@@ -92,8 +92,7 @@ func _ready() -> void:
 		TeleportView.of(get_tree())
 	else:
 		PlayerHud.hide_for_remote(self)
-	if free_items:
-		_apply_loadout(true, SmokeThrow.PER_LIFE, ImpulseThrow.PER_LIFE)
+	_apply_loadout(true, SmokeThrow.PER_LIFE if free_items else 0, ImpulseThrow.PER_LIFE if free_items else 0)
 	if _runs_match():
 		MatchState.of(get_tree()).mint_paid.connect(_server_on_mint_paid)
 	add_child(PlayerDust.new())
