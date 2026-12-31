@@ -73,7 +73,7 @@ func update(won: bool) -> void:
 	_was_buying = buying
 	_was_won = won
 	_take_mouse()
-	screen.update(player.credits, player.owns_bat, player.pending, respawn_left, _teleports_owned())
+	screen.update(player.credits, player.pending, respawn_left, _teleports_owned())
 
 
 # Counted again only when a teleporter was bought, placed or lost.

@@ -46,6 +46,17 @@ static func near_spawn(cell: Vector3) -> bool:
 	return false
 
 
+## Every square near_spawn refuses, at the spawn floors' level.
+static func banned_cells() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var reach := int(SPAWN_BAN)
+	for team in MatchRules.TEAMS:
+		for x in range(-reach, reach + 1):
+			for z in range(-reach, reach + 1):
+				out.append(SeedLayout.team_spawn_cell(team) + Vector3(x, 0, z))
+	return out
+
+
 ## The teleporter a player of `team` standing at `body` captures: the one it is at already
 ## (`current`, a cell) as long as it can, else the nearest of the other team in reach. Null: none.
 ## `pieces` in id order, so equally near ones give every peer the same answer.

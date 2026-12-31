@@ -63,7 +63,8 @@ func _done() -> bool:
 func test_every_item_key_can_be_set() -> bool:
 	for item in HeldItems.KEYS:
 		t.check(Keybinds.ACTIONS.has(HeldItems.KEYS[item]), "%s is in the menu" % item)
-	for code: int in [PlayerInput.THROW_KEY, PlayerInput.SHOP_KEY, SlideMove.KEY, DebugHud.TOGGLE_KEY]:
+	var others: Array[int] = [PlayerInput.THROW_KEY, PlayerInput.SHOP_KEY]
+	for code: int in others + [SlideMove.KEY, DebugHud.TOGGLE_KEY]:
 		t.check(Keybinds.ACTIONS.has(code), "%s is in the menu" % Keybinds.name_of(code))
 	for action in Keybinds.INPUT_ACTIONS:
 		var press := _event(Keybinds.INPUT_ACTIONS[action])

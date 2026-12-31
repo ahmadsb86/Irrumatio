@@ -1,1 +1,0 @@
-{"newVsOld":{"games":20,"a":{"v":300,"w":"three"},"b":{"v":300,"w":"old"}},"newDeep":{"games":30,"a":{"v":1200,"w":"three"},"b":{"v":300,"w":"three"}},"newMix":{"games":30,"a":{"v":300,"w":"three","s":"mine","o":{"mix":1}},"b":{"v":300,"w":"three"}},"oldMix":{"games":14,"a":{"v":300,"w":"old","s":"mine","o":{"mix":1}},"b":{"v":300,"w":"old"}}}

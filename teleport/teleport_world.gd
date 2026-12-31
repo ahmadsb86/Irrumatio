@@ -14,8 +14,10 @@ signal contested(cell: Vector3)
 
 const NODE_NAME := "TeleportWorld"
 ## Metres a synced position may lag behind the tile's edge and still count as
-## coming from, or arriving on, it (link_near).
+## arriving on it (link_near).
 const HOP_SLACK := 0.4
+## The same for the tile it came from, which a swing reaches from further off.
+const SWING_SLACK := MeleeHitArea.BREAK_RANGE + HOP_SLACK
 
 ## Floor cell -> the piece on it.
 var pieces: Dictionary[Vector3, TeleportPiece] = {}
@@ -91,7 +93,7 @@ func count_of(peer_id: int, kind: String) -> int:
 	return count
 
 
-## Where a player of `team` standing on `cell` and facing `look` goes: the
+## Where a player of `team` hitting the piece on `cell` and facing `look` goes: the
 ## connected piece, or null (no piece there, not theirs, or not connected).
 func destination(cell: Vector3, team: int, look: Vector2) -> TeleportPiece:
 	if not pieces.has(cell) or pieces[cell].team() != team:
@@ -99,39 +101,34 @@ func destination(cell: Vector3, team: int, look: Vector2) -> TeleportPiece:
 	return TeleportRules.destination(pieces[cell], live, look)
 
 
-## The live link of `team` whose ends lie at `from` and `to` (body positions), or null:
-## how other peers tell a teleport from a fast run.
+## The live link of `team` that a body jumping from `from` to `to` went through, or null:
+## how other peers tell a teleport from a fast run. The one starting nearest, of several.
 func link_near(from: Vector3, to: Vector3, team: int) -> TeleportLink:
+	var best: TeleportLink = null
+	var least := 0.5 + SWING_SLACK
 	for link in live:
 		if link.team() != team:
 			continue
-		if (_is_at(from, link.a) and _is_at(to, link.b)) or (_is_at(from, link.b) and _is_at(to, link.a)):
-			return link
-	return null
+		for start: TeleportPiece in [link.a, link.b]:
+			var gap := _gap(from, start)
+			if gap <= least and _gap(to, link.other_end(start)) <= 0.5 + HOP_SLACK:
+				best = link
+				least = gap
+	return best
 
 
-## True when a piece may stand on `cell`: a floor `peer_id` built, with no
-## teleport on it, above it or below it (on the board they would share a square)
-## and no ramp filling the space above it, away from both spawns.
-func can_place(cell: Vector3, peer_id: int, builds: BuildWorld) -> bool:
-	if builds.registry.get(cell) != PlacementRules.FLOOR or builds.owners.get(cell, 0) != peer_id:
+## True when a piece may stand on `cell`: a floor any player built, with no
+## teleport on it yet, away from both spawns.
+func can_place(cell: Vector3, builds: BuildWorld) -> bool:
+	if builds.registry.get(cell) != PlacementRules.FLOOR or SeedLayout.is_fixed_cell(cell):
 		return false
-	if TeleportRules.near_spawn(cell):
-		return false
-	for taken in pieces:
-		if TeleportRules.flat(taken) == TeleportRules.flat(cell):
-			return false
-	return not String(builds.registry.get(cell + Vector3.UP, "")).begins_with(PlacementRules.RAMP)
+	return not TeleportRules.near_spawn(cell) and not pieces.has(cell)
 
 
-## True when a ramp built in `cell` would stand on a teleport and bury it.
-func would_bury(cell: Vector3) -> bool:
-	return pieces.has(cell + Vector3.DOWN)
-
-
-static func _is_at(body: Vector3, piece: TeleportPiece) -> bool:
+# How far a body is from the middle of a piece's tile, along the axis it is further on.
+static func _gap(body: Vector3, piece: TeleportPiece) -> float:
 	var off := (TeleportRules.flat(body) - TeleportRules.flat(piece.cell)).abs()
-	return maxf(off.x, off.y) <= 0.5 + HOP_SLACK
+	return maxf(off.x, off.y)
 
 
 func _relink() -> void:

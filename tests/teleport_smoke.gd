@@ -2,7 +2,7 @@ class_name TeleportSmoke
 extends RefCounted
 
 ## The teleport part of the two-process match (MatchSmoke): the client buys two
-## orthos while dead, links two of its floors and steps through; the host
+## orthos while dead, links two of its floors and goes through; the host
 ## sees the same pieces, the same link and the client arriving. Then the host captures
 ## one, and both see it change hands. Adds no RPCs.
 
@@ -56,6 +56,11 @@ func play_client() -> void:
 	await smoke._stand_on(FIRST_FROM + Vector3(-0.4, 0, 0))  # at the edge, as when walking over it
 	smoke.me.rotation.y = PI * 0.5  # toward -X
 	await smoke._stand_on(FIRST)
+	smoke.me.camera.rotation.x = -PI * 0.49
+	await smoke._wait(0.1)
+	smoke.me.perform_attack_attempt(false)
+	smoke.me.camera.rotation.x = 0.0
+	await smoke._until("hitting it takes it through", func() -> bool: return _hops == 1)
 	smoke._check("the client went through", smoke.me.global_position.distance_to(SECOND) < 1.0 and _hops == 1)
 	smoke.me.request_deletion.rpc_id(1, SECOND, true)
 	await smoke._wait(MatchSmoke.SETTLE)

@@ -1,8 +1,8 @@
 class_name BuyScreen
 extends Control
 
-## The buy menu: a frosted board with a row of cards per category (bat,
-## grenades, teleports, movement), the credits balance, and the respawn countdown
+## The buy menu: a frosted board with a row of cards per category (grenades,
+## teleports, movement), the credits balance, and the respawn countdown
 ## with a draining line while there is one. Left click buys, right click gives
 ## a queued item back. Owning peer only: it shows what update() is given and
 ## emits signals; it sends no RPCs, reads no player and leaves the mouse mode alone.
@@ -13,7 +13,7 @@ signal refund_pressed(item: String)
 const COLUMNS := 4
 ## Layout in design units; _unit turns them into pixels (the HUD isn't stretched
 ## with the window, so text is drawn at its real size and stays sharp).
-const BOARD := Vector2(920, 646)
+const BOARD := Vector2(920, 508)
 const MARGIN := 24.0
 ## Top edge of the first row, and the bottom of the header strip above it.
 const HEADER := 72.0
@@ -21,16 +21,14 @@ const HEADER_LINE := 60.0
 const GUTTER := 118.0
 const GAP := 10.0
 const ROW_GAP := 12.0
-const ROW_HEIGHTS: Array[float] = [126.0, 126.0, 126.0, 126.0]
-const ROW_LABELS: Array[String] = ["Bat", "Grenades", "Teleports", "Movement"]
+const ROW_HEIGHTS: Array[float] = [126.0, 126.0, 126.0]
+const ROW_LABELS: Array[String] = ["Grenades", "Teleports", "Movement"]
 const LABEL_SIZE := 15.0
 
 ## Share of the window the board may take: about half its area.
 const MAX_SHARE := Vector2(0.71, 0.71)
 
-## Icon squares as shares of the card's height; the bat is drawn corner to
-## corner in its square, so turning it 45 degrees lays it flat.
-const BAT_ICON_SHARE := 1.7
+## Icon squares as shares of the card's height.
 const GRENADE_ICON_SHARE := 0.66
 const TELEPORT_ICON_SHARE := 0.72
 const SLIDE_ICON_SHARE := 0.5
@@ -38,10 +36,7 @@ const SLIDE_ICON_SHARE := 0.5
 const SLIDE_ICON := """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="#fff"
 stroke-width="2"><path d="M3 5l6 6-6 6" opacity=".35"/><path d="M9 5l6 6-6 6" opacity=".65"/>
 <path d="M15 5l6 6-6 6"/><path d="M3 21h18"/></svg>"""
-const BAT_ICON_TURN := -45.0
 const TELEPORT_ICON_YAW := 0.0
-## Drawn a little smaller in its square, or the corners cut off its ends.
-const BAT_ICON_ZOOM_OUT := 1.13
 
 const BLUR_LOD := 4.5
 const DARKEN := 0.68
@@ -54,7 +49,6 @@ const SLIDE := 16.0
 var _open := false
 var _unit := 1.0
 var _credits := 0
-var _owns_bat := false
 var _pending: Dictionary = {}
 ## Teleport kind -> how many the player has already.
 var _kept: Dictionary = {}
@@ -139,14 +133,13 @@ func is_open() -> bool:
 ## Call every frame, open or not. `pending` is item id -> how many are bought
 ## but not spawned with yet; `respawn_left` (seconds) is 0 when not waiting.
 ## `kept` is teleport kind (placed or not) -> how many the player has.
-func update(credits: int, owns_bat: bool, pending: Dictionary, respawn_left: float, kept: Dictionary = {}) -> void:
+func update(credits: int, pending: Dictionary, respawn_left: float, kept: Dictionary = {}) -> void:
 	_header.set_respawn_left(maxf(respawn_left, 0.0))
-	if credits == _credits and owns_bat == _owns_bat and pending == _pending and kept == _kept:
+	if credits == _credits and pending == _pending and kept == _kept:
 		return
 	if credits != _credits:
 		_header.set_credits(credits, _open)
 	_credits = credits
-	_owns_bat = owns_bat
 	_pending = pending.duplicate()  # the caller may go on changing its own
 	_kept = kept.duplicate()
 	_refresh_cards()
@@ -158,9 +151,6 @@ func _set_cards_live(on: bool) -> void:
 
 
 func _add_cards() -> void:
-	var bat_price := ShopRules.price(HeldItems.BAT)
-	var bat := BuyCard.for_item(HeldItems.BAT, "Bat", bat_price, BAT_ICON_SHARE, BAT_ICON_TURN)
-	bat.endless = true
 	var impulse_price := ShopRules.price(HeldItems.IMPULSE)
 	var impulse := BuyCard.for_item(HeldItems.IMPULSE, "Impulse", impulse_price, GRENADE_ICON_SHARE)
 	var smoke_price := ShopRules.price(HeldItems.SMOKE)
@@ -170,12 +160,11 @@ func _add_cards() -> void:
 	for kind in TeleportPiece.KINDS:
 		teleports.append(BuyCard.for_item(kind, kind.capitalize(), ShopRules.price(kind), TELEPORT_ICON_SHARE))
 	_rows = [
-		[bat, BuyCard.coming_soon(), BuyCard.coming_soon()],
 		[impulse, smoke, BuyCard.coming_soon(), BuyCard.coming_soon()],
 		teleports + [BuyCard.coming_soon()] as Array[BuyCard],
 		[slide, BuyCard.coming_soon(), BuyCard.coming_soon(), BuyCard.coming_soon()],
 	]
-	_items = [bat, impulse, smoke]
+	_items = [impulse, smoke]
 	_items.append_array(teleports)
 	_items.append(slide)
 	for row: Array in _rows:
@@ -189,11 +178,9 @@ func _add_cards() -> void:
 func _refresh_cards() -> void:
 	for card in _items:
 		var state := BuyCard.State.TOO_EXPENSIVE
-		if card.item == HeldItems.BAT and _owns_bat:
-			state = BuyCard.State.OWNED
-		elif ShopRules.can_buy(_credits, _owns_bat, _pending, card.item, _kept):
+		if ShopRules.can_buy(_credits, _pending, card.item, _kept):
 			state = BuyCard.State.AVAILABLE
-		elif ShopRules.is_maxed(_owns_bat, _pending, card.item, _kept):
+		elif ShopRules.is_maxed(_pending, card.item, _kept):
 			state = BuyCard.State.MAXED
 		card.show_state(state, ShopRules.pending_count(_pending, card.item))
 
@@ -236,7 +223,7 @@ func _render_icons() -> void:
 	_icon_studio = Node.new()
 	add_child(_icon_studio)
 	_icon_unit = _pixel_unit()
-	var models: Array[PackedScene] = [HeldItems.BAT_SCENE, HeldItems.IMPULSE_SCENE, HeldItems.SMOKE_SCENE]
+	var models: Array[PackedScene] = [HeldItems.IMPULSE_SCENE, HeldItems.SMOKE_SCENE]
 	for kind in TeleportPiece.KINDS:
 		models.append(TeleportModel.scene(kind))
 	for i in _items.size():
@@ -245,11 +232,8 @@ func _render_icons() -> void:
 			card.set_svg_icon(SLIDE_ICON)
 			continue
 		var side := maxi(roundi(card.icon_side() * _icon_unit / _unit), 1)
-		var roll := 45.0 if card.item == HeldItems.BAT else 0.0
 		var yaw := TELEPORT_ICON_YAW if card.item in TeleportPiece.KINDS else 90.0
-		card.set_icon(IconRenderer.render(_icon_studio, models[i], side, yaw, -10.0, 1.0, roll))
-		if card.item == HeldItems.BAT:
-			(_icon_studio.get_child(-1) as SubViewport).get_camera_3d().size *= BAT_ICON_ZOOM_OUT
+		card.set_icon(IconRenderer.render(_icon_studio, models[i], side, yaw, -10.0, 1.0))
 
 
 # How many real pixels a design unit is, with HudScale's enlarging.

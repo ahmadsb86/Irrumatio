@@ -26,7 +26,7 @@ void fragment() {
 		d = min(0.34 - box, box - 0.13);
 	}
 	float soft = 0.5 * fwidth(UV.y);
-	COLOR = vec4(mix(COLOR.rgb, plate, smoothstep(-soft, soft, d)), 1.0);
+	COLOR = vec4(mix(COLOR.rgb, plate, smoothstep(-soft, soft, d)), COLOR.a);
 }
 """
 

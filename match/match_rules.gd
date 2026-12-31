@@ -13,11 +13,12 @@ const BUY_TIME := 10.0
 const WIN_TIME := 4.0
 ## Seconds a dropped flag lies before it goes home by itself.
 const FLAG_RETURN_TIME := 15.0
-## Each held mint pays every player of its team this much, this often.
-const MINT_PAY := 1
-const MINT_PAY_TIME := 5.0
+## Each held mint pays every player of its team this many credits, this often. MINT_PAY is
+## the number to tune: MINT_PAY_TIME also times the bricks.
+const MINT_PAY := 3
+const MINT_PAY_TIME := 5.0 / 0.75
 ## Bricks pay for builds and nothing else, credits only for the shop. Everyone starts
-## a match with this many, and each held mint pays this many beside its credit.
+## a match with this many, and each held mint pays this many beside its credits.
 const START_BRICKS := 100
 const MINT_BRICKS := 1
 ## Bricks one floor or ramp costs in each BUILD_PRICE_STEP seconds of a match, and
@@ -47,9 +48,18 @@ static func other_team(team: int) -> int:
 	return TEAMS - 1 - team
 
 
-## Where a team's flag stands: the top of its spawn floor.
+## The middle of where a team's flag stands (SeedLayout.flag_cells): the top of its spawn
+## floor, which is also where that team brings the other flag.
 static func flag_home(team: int) -> Vector3:
 	return SeedLayout.team_spawn_cell(team)
+
+
+## True when a body centred at `body` touches a team's flag at home, on any of its floors.
+static func touches_home_flag(body: Vector3, team: int) -> bool:
+	for cell in SeedLayout.flag_cells(team):
+		if touches(body, cell):
+			return true
+	return false
 
 
 ## True when a body centred at `body` touches a flag standing on `ground`.

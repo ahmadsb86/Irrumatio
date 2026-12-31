@@ -7,11 +7,13 @@ extends RefCounted
 
 const TESTS: Array[String] = [
 	"test_grabbing_and_returning_the_flag_scores",
+	"test_flag_is_taken_from_any_of_its_floors",
 	"test_dead_carrier_drops_the_flag",
 	"test_dropped_flag_goes_home",
 	"test_flag_falls_with_its_floor",
 	"test_mint_needs_your_own_connected_builds",
 	"test_mint_through_ramps_and_other_mints",
+	"test_mint_connects_to_any_flag_floor",
 	"test_first_team_keeps_a_mint_until_cut",
 	"test_held_mint_pays_its_team",
 	"test_third_capture_ends_the_match",
@@ -72,6 +74,28 @@ func test_grabbing_and_returning_the_flag_scores() -> bool:
 	t.check(t.player.respawn_pending, "everyone starts again from their spawn")
 	await t._physics_frames(20)
 	t.check_eq(t.player.points, 1, "it scores once")
+	return true
+
+
+func test_flag_is_taken_from_any_of_its_floors() -> bool:
+	await _start()
+	var row := SeedLayout.flag_cells(FAR)
+	var zs := row.map(func(cell: Vector3) -> float: return cell.z)
+	t.check_eq(zs, [-4.0, -2.0, 0.0, 2.0, 4.0], "five floors, one empty cell between")
+	for cell in row:
+		t.check(world.has_piece(cell), "there is a floor at %s" % cell)
+		t.player._server_hit_piece(cell, true)
+		t.check(world.has_piece(cell), "that can't be broken")
+		await _stand(cell)
+		t.check_eq(state.carried_by(1), FAR, "the flag is taken from %s" % cell)
+		await _stand(SeedLayout.flag_cells(HOST)[0])
+		t.check_eq(t.player.points, 0, "only the spawn floor scores, not the rest of the row")
+		var other := _opponent(row[0] if cell != row[0] else row[1])
+		other.name = "3"
+		await t._physics_frames(4)
+		t.check_eq(state.flag_carrier[FAR], 1, "it is one flag: the rest of the row is empty")
+		other.free()
+		t.player._server_send_flag_home(FAR)
 	return true
 
 
@@ -194,6 +218,20 @@ func test_mint_through_ramps_and_other_mints() -> bool:
 	return true
 
 
+func test_mint_connects_to_any_flag_floor() -> bool:
+	await _start()
+	var mint := SeedLayout.HOST_MINTS[0]  # (5, -1, -5)
+	world.add_piece(Vector3(0, -1, -5), FLOOR, 1)
+	for x in range(1, 5):
+		world.add_piece(Vector3(x, -1, -5), FLOOR, 1)
+	await t._physics_frames(3)
+	t.check_eq(state.mint_owner[mint], HOST, "from the last floor of the row")
+	world.remove_piece(Vector3(0, -1, -5))
+	await t._physics_frames(3)
+	t.check_eq(state.mint_owner[mint], NOBODY, "until it is cut there")
+	return true
+
+
 func test_first_team_keeps_a_mint_until_cut() -> bool:
 	await _start()
 	var mint := SeedLayout.HOST_MINTS[1]  # (9, -1, 6)
@@ -223,7 +261,7 @@ func test_held_mint_pays_its_team() -> bool:
 	await t._physics_frames(3)
 	state.mint_clock[SeedLayout.HOST_MINTS[0]] = MatchRules.MINT_PAY_TIME - 0.01
 	await t._physics_frames(5)
-	t.check_eq(t.player.credits, before + MatchRules.MINT_PAY, "one credit when its time comes round")
+	t.check_eq(t.player.credits, before + MatchRules.MINT_PAY, "its pay when its time comes round")
 	t.check_eq(other.credits, before, "nothing for the other team")
 	await t._physics_frames(30)
 	t.check_eq(t.player.credits, before + MatchRules.MINT_PAY, "and no more until the next time")
@@ -236,14 +274,13 @@ func test_third_capture_ends_the_match() -> bool:
 	world.add_piece(Vector3(1, -1, 0), FLOOR, 1)
 	t.player.points = MatchRules.CAPTURES_TO_WIN - 1
 	t.player.credits = 3
-	t.player.owns_bat = true
 	t.player._server_capture(t.player)
 	t.check_eq(state.winner(), HOST, "the third capture wins")
 	await t._physics_frames(ceili(MatchRules.WIN_TIME * Engine.physics_ticks_per_second) + 10)
 	t.check_eq(state.winner(), NOBODY, "then a new match starts")
 	t.check_eq(t.player.points, 0, "from zero")
 	t.check_eq(t.player.credits, ShopRules.START_CREDITS, "with the starting credits")
-	t.check(not t.player.owns_bat, "and no bat")
+	t.check(t.player.has_bat, "and the bat")
 	t.check(not world.has_piece(Vector3(1, -1, 0)), "on a clean arena")
 	t.check(t.player.movement.respawn_left <= 0.0, "and no wait to buy first")
 	return true
@@ -253,28 +290,25 @@ func test_server_sells_and_equips() -> bool:
 	PlayerShopNet.free_items = false
 	var me := t.player
 	var slides := ShopRules.MAX_SLIDES
-	me.credits = ShopRules.BAT_PRICE + ShopRules.IMPULSE_PRICE + 2 * ShopRules.SMOKE_PRICE
+	me.credits = ShopRules.IMPULSE_PRICE + 2 * ShopRules.SMOKE_PRICE
 	me.credits += slides * ShopRules.SLIDE_PRICE
 	me._server_equip()
-	t.check(not me.has_bat and me.smoke_left == 0 and me.impulse_left == 0, "nothing bought: fists")
-	for item: String in [HeldItems.BAT, HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.SMOKE, HeldItems.SMOKE]:
+	t.check(me.has_bat and me.smoke_left == 0 and me.impulse_left == 0, "nothing bought: just the bat")
+	for item: String in [HeldItems.IMPULSE, HeldItems.SMOKE, HeldItems.SMOKE, HeldItems.SMOKE]:
 		me.buy(item)
 	for i in slides + 1:
 		me.buy(ShopRules.SLIDE)
-	t.check_eq(me.credits, 0, "a bat, an impulse, two smokes and the slides; one more smoke or slide is refused")
-	t.check(not me.has_bat, "nothing arrives before the next spawn")
+	t.check_eq(me.credits, 0, "an impulse, two smokes and the slides; one more smoke or slide is refused")
+	t.check(me.smoke_left == 0 and me.impulse_left == 0, "nothing arrives before the next spawn")
 	me.refund(HeldItems.SMOKE)
 	me.refund(HeldItems.IMPULSE)
 	var back := ShopRules.SMOKE_PRICE + ShopRules.IMPULSE_PRICE
 	t.check_eq(me.credits, back, "what hasn't been spawned with can go back")
 	me._server_equip()
-	t.check(me.has_bat and me.held_items.has_bat, "the bat is in hand")
 	t.check_eq(me.movement.slide.left, slides, "and the slides are ready")
 	t.check_eq([me.smoke_left, me.impulse_left], [1, 0], "and one smoke")
-	me.refund(HeldItems.BAT)
-	me.buy(HeldItems.BAT)
-	t.check_eq(me.credits, back, "an owned bat can't be sold or bought again")
+	me.has_bat = false  # thrown
 	me._server_equip()
-	t.check(me.has_bat, "the bat comes back every life")
+	t.check(me.has_bat and me.held_items.has_bat, "the bat comes back every life")
 	t.check_eq([me.smoke_left, me.movement.slide.left], [0, 0], "unused grenades and slides don't")
 	return true

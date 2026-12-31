@@ -5,7 +5,8 @@ extends RefCounted
 ## player this peer controls (owning peer only). It never sends RPCs: building,
 ## swinging and throwing go through player.gd (_build_now,
 ## perform_attack_attempt, _throw_bat). With the bat (or fists) out, the
-## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules).
+## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules); a bat swing at a
+## teleporter goes through it (TeleportStep).
 ## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
 ## draws back); releasing it throws. With a grenade out (smoke or impulse),
 ## holding the attack button charges its throw the same way; with the smoke,

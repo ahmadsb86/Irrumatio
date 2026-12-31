@@ -323,12 +323,12 @@ func test_losing_everything_ends_on_the_bat_slot() -> bool:
 	t.check(not HeldItems.is_teleport(_items().equipped), "out of the hand too")
 	t.player._server_equip()
 	_expect(HeldItems.BAT, "with the grenades gone as well, the bat slot")
-	t.check(not _items().has_bat, "which is fists")
+	t.check(_items().has_bat, "which always has the bat")
 	return true
 
 
 func test_floor_and_ramp_without_side_buttons() -> bool:
-	await _path([HERE, NORTH])
+	await _path([HERE])
 	var world := BuildWorld.of(t)
 	_key(KEY_2)
 	_click(MOUSE_BUTTON_RIGHT)
@@ -341,7 +341,7 @@ func test_floor_and_ramp_without_side_buttons() -> bool:
 
 
 func test_holding_right_click_goes_on_with_ramps() -> bool:
-	await _path([HERE, NORTH, WEST])
+	await _path([HERE])
 	var world := BuildWorld.of(t)
 	_key(KEY_2)
 	_button(MOUSE_BUTTON_RIGHT, true)
@@ -357,7 +357,7 @@ func test_holding_right_click_goes_on_with_ramps() -> bool:
 
 
 func test_side_buttons_take_out_and_build() -> bool:
-	await _path([HERE, NORTH])
+	await _path([HERE])
 	var world := BuildWorld.of(t)
 	_key(KEY_1)
 	_click(RAMP_BUTTON)

@@ -142,8 +142,11 @@ func test_respawn_refills_impulse() -> bool:
 # a thrown bat: first damaged, then broken by a second throw.
 func test_thrown_bat_hits_a_build_like_a_light_swing() -> bool:
 	var world := BuildWorld.of(t.player.get_tree())
-	var cell := Vector3(0, -1, -2)
+	# One beside the spawn: straight ahead of it are flag floors, which never break.
+	var cell := Vector3(1, -1, -2)
 	world.add_piece(cell, PlacementRules.FLOOR)
+	world.add_piece(Vector3(1, -1, 0), PlacementRules.FLOOR)
+	t.player.global_position.x = 1.0
 	await _aim(BAT_PITCH)
 	t.player._throw_bat(1.0)
 	for i in 60:

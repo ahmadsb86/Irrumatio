@@ -33,12 +33,21 @@ func test_flags_stand_drop_and_vanish() -> bool:
 	state.set_flag(THEIRS, MatchState.Flag.DROPPED, 0, DROP, MatchRules.FLAG_RETURN_TIME)
 	view.refresh()
 	t.check_eq(view.stands[THEIRS].shown, FlagStand.Shown.DROPPED, "a dropped flag lies in the world")
+	t.check_eq(_shown_in_row(view, THEIRS), 0, "and is gone from the rest of its row")
+	t.check_eq(_shown_in_row(view, OWN), SeedLayout.FLAG_FLOORS - 1, "the one at home stands on all its floors")
 	t.check(view.stands[THEIRS].position.is_equal_approx(DROP), "where it was dropped")
 	t.check_eq(view.stands[OWN].shown, FlagStand.Shown.HOME, "the other one doesn't move")
 	state.set_flag(THEIRS, MatchState.Flag.CARRIED, 1, DROP, 0.0)
 	view.refresh()
 	t.check(not view.stands[THEIRS].visible, "a carried flag stands nowhere")
 	return true
+
+
+func _shown_in_row(view: MatchView, team: int) -> int:
+	var out := 0
+	for stand: FlagStand in view.row_stands[team]:
+		out += int(stand.visible)
+	return out
 
 
 func test_carrier_is_marked_and_unmarked() -> bool:

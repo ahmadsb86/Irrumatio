@@ -1,5 +1,0 @@
-const fs = require('node:fs'), X = require('./fengine.js'), G = X.inner, j = JSON.parse(fs.readFileSync(process.argv[2])), at = [];
-for (const g of j.games) { const R = Object.assign({}, g.rules); delete R.bots; const s = G.newGame(R); for (const m of g.moves) { const [a, w] = Array.isArray(m) ? m : [m, 1]; if (at.length < 1500) at.push(G.clone(s)); G.apply(s, a, !!w); if (s.winner >= 0) break; } }
-const time = (n, f) => { at.forEach(f); at.forEach(f); const t = process.hrtime.bigint(); for (let k = 0; k < 5; k++) at.forEach(f); console.log(n, (Number(process.hrtime.bigint() - t) / 5 / at.length / 1000).toFixed(1), 'us'); };
-time('old', G.guess); time('features', X.features); time('survey', G.survey); for (const k in X.PARTS || {}) time(k, X.PARTS[k]); time('legal', s => G.legal(s)); time('key', G.key); const sp = G.newGame({}); time('END', s => G.apply(G.copy(sp, s), G.END));
-let h = 0; for (const s of at) h += Array.from(X.features(s)).reduce((a, b, i) => a + b * (i + 1), 0); console.log('checksum', h.toFixed(3));

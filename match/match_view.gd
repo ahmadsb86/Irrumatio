@@ -15,8 +15,10 @@ extends Node3D
 const NODE_NAME := "MatchView"
 const NOBODY := 0
 
-## By the team the flag belongs to.
+## By the team the flag belongs to: the one in the middle of its row, or where it was dropped...
 var stands: Array[FlagStand] = []
+## ...and the others of its row, there only while the flag is home.
+var row_stands: Array[Array] = []
 var markers: Array[CarrierMarker] = []
 ## Mint cell -> its MintTileFx. Untyped: the effects die with their pieces, and
 ## typed dictionaries raise errors on freed values.
@@ -55,6 +57,13 @@ func _ready() -> void:
 		var stand := FlagStand.new()
 		add_child(stand)
 		stands.append(stand)
+		var others: Array[FlagStand] = []
+		for cell in SeedLayout.flag_cells(team):
+			if cell != MatchRules.flag_home(team):
+				var other := FlagStand.new()
+				add_child(other)
+				others.append(other)
+		row_stands.append(others)
 		var marker := CarrierMarker.new()
 		add_child(marker)
 		markers.append(marker)
@@ -80,6 +89,8 @@ func refresh() -> void:
 	for team in MatchRules.TEAMS:
 		if recolor:
 			stands[team].set_color(team_color(team, _my_team))
+			for stand: FlagStand in row_stands[team]:
+				stand.set_color(team_color(team, _my_team))
 			_unmark(team)
 		_show_flag(team)
 		_mark_carrier(team)
@@ -104,6 +115,17 @@ func _show_flag(team: int) -> void:
 			stand.set_return_share(_state.flag_return_left[team] / MatchRules.FLAG_RETURN_TIME)
 		_:
 			stand.hide_flag()
+	var at_home := _state.flag_state[team] == MatchState.Flag.HOME
+	var i := 0
+	for cell in SeedLayout.flag_cells(team):
+		if cell == MatchRules.flag_home(team):
+			continue
+		var other: FlagStand = row_stands[team][i]
+		i += 1
+		if at_home:
+			other.show_home(cell)
+		else:
+			other.hide_flag()
 
 
 # Your own body is never marked: you can't see it, and the HUD tells you.

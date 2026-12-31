@@ -87,8 +87,6 @@ func request_ramp(pos: Vector3, dir: Vector3) -> void:
 		return
 	pos = BuildWorld.cell_of(pos)
 	var in_reach := global_position.distance_to(pos) <= SERVER_REACH + BUILD_REACH_SLACK
-	if TeleportWorld.of(get_tree()).would_bury(pos):
-		return
 	if not in_reach or not PlacementRules.is_allowed(PlacementRules.RAMP, pos, dir, building_registry):
 		return
 	if _server_pay_for_build():

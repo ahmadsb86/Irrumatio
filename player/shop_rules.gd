@@ -3,12 +3,12 @@ extends RefCounted
 
 ## Prices and limits of the between-lives shop, and the maths both the server
 ## (which decides) and the buy screen (which only shows it) use. Pure functions
-## on a plain loadout: credits, whether the bat is owned, and `pending`
+## on a plain loadout: credits and `pending`
 ## (item id -> how many were bought but not yet spawned with). No networking.
 
 ## All provisional: tune here, nowhere else.
-const START_CREDITS := 100
-const BAT_PRICE := 20
+## Nothing to start with: mints are the only income.
+const START_CREDITS := 0
 ## One slide: a little less than an impulse.
 const SLIDE_PRICE := 8
 const IMPULSE_PRICE := 10
@@ -19,8 +19,6 @@ const ZONE_PRICE := 15
 const MAX_PER_GRENADE := 2
 ## Of each kind, counting the ones placed and in stock: teleports are kept for the match.
 const MAX_PER_TELEPORT := 2
-## The bat is kept once bought, so there is never a second one to buy.
-const MAX_BATS := 1
 ## Slides are used up, and lost at the next spawn, like grenades.
 const MAX_SLIDES := 3
 ## The slide is a move, not something to hold: it has no HeldItems id.
@@ -33,8 +31,6 @@ const NOT_SOLD := -1
 ## Credits one `item` costs, or NOT_SOLD.
 static func price(item: String) -> int:
 	match item:
-		HeldItems.BAT:
-			return BAT_PRICE
 		SLIDE:
 			return SLIDE_PRICE
 		HeldItems.IMPULSE:
@@ -58,9 +54,7 @@ static func pending_count(pending: Dictionary, item: String) -> int:
 
 ## True when no more of `item` can be bought, however many credits are left.
 ## `kept` is teleport kind -> how many the player has already.
-static func is_maxed(owns_bat: bool, pending: Dictionary, item: String, kept: Dictionary = {}) -> bool:
-	if item == HeldItems.BAT:
-		return owns_bat or pending_count(pending, item) >= MAX_BATS
+static func is_maxed(pending: Dictionary, item: String, kept: Dictionary = {}) -> bool:
 	if item == SLIDE:
 		return pending_count(pending, item) >= MAX_SLIDES
 	if item in TeleportPiece.KINDS:
@@ -68,9 +62,9 @@ static func is_maxed(owns_bat: bool, pending: Dictionary, item: String, kept: Di
 	return pending_count(pending, item) >= MAX_PER_GRENADE
 
 
-static func can_buy(credits: int, owns_bat: bool, pending: Dictionary, item: String, kept: Dictionary = {}) -> bool:
+static func can_buy(credits: int, pending: Dictionary, item: String, kept: Dictionary = {}) -> bool:
 	var cost := price(item)
-	return cost != NOT_SOLD and credits >= cost and not is_maxed(owns_bat, pending, item, kept)
+	return cost != NOT_SOLD and credits >= cost and not is_maxed(pending, item, kept)
 
 
 ## Only what hasn't been spawned with yet can go back.

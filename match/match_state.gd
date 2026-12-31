@@ -18,7 +18,7 @@ enum Flag { HOME, CARRIED, DROPPED }
 const NODE_NAME := "MatchState"
 
 ## By team: where its flag is (Flag), who carries it (peer id, 0 = nobody),
-## where it stands or lies, and the seconds until a dropped one goes home.
+## where it stands (the middle of its row) or lies, and the seconds until a dropped one goes home.
 var flag_state: Array[int] = [Flag.HOME, Flag.HOME]
 var flag_carrier: Array[int] = [0, 0]
 var flag_position: Array[Vector3] = [MatchRules.flag_home(0), MatchRules.flag_home(1)]

@@ -71,7 +71,7 @@ const HIT_TIP := 0.42
 ## How much of the moving about is shown (the weapon bob setting): 1 is all of it, at 0 the
 ## hand stays put while you stand, walk, jump, fall and land. Looking round, slides, swings
 ## and hits taken are not part of it.
-static var bob := 1.0
+static var bob := 0.0
 
 var _player: Player
 var _look := AnimSpring.new(20.0, 0.8)

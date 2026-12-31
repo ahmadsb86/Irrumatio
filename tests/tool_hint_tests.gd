@@ -133,14 +133,15 @@ func test_hints_follow_the_slot() -> bool:
 
 
 func test_ramp_hint_builds_a_ramp() -> bool:
+	BuildWorld.of(t).apply_snapshot({Vector3(0, -1, 0): "floor"})
 	t.player.rotation.y = 0.0
-	t.player.camera.rotation.x = -0.5  # at the floor ahead
+	t.player.camera.rotation.x = -0.5  # past the edge ahead
 	var hint := _find(_hints(HeldItems.BUILD), HintDiagram.Kind.RAMP)
 	await t.physics_frame
 	await t.physics_frame
 	t.player.build_ray.force_raycast_update()
 	var cell := Vector3(0, 0, -1)
-	t.check(not t.player.building_registry.has(cell), "nothing on the floor ahead yet")
+	t.check(not t.player.building_registry.has(cell), "nothing ahead yet")
 	t.check(hint != null, "the build tool shows its ramp")
 	if hint:
 		_press(hint)
