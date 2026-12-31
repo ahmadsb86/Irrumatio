@@ -173,6 +173,8 @@ expensive kind of bug in this project, so:
   Each run takes a free port and its own log folder, so several can run at once; `-Port N` picks one.
 - Compiled sim (C++, `sim/cpp/`, loaded by `sim/native.py`; builds itself with MSYS2 g++):
   the game's exact rules, for training bots. `python -m sim.bench` measures its speed.
+- Learning bot (`bot/`, `sim/cpp/bot/`): `tools/train_bot.ps1 -Run NAME -Hours 8` trains it by self-play in
+  the compiled sim and goes on where it stopped; saves in `runs/bot/NAME`. See `bot/README.md`.
 - Headless sim round trip: `python -m sim.roundtrip` plays clips of every part of a match
   in the compiled sim and the real game and compares every tick. See `sim/README.md`. A change to
   movement, building, combat, health or scoring rules needs the same change in
@@ -678,8 +680,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   until the next match; a third player shares the client's spawn end. Someone joining a
   running match sees the starting build price until the next one (the server still charges
   the real price): sending them the clock needs a networking change.
-- There is no bot in the game. The old ones (`ai/`, `rl/`) and the old PyTorch sim were for an older
-  game and were removed on 2026-12-31 (Haiqa); a new one starts from the compiled sim.
+- There is no bot in the game yet. The old ones (`ai/`, `rl/`) and the old PyTorch sim were for an older
+  game and were removed on 2026-12-31 (Haiqa). The new one (`bot/`) so far only plays in the compiled sim.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke
   doesn't stop melee targeting, so the hit-box corners still turn red at an
   opponent inside a cloud.
