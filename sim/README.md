@@ -46,8 +46,9 @@ What it can't show, since a replay is one process with no network:
   play, a click lands between ticks and a joined player's requests arrive late.
 - An open shop screen blocks the other keys in the game; the sim lets a player buy
   and move in the same tick.
-- Things thrown leave with a last-digit rounding difference (about 0.0001 mm).
-  Every hit in a long fight can grow it, up to about a millimetre in a minute.
+
+Everything else should be equal to the last digit, except hits on ramps and walls by
+rays and long fights, where the last digit can differ (at most 0.06 mm in 73 minutes).
 
 | File | What |
 |---|---|

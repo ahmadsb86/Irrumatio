@@ -105,7 +105,9 @@ static func load_file(path: String) -> ReplayClip:
 			var e := entry as Dictionary
 			var p: Array = e.get("pos", [0, 0, 0])
 			start = {
-				"pos": Vector3(p[0], p[1], p[2]), "yaw": float(e.get("yaw", 0.0)), "pitch": float(e.get("pitch", 0.0))
+				"pos": Vector3(p[0], p[1], p[2]),
+				"yaw": float(e.get("yaw", 0.0)),
+				"pitch": float(e.get("pitch", 0.0))
 			}
 		clip.starts.append(start)
 	for entry: Variant in d.get("pieces", []):
