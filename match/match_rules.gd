@@ -16,7 +16,7 @@ const FLAG_RETURN_TIME := 15.0
 ## Each held mint pays every player of its team this many credits, this often. MINT_PAY is
 ## the number to tune: MINT_PAY_TIME also times the bricks.
 const MINT_PAY := 3
-const MINT_PAY_TIME := 5.0
+const MINT_PAY_TIME := 5.0 / 0.75
 ## Bricks pay for builds and nothing else, credits only for the shop. Everyone starts
 ## a match with this many, and each held mint pays this many beside its credits.
 const START_BRICKS := 100

@@ -113,7 +113,6 @@ func _physics_process(delta: float) -> void:
 	_tick_capture(delta)
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
-		teleport_step.tick()
 		var may_capture := movement.respawn_left <= 0.0 and not player_input.blocked()
 		_hold_capture(may_capture and movement.keys.key(PlayerInput.CAPTURE_KEY))
 		# Update sync vars for others
@@ -185,7 +184,8 @@ func _lift_teleport() -> void:
 
 
 # A swing hits the nearest opponent in the centre-screen rectangle
-# (MeleeHitArea). Only when no player is hit can it break the piece aimed at.
+# (MeleeHitArea). Only when no player is hit can it go through the teleporter aimed at
+# (TeleportStep) or break the piece aimed at.
 # A heavy swing stuns the player it hits and breaks a piece in one go.
 func perform_attack_attempt(heavy: bool) -> void:
 	var target := MeleeHitArea.find_target(self)
@@ -193,7 +193,7 @@ func perform_attack_attempt(heavy: bool) -> void:
 		handle_hit.rpc_id(1, target.get_path(), MeleeHitArea.knockback_for(self, target), heavy)
 		return
 	var cell: Variant = MeleeHitArea.find_piece_cell(self)
-	if cell != null:
+	if cell != null and not teleport_step.hit(cell as Vector3):
 		request_deletion.rpc_id(1, cell, heavy)
 
 

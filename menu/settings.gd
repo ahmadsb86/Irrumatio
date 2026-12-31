@@ -24,6 +24,9 @@ const MIN_SENSITIVITY := 0.1
 const MAX_SENSITIVITY := 3.0
 ## Twice the bob the hand was made with; 0 keeps it still.
 const MAX_BOB := 2.0
+const DEFAULT_BOB := 0.0
+## The default once, which every save wrote down under "weapon_bob", chosen or not.
+const OLD_BOB := 1.0
 const MIN_FPS := 30
 const FPS_STEP := 10
 ## The slider's far end: as many frames as the PC can draw.
@@ -64,7 +67,10 @@ static func load_all(path := PATH) -> void:
 	var before := Look.FAST if file.get_value(SECTION, "fast_graphics", false) else Look.NORMAL
 	look = clampi(file.get_value(SECTION, "look", before) as int, Look.NORMAL, Look.FAST) as Look
 	FeelCamera.shake_on = file.get_value(SECTION, "shake", true) as bool
-	HandSway.bob = clampf(file.get_value(SECTION, "weapon_bob", 1.0) as float, 0.0, MAX_BOB)
+	var old_bob := file.get_value(SECTION, "weapon_bob", OLD_BOB) as float
+	if is_equal_approx(old_bob, OLD_BOB):
+		old_bob = DEFAULT_BOB
+	HandSway.bob = clampf(file.get_value(SECTION, "bob", old_bob) as float, 0.0, MAX_BOB)
 	var old_size := file.get_value(SECTION, "map_size", OLD_MAP_SIZE) as float
 	if is_equal_approx(old_size, OLD_MAP_SIZE):
 		old_size = DEFAULT_MAP_SIZE
@@ -81,7 +87,7 @@ static func save(path := PATH) -> void:
 	file.set_value(SECTION, "fps_limit", fps_limit)
 	file.set_value(SECTION, "look", look)
 	file.set_value(SECTION, "shake", FeelCamera.shake_on)
-	file.set_value(SECTION, "weapon_bob", HandSway.bob)
+	file.set_value(SECTION, "bob", HandSway.bob)
 	file.set_value(SECTION, "map_scale", map_size)
 	file.set_value(SECTION, "map_zoom", map_zoom)
 	file.set_value(SECTION, "address", address)

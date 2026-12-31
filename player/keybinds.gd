@@ -21,7 +21,6 @@ const ACTIONS: Dictionary[int, String] = {
 	KEY_D: "Right",
 	KEY_SPACE: "Jump",
 	KEY_CTRL: "Slide",
-	KEY_ALT: "Teleport",
 	-MOUSE_BUTTON_LEFT: "Attack",
 	-MOUSE_BUTTON_RIGHT: "Heavy",
 	KEY_F: "Throw bat",

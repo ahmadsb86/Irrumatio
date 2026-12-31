@@ -186,7 +186,7 @@ expensive kind of bug in this project, so:
   3. The player is `/root/Main/1`.
   4. Send raw `InputEventMouseButton` events for build/attack (floor = button 8,
      ramp = 3 (middle), light attack = 1, heavy attack = 2). Keys 1 / 2 / X / V / Z / Q / E
-     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop, R (held) captures a teleporter, Alt goes through one. Bat throw = key F (70), pressed
+     pick bat / build tool / cross / ortho / zone / impulse / smoke (`HeldItems.KEYS`), C opens the shop, R (held) captures a teleporter. Bat throw = key F (70), pressed
      then released; with a grenade out, button 1 held then released throws it,
      and with the smoke out button 2 drops it on your cell. Keys use `type: key`. (`type: action` events don't
      reach `_input`: use raw events.)
@@ -270,8 +270,8 @@ teleport/spawn_ban_marks.gd    SpawnBanMarks: the faint X on every square too cl
 teleport/teleport_marker.gd    TeleportMarker: a placed piece in 3D, a pole and an emblem facing the camera; beams join tip to tip
 teleport/teleport_emblem.gd    TeleportEmblem: the kinds' solid shapes, shared by the marker, the hand and the icons
 teleport/teleport_ghost.gd     TeleportGhost: preview of a piece and its links; teleport_model.gd: the small one in the hand [owner only]
-player/teleport_step.gd        TeleportStep: moves the player through a link when it presses Alt [owner only]
-player/teleport_aim.gd         TeleportAim: the floor a held teleport points at        [owner only]
+player/teleport_step.gd        TeleportStep: moves the player through a link when its bat hits a piece [owner only]
+player/teleport_aim.gd         TeleportAim: the floor a held teleport points at or has in front, and its planned links [owner only]
 player/shop_rules.gd           ShopRules: prices, limits, what can be bought or refunded
 player/flag/                   FlagModel, FlagStand (home / dropped + ring), CarrierMarker (icon + silhouette through walls)
 player/player_movement.gd      PlayerMovement: walk, bhop, drift, jump, FOV, measured speed [owner only]
@@ -518,7 +518,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
     caps the knockback at `KNOCKBACK_STRENGTH`, and sends
     `receive_knockback_rpc` to the target's OWNING peer (its synchronizer's
     authority; the player node's own authority is always 1).
-  - Only when no player is hit does the swing break the piece aimed at.
+  - Only when no player is hit does the swing go through the teleporter aimed at, or break the piece.
   - On the hit player, `PlayerMovement.KNOCKBACK_TIME` / `KNOCKBACK_CONTROL`
     let the push carry before input takes over again.
 - Health (server-authoritative, `PlayerHealth`): a hit deals `HIT_DAMAGE`
@@ -614,8 +614,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   dev smoke/replay runs) gives full grenades every life.
 - Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to any
   of its flag floors. The first team to connect keeps it until its path is cut. Each
-  pays every player of its team `MINT_PAY` (3) credits, the number to tune, every `MINT_PAY_TIME` (5 s), and
-  `MINT_BRICKS` (1). Mints are the only income in credits. Breaking builds is the only other income, in bricks.
+  pays every player of its team `MINT_PAY` (3) credits every `MINT_PAY_TIME` (5 / 0.75 = 6.67 s; Haiqa, 2026-12-31: 0.75 of
+  the speed before), and `MINT_BRICKS` (1) with them. Mints are the only income in credits. Breaking builds is the only other income, in bricks.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
@@ -630,22 +630,27 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   when either reaches the other. Nothing blocks or cuts a link (Haiqa removed those
   rules); of several pieces in one direction the nearest is the destination. The arena
   is seen from above: height makes no difference.
+- With a kind in hand, the floor under the crosshair is outlined, else the one on the square in front of the
+  player wherever it looks (`TeleportAim`). The connections a piece would make there show in the world and,
+  fainter than real ones, on the minimap.
 - With a kind in hand (keys X / V / Z), left click places one on a floor any player built
   (never a flag floor or a mint) and right click picks up your own, of any kind. The server checks the sender, stun, reach,
   stock and `TeleportWorld.can_place`. A floor with a piece can't be broken.
 - None within `TeleportRules.SPAWN_BAN` (5) cells of either spawn floor, diagonals counting as one
-  (Haiqa, 2026-12-31: one beside each spawn won a match in 12 s). `SpawnBanMarks` puts a small faint X on each
-  of those squares.
+  (Haiqa, 2026-12-31: one beside each spawn won a match in 12 s). `SpawnBanMarks` puts a small X on each
+  of those squares, on the floor built there (stronger) or in the air (faint).
 - An opponent can always capture a piece (Haiqa, 2026-12-31): holding R (`PlayerInput.CAPTURE_KEY`) within
   `CAPTURE_REACH` (1.5 m) for `CAPTURE_TIME` (3 s) makes it theirs, to use and to pick up. Letting go,
   leaving, a stun or a death starts it over. The client only sends whether the key is down; the server
   decides from the synced position. Every peer counts along (`capture_cell`, `capture_time`) to show it.
   By capturing, a player can own more than the shop's limit.
-- Walking over a linked tile does nothing. Alt (`PlayerInput.TELEPORT_KEY`), standing on one or over it in
-  the air, moves the player at once to the linked piece most in line with its look (`TeleportStep`);
-  height, velocity, flight and bhop carry on. It can be held before getting there, and takes the
-  player through one piece per press. No RPC is involved: the owning
-  peer moves its own player, and the others snap it instead of gliding.
+- Walking over a linked tile does nothing. Hitting its floor with the bat, light or heavy, moves the player at
+  once to the linked piece most in line with its look, seen from above (`TeleportStep.hit`, from
+  `perform_attack_attempt`). The reach is that of breaking (`MeleeHitArea.BREAK_RANGE`), from on it, beside it
+  or the air. A swing that hits a player never teleports; fists and thrown bats don't either, so whoever threw
+  the bat can't teleport until the next spawn. Height over the piece (at least standing on it), velocity, flight
+  and bhop carry on. No RPC is involved: the owning peer moves its own player, and the others snap it instead
+  of gliding (`TeleportWorld.link_near`).
 
 ### Movement
 - Slide (`SlideMove`, bought): Ctrl on the ground, 2.5 m at 10 m/s, 2 s cooldown; each uses up one.
@@ -687,7 +692,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   running match sees the starting build price until the next one (the server still charges
   the real price): sending them the clock needs a networking change.
 - The compiled sim (`sim/`) does not have the rules of 2026-12-31 yet (flag row, 0 credits, bat for all, mint
-  pay, one piece per square, Alt, teleporters on any build), so its round trip disagrees with the game.
+  pay, one piece per square, hitting a teleporter to go through, mint pay time, teleporters on any build), so its round trip disagrees with the game.
 - There is no bot in the game. The old ones (`ai/`, `rl/`) and the old PyTorch sim were for an older
   game and were removed on 2026-12-31 (Haiqa); a new one starts from the compiled sim.
 - Smoke gaps: a client joining late doesn't see clouds already up. The smoke

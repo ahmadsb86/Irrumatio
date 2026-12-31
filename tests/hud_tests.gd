@@ -144,6 +144,12 @@ func test_weapon_bob_setting() -> bool:
 	HandSway.bob = 1.0
 	Settings.load_all(FILE)
 	t.check_eq(HandSway.bob, 0.0, "a weapon that stays still is kept in the file")
+	for old: Array in [[1.0, 0.0], [0.5, 0.5]]:
+		var file := ConfigFile.new()
+		file.set_value(Settings.SECTION, "weapon_bob", old[0])
+		file.save(FILE)
+		Settings.load_all(FILE)
+		t.check_eq(HandSway.bob, old[1], "an older file's %.1f, which was the default at 1" % old[0])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 	Settings.load_all()
 	HandSway.bob = before

@@ -5,7 +5,8 @@ extends RefCounted
 ## player this peer controls (owning peer only). It never sends RPCs: building,
 ## swinging and throwing go through player.gd (_build_now,
 ## perform_attack_attempt, _throw_bat). With the bat (or fists) out, the
-## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules).
+## attack button swings light and HEAVY_BUTTON swings heavy (AttackRules); a bat swing at a
+## teleporter goes through it (TeleportStep).
 ## Holding THROW_KEY charges a bat throw (it takes the bat out; the arm
 ## draws back); releasing it throws. With a grenade out (smoke or impulse),
 ## holding the attack button charges its throw the same way; with the smoke,
@@ -26,8 +27,6 @@ const THROW_KEY := KEY_F
 const SHOP_KEY := KEY_C
 ## Held beside an opponent's teleporter to capture it (read in Player._physics_process).
 const CAPTURE_KEY := KEY_R
-## Goes through the teleporter the player is on or over (read in TeleportStep).
-const TELEPORT_KEY := KEY_ALT
 ## A swing clicked this long (seconds) before the last one's cooldown ends is
 ## kept and comes the moment it does, never sooner.
 const SWING_BUFFER := 0.08

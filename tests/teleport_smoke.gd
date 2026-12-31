@@ -56,11 +56,11 @@ func play_client() -> void:
 	await smoke._stand_on(FIRST_FROM + Vector3(-0.4, 0, 0))  # at the edge, as when walking over it
 	smoke.me.rotation.y = PI * 0.5  # toward -X
 	await smoke._stand_on(FIRST)
-	smoke.me.movement.keys.scripted = true
-	smoke.me.movement.keys.held_keys[PlayerInput.TELEPORT_KEY] = true
-	await smoke._until("the key takes it through", func() -> bool: return _hops == 1)
-	smoke.me.movement.keys.held_keys.clear()
-	smoke.me.movement.keys.scripted = false
+	smoke.me.camera.rotation.x = -PI * 0.49
+	await smoke._wait(0.1)
+	smoke.me.perform_attack_attempt(false)
+	smoke.me.camera.rotation.x = 0.0
+	await smoke._until("hitting it takes it through", func() -> bool: return _hops == 1)
 	smoke._check("the client went through", smoke.me.global_position.distance_to(SECOND) < 1.0 and _hops == 1)
 	smoke.me.request_deletion.rpc_id(1, SECOND, true)
 	await smoke._wait(MatchSmoke.SETTLE)

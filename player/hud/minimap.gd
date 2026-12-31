@@ -5,7 +5,8 @@ extends Control
 ## height (MinimapTiles: dark is low, light is high), whoever built it, and tiles side by
 ## side at one height are one shape; the
 ## teleport connections are thin glowing lines in their team's colour, every
-## teleporter, connected or not, is its sign on its tile, and a white arrow is you.
+## teleporter, connected or not, is its sign on its tile, and a white arrow is you. The one in
+## your hand shows fainter where it would go now, with the connections it would make (TeleportAim).
 ## Both flags show where they are, on whoever carries them too (carriers are visible to
 ## everyone anyway). Your own spawn is always on the left. The view covers the whole arena
 ## and widens when somebody builds past its edges; zoomed in (Settings.map_zoom) it is a part
@@ -29,6 +30,8 @@ const ZOOM_SPEED := 6.0
 ## Half a beam's width with its halo, in pixels: thin, so many can cross and
 ## the tiles below stay readable.
 const BEAM_REACH := 3.5
+## How strongly a teleporter not yet placed shows.
+const PLAN_ALPHA := 0.6
 
 ## UV.y runs across the beam: 0 is its middle line, 1 and -1 the halo's ends.
 const GLOW_SHADER := """
@@ -39,7 +42,7 @@ void fragment() {
 	float breath = 0.85 + 0.15 * sin(TIME * 4.0);
 	float halo = pow(clamp(1.0 - off, 0.0, 1.0), 1.5) * 0.55 * breath;
 	float core = 1.0 - smoothstep(0.15, 0.45, off);
-	COLOR = vec4(mix(COLOR.rgb, vec3(1.0), core * 0.3), max(halo, core));
+	COLOR = vec4(mix(COLOR.rgb, vec3(1.0), core * 0.3), max(halo, core) * COLOR.a);
 }
 """
 
@@ -68,6 +71,9 @@ var tiles: Array[MinimapTiles.Tile]:
 var links: Array[TeleportLink] = []
 ## Every placed teleporter, connected or not.
 var pieces: Array[TeleportPiece] = []
+## The teleporter in hand where it would go now, or null, and what it would connect to.
+var plan: TeleportPiece
+var plan_links: Array[TeleportLink] = []
 ## Where `view` is heading.
 var _target := Rect2()
 ## The board point in the middle of the panel, and the scale.
@@ -132,6 +138,10 @@ func update(player: Player, delta: float) -> void:
 	if not is_same(teleports.live, links):  # TeleportWorld makes a new array on every change
 		links = teleports.live
 		pieces = teleports.all()
+		_redraw_teleports()
+	if player.teleport_aim and not is_same(player.teleport_aim.plan_links, plan_links):  # new on every change too
+		plan = player.teleport_aim.plan
+		plan_links = player.teleport_aim.plan_links
 		_redraw_teleports()
 	if not view.is_equal_approx(_target):
 		var share := 1.0 - exp(-ZOOM_SPEED * delta)
@@ -243,15 +253,21 @@ func _notification(what: int) -> void:
 
 func _draw_beams() -> void:
 	for link in links:
-		var a := _beam_end(link.a)
-		var b := _beam_end(link.b)
-		var side := (b - a).normalized().orthogonal() * BEAM_REACH
-		var color := MatchView.team_color(link.team(), _my_team)
-		_beam_layer.draw_polygon(
-			PackedVector2Array([a - side, b - side, b + side, a + side]),
-			PackedColorArray([color]),
-			PackedVector2Array([Vector2(0, -1), Vector2(1, -1), Vector2(1, 1), Vector2(0, 1)])
-		)
+		_draw_beam(link, 1.0)
+	for link in plan_links:
+		_draw_beam(link, PLAN_ALPHA)
+
+
+func _draw_beam(link: TeleportLink, alpha: float) -> void:
+	var a := _beam_end(link.a)
+	var b := _beam_end(link.b)
+	var side := (b - a).normalized().orthogonal() * BEAM_REACH
+	var color := Color(MatchView.team_color(link.team(), _my_team), alpha)
+	_beam_layer.draw_polygon(
+		PackedVector2Array([a - side, b - side, b + side, a + side]),
+		PackedColorArray([color]),
+		PackedVector2Array([Vector2(0, -1), Vector2(1, -1), Vector2(1, 1), Vector2(0, 1)])
+	)
 
 
 ## The rectangle a teleporter's sign fills on the board: exactly its tile.
@@ -266,6 +282,9 @@ func _draw_signs() -> void:
 	for piece in pieces:
 		var color := MatchView.team_color(piece.team(), _my_team)
 		MinimapSigns.draw_sign(_sign_layer, sign_rect(piece), piece.kind, color)
+	if plan:
+		var faint := Color(MatchView.team_color(plan.team(), _my_team), PLAN_ALPHA)
+		MinimapSigns.draw_sign(_sign_layer, sign_rect(plan), plan.kind, faint)
 
 
 # The pixel in the middle of its sign: a beam between two of them stays thin and sharp.

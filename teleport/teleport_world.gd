@@ -14,10 +14,10 @@ signal contested(cell: Vector3)
 
 const NODE_NAME := "TeleportWorld"
 ## Metres a synced position may lag behind the tile's edge and still count as
-## coming from, or arriving on, it (link_near).
+## arriving on it (link_near).
 const HOP_SLACK := 0.4
-## Feet this little (metres) under a floor's top still stand on it.
-const STAND_EPS := 0.02
+## The same for the tile it came from, which a swing reaches from further off.
+const SWING_SLACK := MeleeHitArea.BREAK_RANGE + HOP_SLACK
 
 ## Floor cell -> the piece on it.
 var pieces: Dictionary[Vector3, TeleportPiece] = {}
@@ -93,7 +93,7 @@ func count_of(peer_id: int, kind: String) -> int:
 	return count
 
 
-## Where a player of `team` standing on `cell` and facing `look` goes: the
+## Where a player of `team` hitting the piece on `cell` and facing `look` goes: the
 ## connected piece, or null (no piece there, not theirs, or not connected).
 func destination(cell: Vector3, team: int, look: Vector2) -> TeleportPiece:
 	if not pieces.has(cell) or pieces[cell].team() != team:
@@ -101,15 +101,20 @@ func destination(cell: Vector3, team: int, look: Vector2) -> TeleportPiece:
 	return TeleportRules.destination(pieces[cell], live, look)
 
 
-## The live link of `team` whose ends lie at `from` and `to` (body positions), or null:
-## how other peers tell a teleport from a fast run.
+## The live link of `team` that a body jumping from `from` to `to` went through, or null:
+## how other peers tell a teleport from a fast run. The one starting nearest, of several.
 func link_near(from: Vector3, to: Vector3, team: int) -> TeleportLink:
+	var best: TeleportLink = null
+	var least := 0.5 + SWING_SLACK
 	for link in live:
 		if link.team() != team:
 			continue
-		if (_is_at(from, link.a) and _is_at(to, link.b)) or (_is_at(from, link.b) and _is_at(to, link.a)):
-			return link
-	return null
+		for start: TeleportPiece in [link.a, link.b]:
+			var gap := _gap(from, start)
+			if gap <= least and _gap(to, link.other_end(start)) <= 0.5 + HOP_SLACK:
+				best = link
+				least = gap
+	return best
 
 
 ## True when a piece may stand on `cell`: a floor any player built, with no
@@ -120,20 +125,10 @@ func can_place(cell: Vector3, builds: BuildWorld) -> bool:
 	return not TeleportRules.near_spawn(cell) and not pieces.has(cell)
 
 
-## The cell of the piece straight under a body whose feet are at `feet`, at any
-## height, or NOWHERE.
-func cell_under(feet: Vector3) -> Vector3:
-	var best := TeleportPiece.NOWHERE
-	for cell in pieces:
-		var over := TeleportRules.flat(feet.round()) == TeleportRules.flat(cell) and feet.y >= cell.y - STAND_EPS
-		if over and (best == TeleportPiece.NOWHERE or cell.y > best.y):
-			best = cell
-	return best
-
-
-static func _is_at(body: Vector3, piece: TeleportPiece) -> bool:
+# How far a body is from the middle of a piece's tile, along the axis it is further on.
+static func _gap(body: Vector3, piece: TeleportPiece) -> float:
 	var off := (TeleportRules.flat(body) - TeleportRules.flat(piece.cell)).abs()
-	return maxf(off.x, off.y) <= 0.5 + HOP_SLACK
+	return maxf(off.x, off.y)
 
 
 func _relink() -> void:

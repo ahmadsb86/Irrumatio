@@ -5,7 +5,9 @@ extends MultiMeshInstance3D
 ## (TeleportRules.near_spawn): on the floor built there, or where one would lie. A child
 ## of TeleportView on every peer, the same for both teams. It only reads, and sends no RPCs.
 
-const COLOR := Color(1.0, 1.0, 1.0, 0.24)
+const IN_AIR := Color(1.0, 1.0, 1.0, 0.24)
+## Stronger on a floor, whose sunlit clay is nearly as light as the mark.
+const ON_FLOOR := Color(1.0, 1.0, 1.0, 0.6)
 ## Half an arm's length and width, in metres.
 const ARM := 0.1
 const HALF_WIDTH := 0.011
@@ -23,6 +25,7 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
 	multimesh.mesh = _shared_mesh()
 
 
@@ -32,7 +35,7 @@ func _process(_delta: float) -> void:
 	var builds := BuildWorld.of(get_tree())
 	if builds.version != _placed_for:
 		_placed_for = builds.version
-		show_at(spots(builds.registry))
+		show_at(spots(builds.registry), builds.registry)
 
 
 ## Where the marks lie among these pieces: none on a ramp, which takes no teleporter anyway.
@@ -51,10 +54,12 @@ static func spots(registry: Dictionary) -> Array[Vector3]:
 	return out
 
 
-func show_at(cells: Array[Vector3]) -> void:
+## `registry` tells which of them lie on a floor.
+func show_at(cells: Array[Vector3], registry: Dictionary = {}) -> void:
 	multimesh.instance_count = cells.size()
 	for i in cells.size():
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, cells[i] + Vector3.UP * LIFT))
+		multimesh.set_instance_color(i, ON_FLOOR if registry.has(cells[i]) else IN_AIR)
 
 
 # One outline of eight corners and the four inner ones, so the middle isn't drawn twice.
@@ -78,7 +83,7 @@ static func _shared_mesh() -> ArrayMesh:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.albedo_color = COLOR
+	material.vertex_color_use_as_albedo = true
 	tool.set_material(material)
 	_mesh = tool.commit()
 	return _mesh

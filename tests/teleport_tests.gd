@@ -11,13 +11,15 @@ const TESTS: Array[String] = [
 	"test_moving_a_piece",
 	"test_only_the_owner_picks_up",
 	"test_teleport_floor_cannot_be_broken_or_buried",
-	"test_the_key_teleports_the_way_you_look",
-	"test_over_a_piece_in_the_air",
-	"test_one_teleport_a_press",
-	"test_hops_and_flight_carry_on",
+	"test_a_hit_teleports_the_way_you_look",
+	"test_hitting_from_the_air_and_beside",
+	"test_what_does_not_teleport",
+	"test_flight_carries_on",
+	"test_others_see_the_hop",
 	"test_enemy_pieces_do_nothing",
 	"test_buying_teleports",
 	"test_buttons_place_and_pick_up",
+	"test_the_floor_in_front_is_picked",
 	"test_none_near_the_spawns",
 	"test_capturing",
 	"test_what_ends_a_capture",
@@ -76,29 +78,20 @@ func _stand(cell: Vector3) -> void:
 	await _frames(3)
 
 
-# Stands on `cell` and taps the teleport key.
+# Stands on `cell` and hits it.
 func _use(cell: Vector3) -> void:
 	await _stand(cell)
-	t.player.movement.keys.scripted = true
-	_hold_key(true)
-	await _frames(3)
-	_hold_key(false)
+	await _swing_down(false)
+
+
+# Swings the bat at what is straight under the player.
+func _swing_down(heavy: bool) -> void:
+	t.player.camera.rotation.x = -PI * 0.49
+	t.player.has_bat = true
+	await _frames(1)
+	t.player.perform_attack_attempt(heavy)
+	t.player.camera.rotation.x = 0.0
 	await _frames(2)
-
-
-# Taps the key where the player is, in the air as well.
-func _use_here() -> void:
-	t.player.movement.keys.scripted = true
-	_hold_key(true)
-	await _frames(2)
-	_hold_key(false)
-
-
-func _hold_key(held: bool) -> void:
-	if held:
-		t.player.movement.keys.held_keys[PlayerInput.TELEPORT_KEY] = true
-	else:
-		t.player.movement.keys.held_keys.erase(PlayerInput.TELEPORT_KEY)
 
 
 func _is_on(cell: Vector3) -> bool:
@@ -221,7 +214,7 @@ func test_teleport_floor_cannot_be_broken_or_buried() -> bool:
 	return true
 
 
-func test_the_key_teleports_the_way_you_look() -> bool:
+func test_a_hit_teleports_the_way_you_look() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
 	_put(TeleportPiece.CROSS, Vector3(5, Y, 0))
@@ -235,73 +228,67 @@ func test_the_key_teleports_the_way_you_look() -> bool:
 	await _stand(Vector3(2, Y, 2))
 	await _stand(Vector3(0, Y, 0))
 	await _frames(30)
-	t.check(_is_on(Vector3(0, Y, 0)), "without the key it goes nowhere")
+	t.check(_is_on(Vector3(0, Y, 0)), "without a swing it goes nowhere")
 	return true
 
 
-func test_over_a_piece_in_the_air() -> bool:
+func test_hitting_from_the_air_and_beside() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
 	_put(TeleportPiece.ORTHO, Vector3(-5, Y, 0))
 	await _stand(Vector3(0, Y, 0))
-	t.player.global_position.y += 1.5
-	await _use_here()
-	t.check(_is_on(Vector3(-5, Y, 0)), "high over it the key works too")
+	t.player.global_position.y += 1.0
+	await _swing_down(true)
+	t.check(_is_on(Vector3(-5, Y, 0)), "a heavy hit from the air takes it through")
 	t.check(t.player.global_position.y > Y + 1.0, "and it comes out as high up")
-	await _stand(Vector3(1, Y, 0))
-	t.player.global_position.y += 1.5
-	await _use_here()
-	t.check(_is_on(Vector3(1, Y, 0)), "beside it, nothing")
-	t.check_eq(_world().cell_under(Vector3(0, Y - 0.5, 0)), TeleportPiece.NOWHERE, "nor from below")
+	t.player.rotation.y = 0.0  # toward -Z, at the piece ahead
+	await _stand(Vector3(0, Y, 1))
+	t.player.camera.rotation.x = -0.5
+	await _frames(1)
+	t.player.perform_attack_attempt(false)
+	t.player.camera.rotation.x = 0.0
+	await _frames(2)
+	t.check(_is_on(Vector3(-5, Y, 0)), "from the tile beside it too")
+	t.player.global_position = Vector3(0, Y - 1.5, 0)
+	t.player.teleport_step.hit(Vector3(0, Y, 0))
+	t.check(t.player.global_position.y > Y, "hit from below, it comes out on top")
 	return true
 
 
-func test_one_teleport_a_press() -> bool:
+func test_what_does_not_teleport() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
 	_put(TeleportPiece.ORTHO, Vector3(5, Y, 0))
-	t.player.movement.keys.scripted = true
-	await _stand(Vector3(2, Y, 2))
-	_hold_key(true)
-	await _frames(5)
-	t.check(_is_on(Vector3(2, Y, 2)), "away from a piece the key does nothing")
 	await _stand(Vector3(0, Y, 0))
-	t.check(_is_on(Vector3(5, Y, 0)), "held early, it works on the first piece it comes to")
-	await _frames(60)
-	t.check(_is_on(Vector3(5, Y, 0)), "and takes it no further while held")
-	_hold_key(false)
-	await _frames(3)
-	_hold_key(true)
-	await _frames(3)
-	t.check(_is_on(Vector3(0, Y, 0)), "a new press goes back")
-	_hold_key(false)
+	t.player.has_bat = false
+	t.check(not t.player.teleport_step.hit(Vector3(0, Y, 0)), "fists don't")
+	t.player.has_bat = true
+	t.player.rotation.y = 0.0
+	t.player.camera.rotation.x = -0.5
+	var other := (load("res://player.tscn") as PackedScene).instantiate() as Player
+	other.name = "2"
+	t.root.add_child(other)
+	other.set_physics_process(false)
+	other.global_position = t.player.global_position + Vector3(0, 0, -0.6)
+	await _frames(2)
+	t.check(MeleeHitArea.find_target(t.player) == other, "an opponent is in the way of the swing")
+	t.player.perform_attack_attempt(false)
+	t.check(_is_on(Vector3(0, Y, 0)), "a swing that hits a player doesn't")
+	t.player.camera.rotation.x = 0.0
+	other.free()
 	return true
 
 
-func test_hops_and_flight_carry_on() -> bool:
+func test_flight_carries_on() -> bool:
 	_field()
 	_put(TeleportPiece.ORTHO, Vector3(0, Y, -1))
 	_put(TeleportPiece.ORTHO, Vector3(-5, Y, -1))
 	t.player.rotation.y = 0.0
 	var movement := t.player.movement
+	await _stand(Vector3(0, Y, 1))
 	movement.keys.scripted = true
-	await _stand(Vector3(0, Y, 1))
-	movement.keys.held_keys[KEY_W] = true
-	_hold_key(true)
-	var before := 0.0
-	for i in 200:
-		before = t.player.velocity.length()
-		await t.physics_frame
-		if t.player.global_position.x < -3.0:
-			break
-	t.check(_is_on(Vector3(-5, Y, -1)), "walking on goes through")
-	t.check(is_equal_approx(t.player.velocity.length(), before), "at the same speed (%.2f)" % before)
-	# In flight, about to land on the piece.
-	movement.keys.held_keys.clear()
-	await _stand(Vector3(0, Y, 1))
 	movement.keys.held_keys[KEY_W] = true
 	movement.keys.held_keys[KEY_SPACE] = true
-	_hold_key(true)
 	movement.keys.held_actions[&"ui_accept"] = true
 	movement.bhop_count = 4
 	movement.grid.on_floor = false
@@ -309,16 +296,27 @@ func test_hops_and_flight_carry_on() -> bool:
 	t.player.velocity = Vector3(0, -1.0, -AirMomentum.MAX_SPEED)
 	movement.prev_h_speed = AirMomentum.MAX_SPEED
 	movement.momentum.active = true
-	for i in 20:
-		await t.physics_frame
-		if t.player.global_position.x < -3.0:
-			break
+	t.player.has_bat = true
+	t.check(t.player.teleport_step.hit(Vector3(0, Y, -1)), "hit in flight, it goes through")
 	await _frames(12)
-	t.check(t.player.global_position.x < -3.0, "over it in flight it goes through")
+	t.check(t.player.global_position.x < -3.0, "and is there")
 	var flat_speed := TeleportRules.flat(t.player.velocity).length()
 	t.check(is_equal_approx(flat_speed, AirMomentum.MAX_SPEED), "the flight's speed is kept (%.2f)" % flat_speed)
 	t.check(movement.momentum.active and movement.bhop_count == 5, "and the hop counts (%d)" % movement.bhop_count)
 	t.check(t.player.velocity.y > 0.0, "already on the next hop")
+	return true
+
+
+func test_others_see_the_hop() -> bool:
+	_field()
+	_put(TeleportPiece.ORTHO, Vector3(0, Y, 0))
+	_put(TeleportPiece.ORTHO, Vector3(5, Y, 0))
+	_put(TeleportPiece.ORTHO, Vector3(5, Y, 2))
+	var far := Vector3(-MeleeHitArea.BREAK_RANGE, Y, 0)
+	var link := _world().link_near(far, Vector3(4.7, Y, 0), 0)
+	t.check(link != null and link.a.cell == Vector3(0, Y, 0), "from as far as a bat reaches")
+	t.check(_world().link_near(far, Vector3(3, Y, 0), 0) == null, "not when it ends beside the other one")
+	t.check(_world().link_near(far, Vector3(4.7, Y, 0), 1) == null, "nor for the other team")
 	return true
 
 
@@ -376,6 +374,39 @@ func test_buttons_place_and_pick_up() -> bool:
 	_press_button(MOUSE_BUTTON_RIGHT)
 	t.check(not _world().has_piece(cell) and p.teleport_stock.size() == 2, "right click picks it up")
 	t.check_eq(p.held_items.equipped, HeldItems.CROSS, "and what was picked up comes to hand")
+	return true
+
+
+func test_the_floor_in_front_is_picked() -> bool:
+	_field(AWAY)
+	var p := t.player
+	await _stand(Vector3(0, Y, AWAY))
+	p._server_stock_teleports({TeleportPiece.ORTHO: 1})
+	_put(TeleportPiece.ORTHO, Vector3(4, Y, AWAY - 1))
+	_press_key(HeldItems.KEYS[HeldItems.ORTHO])
+	for look: Array in [[0.0, Vector3(0, Y, AWAY - 1)], [PI * 0.5, Vector3(-1, Y, AWAY)]]:
+		p.rotation.y = look[0]
+		for pitch: float in [0.0, 1.2]:
+			p.camera.rotation.x = pitch
+			await _frames(3)
+			t.check_eq(p.teleport_aim.place_cell(), look[1], "facing %.1f, looking up %.1f" % [look[0], pitch])
+	p.camera.rotation.x = -PI * 0.49
+	await _frames(3)
+	t.check_eq(p.teleport_aim.place_cell(), Vector3(0, Y, AWAY), "the floor looked at comes first")
+	p.rotation.y = 0.0
+	p.camera.rotation.x = 0.0
+	await _frames(3)
+	var map := p.player_hud.minimap
+	map.update(p, 0.0)
+	t.check_eq(map.plan.cell if map.plan else null, Vector3(0, Y, AWAY - 1), "the minimap shows it there")
+	t.check_eq(map.plan_links.size(), 1, "with the connection it would make")
+	t.check_eq(map.links.size(), 0, "which is not made yet")
+	BuildWorld.of(t).remove_piece(Vector3(0, Y, AWAY - 1))
+	await _frames(3)
+	map.update(p, 0.0)
+	t.check(p.teleport_aim.place_cell() == null and map.plan == null, "no floor in front, nothing shows")
+	p.held_items.equip(HeldItems.BAT)
+	p._server_clear_teleport_stock()
 	return true
 
 
