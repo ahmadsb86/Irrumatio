@@ -156,7 +156,7 @@ func test_pause_menu_tabs() -> bool:
 	menu.open()
 	for tab: String in menu._tabs():
 		menu._show_tab(tab)
-		t.check_eq(menu._page.get_child_count(true) - 2, 1, "%s replaces the tab before it" % tab)
+		t.check_eq(menu._page.get_child_count(), 1, "%s replaces the tab before it" % tab)
 		t.check(menu._page.get_child(0).get_child_count() > 0, "%s has something in it" % tab)
 	menu.close(true)
 	menu.free()

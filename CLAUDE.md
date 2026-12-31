@@ -159,7 +159,7 @@ expensive kind of bug in this project, so:
 
 - Open the project in Summer Engine (or Godot). The main scene is `Main.tscn`.
 - Menu: **HOST**, or an address (`1.2.3.4` or `1.2.3.4:PORT`, default port 9999) and
-  **JOIN**. Escape in a game: the host's addresses to copy, sensitivity, leave.
+  **JOIN**. Escape in a game: the host's addresses to copy, settings in tabs, leave.
 - Local multiplayer: run two instances. One hosts, the other joins `localhost`.
 - A friend far away joins the host's INTERNET address, if the host's router opens
   the port when asked (UPnP), or else its VPN address (Radmin VPN on both PCs).
@@ -241,7 +241,8 @@ lighting/graphics_guard.gd     GraphicsGuard: lowers the level when the card is 
 lighting/fast_look.gd          FastLook: what FAST changes in the clay, the land and the HUD
 lighting/clouds.gd             Clouds (with cloud_mesh.gd, cloud_clay.gdshader)
 scenery/far_clay.gdshader       The land's own quiet clay and haze; its haze numbers follow models/golden_hour.tres (LightingTests checks)
-menu/                          MainMenu, PauseMenu, their parts (MenuKit), Settings (user://settings.cfg)
+menu/                          MainMenu, PauseMenu (its tabs: PauseMenu._tabs, one file each), the blur behind it (MenuBlur),
+                               their parts (MenuKit), Settings (user://settings.cfg)
 player.tscn / player.gd        Player root: authority setup, synced state, swing/throw [NETWORK]
                                requests, respawns (restarted by a capture)
 player_combat_net.gd           PlayerCombatNet, Player's base class: applying hits     [NETWORK]
