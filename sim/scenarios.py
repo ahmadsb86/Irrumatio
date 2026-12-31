@@ -134,6 +134,8 @@ def apply_event(m: NativeMatch, e: int, ev: dict) -> None:
         a["bricks"][e, p] = ev["bricks"]
     elif kind == "health":
         a["health"][e, p] = ev["health"]
+    elif kind == "points":
+        a["points"][e, p] = ev["points"]
     elif kind == "clock":
         a["match_time"][e] = ev["time"]
 
@@ -233,7 +235,7 @@ class Fight(Kind):
         there = [float(v) for v in a["pos"][self.e, q]]
         turn = h.look_at(a, there, wobble=0.03) if self.rng.random() < 0.9 else h.drift()
         gap = math.dist(there, [float(v) for v in a["pos"][self.e, p]])
-        bits = h.walk(0.75 if gap > 0.9 else 0.35, 0.2, 0.1) | self.weapons(a, t, h, 0.5)
+        bits = h.walk(0.75 if gap > 0.9 else 0.35, 0.2, 0.1) | self.weapons(a, t, h, 1.0)
         if gap < 1.9 and h.chance(7):
             bits |= ATTACK if self.rng.random() < 0.6 else HEAVY
         elif gap < 1.9 and h.chance(1.0) and a["item"][self.e, p] != BAT:
@@ -302,11 +304,14 @@ class Teleport(Kind):
             self.events.append(move(t, p, (x0 + r.uniform(0, 4), -0.55, r.uniform(-2, 2)), float(r.uniform(-3, 3))))
         if h.target is None or h.chance(1.5):
             h.target = (x0 + int(r.integers(0, 5)), -1.0, int(r.integers(-2, 3)))
+            mine = [i for i in range(12) if a["tp_state"][self.e, i] == 2 and a["tp_owner"][self.e, i] == p + 1]
+            if mine and r.random() < 0.5:  # onto one, or to pick it up
+                h.target = [float(v) for v in a["tp_cell"][self.e].reshape(12, 3)[mine[int(r.integers(len(mine)))]]]
         turn = h.look_at(a, h.target, 0.08)
-        bits = h.walk(0.75, 0.1)
+        bits = h.walk(0.85, 0.1)
         if h.chance(3):
             bits |= EQUIP_TELEPORT[int(r.integers(3))]
-            h.after(t + 1 + int(r.integers(0, 30)), ATTACK if r.random() < 0.75 else HEAVY)
+            h.after(t + 1 + int(r.integers(0, 30)), ATTACK if r.random() < 0.6 else HEAVY)
         if h.chance(1):
             bits |= ATTACK if r.random() < 0.6 else HEAVY
         if h.chance(0.4):
@@ -443,6 +448,8 @@ class Flags(Kind):
             self.events.append(piece(1, (12, 0, 0), 1))
         self.respawned(20, [((3.0, -0.5, 0.0), -1.5), ((20.0, -0.5, 0.0), 1.5)])
         self.leader = int(self.rng.integers(2))
+        if self.rng.random() < 0.7:  # the next capture wins
+            self.events.append({"tick": 60, "kind": "points", "player": self.leader, "points": C.CAPTURES_TO_WIN - 1})
 
     def act(self, a, t, p, h):
         r = self.rng
@@ -544,13 +551,12 @@ class Chaos(Kind):
 KINDS = {k.name: k for k in (Fight, Build, Teleport, Walls, Run, Mints, Flags, Match, Chaos)}
 
 
-def play(kinds: list, seed: int, watch=None) -> list:
-    """Makes one clip per entry of `kinds` (names), all of the same length class at
-    a time. `watch(m, i, t)` is called after every tick's physics."""
+def play(kinds: list, seed: int, watch=None, only=None) -> list:
+    """Makes one clip per entry of `kinds` (names), or just number `only`.
+    `watch(m, i, t)` is called after every tick's physics."""
     clips = [None] * len(kinds)
-    for name in sorted(set(kinds)):
-        where = [i for i, k in enumerate(kinds) if k == name]
-        for i in where:  # respawn_delay belongs to a whole batch: one match at a time
+    for i, name in enumerate(kinds):
+        if only is None or only == i:
             rng = np.random.default_rng([seed, i])
             k = KINDS[name](rng, 0)
             ticks = int(k.seconds * C.TICKS_PER_SECOND)

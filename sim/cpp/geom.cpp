@@ -81,18 +81,17 @@ double piece_hit(M m, int s, const double origin[3], const double d[3]) {
     ex = AXES[m.rdir(s)][0];
     ez = AXES[m.rdir(s)][1];
   }
-  double ux = ramp ? ex : 1.0, uz = ramp ? ez : 0.0;
   double wx = ramp ? -ez : 0.0, wz = ramp ? ex : 1.0;
   double n[6][3] = {
-      {ux, 0.0, uz},
-      {-ux, 0.0, -uz},
+      {ramp ? ex * R_HALF : 1.0, ramp ? R_HALF : 0.0, ramp ? ez * R_HALF : 0.0},  // the ends: square to a ramp's slope
+      {ramp ? -ex * R_HALF : -1.0, ramp ? -R_HALF : 0.0, ramp ? -ez * R_HALF : 0.0},
       {wx, 0.0, wz},
       {-wx, 0.0, -wz},
       {ramp ? -ex * R_HALF : 0.0, ramp ? R_HALF : 1.0, ramp ? -ez * R_HALF : 0.0},
       {0, 0, 0},
   };
   for (int i = 0; i < 3; i++) n[5][i] = -n[4][i];
-  double off[6] = {0.5, 0.5, 0.5, 0.5, ramp ? -0.5 * R_HALF : 0.0,
+  double off[6] = {ramp ? 0.5 * R_HALF : 0.5, ramp ? 1.5 * R_HALF : 0.5, 0.5, 0.5, ramp ? -0.5 * R_HALF : 0.0,
                    ramp ? (0.5 + FLOOR_THICKNESS) * R_HALF : FLOOR_THICKNESS};
   double t_enter = -INF, t_exit = INF;
   bool parallel_out = false, inside = true;
@@ -144,8 +143,8 @@ double cylinder_hit(const double center[3], const double origin[3], const double
 // around the piece's cell (pieces fit in their cell's unit cube, ramps one below).
 static inline bool maybe_near(M m, int s, const double o[3], const double d[3], double tmax) {
   const i64* c = m.cell(s);
-  double lo[3] = {c[0] - 0.51, c[1] - 1.21, c[2] - 0.51};
-  double hi[3] = {c[0] + 0.51, c[1] + 0.11, c[2] + 0.51};
+  double lo[3] = {c[0] - 0.56, c[1] - 1.21, c[2] - 0.56};
+  double hi[3] = {c[0] + 0.56, c[1] + 0.11, c[2] + 0.56};
   double t0 = 0.0, t1 = tmax;
   for (int i = 0; i < 3; i++) {
     if (fabs(d[i]) < 1e-15) {

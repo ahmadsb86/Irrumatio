@@ -20,16 +20,16 @@ bool piece_contains(M m, int s, const double p[3]) {
   if (kind == FLOOR)
     return fabs(o[0]) <= 0.5 && fabs(o[2]) <= 0.5 && o[1] <= 0.0 && -o[1] <= FLOOR_THICKNESS;
   double ex = AXES[m.rdir(s)][0], ez = AXES[m.rdir(s)][1];
-  double u = ex * o[0] + ez * o[2], w = -ez * o[0] + ex * o[2];
+  double along = (ex * o[0] + o[1] + ez * o[2]) * R_HALF, w = -ez * o[0] + ex * o[2];
   double top = -ex * R_HALF * o[0] + R_HALF * o[1] - ez * R_HALF * o[2];
-  return fabs(u) <= 0.5 && fabs(w) <= 0.5 && top <= -0.5 * R_HALF && -top <= (0.5 + FLOOR_THICKNESS) * R_HALF;
+  return along <= 0.5 * R_HALF && -along <= 1.5 * R_HALF && fabs(w) <= 0.5 && top <= -0.5 * R_HALF && -top <= (0.5 + FLOOR_THICKNESS) * R_HALF;
 }
 
 // Can o + t d (t in 0..tmax) touch the piece in slot s? A box around its cell.
 static bool maybe_near(M m, int s, const double o[3], const double d[3], double tmax) {
   const i64* c = m.cell(s);
-  double lo[3] = {c[0] - 0.51, c[1] - 1.21, c[2] - 0.51};
-  double hi[3] = {c[0] + 0.51, c[1] + 0.11, c[2] + 0.51};
+  double lo[3] = {c[0] - 0.56, c[1] - 1.21, c[2] - 0.56};
+  double hi[3] = {c[0] + 0.56, c[1] + 0.11, c[2] + 0.56};
   double t0 = 0.0, t1 = tmax;
   for (int i = 0; i < 3; i++) {
     if (fabs(d[i]) < 1e-15) {

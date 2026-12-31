@@ -3,7 +3,7 @@ game, compared tick by tick.
 
     python -m sim.roundtrip                       # some of every kind
     python -m sim.roundtrip --kinds fight walls --clips 20 --seed 5
-    python -m sim.roundtrip --replay 7 --kinds fight   # that clip again, with details
+    python -m sim.roundtrip --replay 7 --kinds fight   # clip 7 of that list again, with details
 
 The clips come from sim/scenarios.py (a real match, one kind per part of the
 game) and random_clip here (the old line). A clip passes when, on every tick, the
@@ -33,6 +33,7 @@ TOLERANCES = {
     "impulse_x": 0.005, "impulse_y": 0.005, "impulse_z": 0.005,
 }
 OTHERS = 1e-6  # timers and everything counted
+MATCH_LIMITS = np.array([POS_TOL if f[:5] in ("flag0", "flag1") and f[-1] in "xyz" else OTHERS for f in MATCH_FIELDS])
 LIMITS = np.array([TOLERANCES.get(f, OTHERS) for f in FIELDS])
 
 
@@ -101,7 +102,7 @@ def random_clip(rng: np.random.Generator, ticks: int, both: bool) -> Clip:
     return Clip(bits=bits, dyaw=dyaw, dpitch=dpitch, starts=starts, pieces=pieces)
 
 
-def record(kinds: list, seed: int, line: int, seconds: float):
+def record(kinds: list, seed: int, line: int, seconds: float, only=None):
     """The clips and what the sim did in each: (clips, runs)."""
     runs = [collections.defaultdict(list) for _ in kinds]
     totals = collections.Counter()
@@ -119,8 +120,8 @@ def record(kinds: list, seed: int, line: int, seconds: float):
         r["teleports"].append(teleports_of(m))
         r["counts"] = {k: int(m.arrays()[k][0].sum()) for k in ("hits", "deaths", "falls", "builds", "breaks", "points")}
 
-    clips = scenarios.play(kinds, seed, watch)
-    for i in range(line):
+    clips = scenarios.play(kinds, seed, watch, only)
+    for i in range(line if only is None or only >= len(kinds) else 0):
         clip = random_clip(np.random.default_rng([seed, 1000 + i]), int(seconds * C.TICKS_PER_SECOND), True)
         clips.append(clip)
         runs.append(collections.defaultdict(list))
@@ -131,10 +132,43 @@ def record(kinds: list, seed: int, line: int, seconds: float):
             m.step(clip.bits[t : t + 1], clip.dyaw[t : t + 1], clip.dpitch[t : t + 1])
             watch(m, len(clips) - 1, t)
             m.run_timers()
-    for r in runs:
+    for r in filter(None, runs):
         totals.update(r["counts"])
-    print("in the sim: " + ", ".join(f"{k} {v}" for k, v in totals.items()))
+        totals.update(happened(r))
+    print("in the clips: " + ", ".join(f"{k} {v}" for k, v in totals.items()))
     return clips, runs
+
+
+def happened(run) -> dict:
+    """How often each thing happened, to see that the clips cover it."""
+    s, g = np.stack(run["ticks"]), np.stack(run["match"])
+    col = {f: s[..., i] for i, f in enumerate(FIELDS)}
+    per = {f: g[..., i] for i, f in enumerate(MATCH_FIELDS)}
+    up = lambda v: int((np.diff(v, axis=0) > 0).sum())  # noqa: E731
+    down = lambda v: int((np.diff(v, axis=0) < 0).sum())  # noqa: E731
+    flags = [np.stack([per[f"flag0_{k}"], per[f"flag1_{k}"]], 1) for k in ("state", "left")]
+    clocks = np.stack([per[f"clock{i}"] for i in range(4)], 1)
+    owners = np.stack([per[f"mint{i}"] for i in range(4)], 1)
+    step = np.abs(np.diff(s[..., [FIELDS.index("x"), FIELDS.index("z")]], axis=0)).max(-1)
+    hop = (step > 0.4) & (np.abs(np.diff(col["y"], axis=0)) < 1.5) & (col["on_floor"][1:] > 0) & (col["on_floor"][:-1] > 0)
+    stock = sum(col[f"stock_{k}"] for k in ("cross", "ortho", "zone"))
+    pending = sum(col[f"buy_{k}"] for k in ("bat", "slide", "impulse", "smoke", "cross", "ortho", "zone"))
+    return {
+        "swings": down(col["can_attack"]), "kept swings": up(col["swing_kept"]), "stuns": up(col["stun_left"]),
+        "heavy stuns": up(col["heavy_stunned"]), "bats thrown": up(col["bat_fly"]), "smokes thrown": up(col["smoke_fly"]),
+        "impulses": up(col["impulse_fly"]), "impulse flights": up(col["momentum"]),
+        "clouds": sum(len(b) > len(a) for a, b in zip(run["clouds"], run["clouds"][1:])),
+        "clouds gone": sum(len(b) < len(a) for a, b in zip(run["clouds"], run["clouds"][1:])),
+        "wall runs": up(col["wall_on"]), "wall jumps": up(col["wall_push"]), "slides": up(col["slide_on"]),
+        "hops": up(col["bhop_count"]), "ramps built": up(col["last_build"]), "item switches": int((np.diff(col["item"], axis=0) != 0).sum()),
+        "bought": up(pending), "teleports out": up(stock), "placed": sum(len(b) > len(a) for a, b in zip(run["teleports"], run["teleports"][1:])),
+        "picked up": sum(len(b) < len(a) for a, b in zip(run["teleports"], run["teleports"][1:])), "teleported": int(hop.sum()),
+        "flags taken": int((np.diff(flags[0], axis=0) * (flags[0][1:] == 1) != 0).sum()), "dropped": up(flags[1]),
+        "wins": up(per["win_left"]), "mints taken": int(((np.diff(owners, axis=0) != 0) & (owners[1:] >= 0)).sum()),
+        "mints lost": int(((np.diff(owners, axis=0) != 0) & (owners[1:] < 0)).sum()),
+        "mint pay": int(((clocks[:-1] > 4.98) & (clocks[1:] < 0.02) & (owners[1:] == owners[:-1])).sum()),
+        "protected": up(col["protect"]),
+    }
 
 
 def pieces_of(m: NativeMatch) -> frozenset:
@@ -188,7 +222,7 @@ def differences(run, game) -> tuple:
     found = collections.defaultdict(list)
     for t, p, f in np.argwhere(gap > LIMITS)[:400]:
         found[int(t)].append(f"p{p + 1} {FIELDS[f]}: sim {s[t, p, f]:.5g} game {g[t, p, f]:.5g}")
-    for t, f in np.argwhere(mgap > OTHERS)[:400]:
+    for t, f in np.argwhere(mgap > MATCH_LIMITS)[:400]:
         found[int(t)].append(f"{MATCH_FIELDS[f]}: sim {sm[t, f]:.5g} game {gm[t, f]:.5g}")
     for name, make, empty in (("pieces", frozenset, frozenset()), ("teleports", tuple, ()), ("clouds", lambda c: tuple(sorted(c)), ())):
         theirs = from_log(game[name], T, make, empty)
@@ -215,7 +249,7 @@ def main() -> None:
     args = ap.parse_args()
     kinds = [k for k in args.kinds if k != "line" for _ in range(args.clips)]
     start = time.time()
-    clips, runs = record(kinds, args.seed, args.clips if "line" in args.kinds else 0, args.seconds)
+    clips, runs = record(kinds, args.seed, args.clips if "line" in args.kinds else 0, args.seconds, args.replay)
     if args.replay is not None:
         clips, runs = [clips[args.replay]], [runs[args.replay]]
     middle = time.time()
