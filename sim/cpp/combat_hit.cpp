@@ -9,7 +9,7 @@ namespace irr {
 static double knockback_multiplier(double health) {
   double h = health / MAX_HEALTH;
   double lost = 1.0 - (h < 0.0 ? 0.0 : (h > 1.0 ? 1.0 : h));
-  return 1.0 + (KNOCKBACK_MAX_MULTIPLIER - 1.0) * lost;
+  return KNOCKBACK_MIN_MULTIPLIER + (KNOCKBACK_MAX_MULTIPLIER - KNOCKBACK_MIN_MULTIPLIER) * lost;
 }
 
 // _server_apply_hit: p hits q with knockback `kb`. Nothing on a player waiting

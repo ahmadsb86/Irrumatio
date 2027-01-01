@@ -154,9 +154,13 @@ static bool can_pay(M m, int p) {
   return m.bricks(p) >= build_price(m) * n;
 }
 
+// BuildController.in_the_air: no building while airborne or mid-bhop.
+static bool in_the_air(M m, int p) { return BUILD_NEEDS_GROUND && (!m.on_floor(p) || m.grounded(p) < GROUND_TIME_TO_BUILD); }
+
 // BuildController.placement_for; a stacked spot is only shown in red, so here it is nothing.
 static Spot placement_for(M m, int p, int kind) {
   Spot r;
+  if (in_the_air(m, p)) return r;
   double cam[3];
   cam_pos(m, p, cam);
   float back[3];
@@ -191,7 +195,7 @@ static Spot placement_for(M m, int p, int kind) {
 static Spot path_placement(M m, int p) {
   const double MIN_SPEED = 1.0, MIN_LOOK = 0.5, STEP = 0.05;
   Spot r;
-  if (m.last_build(p) != FLOOR) return r;
+  if (m.last_build(p) != FLOOR || in_the_air(m, p)) return r;
   double cam[3], fw[3];
   cam_pos(m, p, cam);
   body_forward(m, p, fw);
@@ -320,9 +324,6 @@ void drag_build(M m, int p, i64 bits) {
   const bool dragging = m.sent_on(p) != 0;
   if (!r.found || (dragging && r.inferred)) {
     r = path_placement(m, p);
-  } else if (dragging && !m.on_floor(p)) {
-    Spot under = path_placement(m, p);  // in a hop the next landing comes before the crosshair
-    if (under.found) r = under;
   }
   if (!r.found || !can_pay(m, p)) return;
   if (!dragging || ready_for_next(m, p, r)) build_now(m, p, kind, &r);

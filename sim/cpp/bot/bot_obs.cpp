@@ -346,7 +346,7 @@ void bot_mask(M m, int p, u8* o) {
     int minute = (int)(m.match_time() / BUILD_PRICE_STEP);
     const bool pays = m.bricks(p) >= BUILD_PRICES[minute > 11 ? 11 : minute] && !stunned;
     o[U_LIGHT] = o[U_HEAVY] = !heavy;
-    o[U_FLOOR] = o[U_RAMP] = pays;
+    o[U_FLOOR] = o[U_RAMP] = pays && m.on_floor(p);  // nobody builds in mid-air
     o[U_BAT_CHARGE] = m.has_bat(p) && !heavy;
     o[U_SMOKE_CHARGE] = o[U_SMOKE_DROP] = m.smoke_left(p) > 0 && !heavy;
     o[U_IMPULSE_CHARGE] = m.impulse_left(p) > 0 && !heavy;

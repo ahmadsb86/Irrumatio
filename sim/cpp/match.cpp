@@ -43,7 +43,7 @@ static void player_reset(M m, int p) {
   m.item(p) = m.charge_item(p) = m.kept_item(p) = BAT;
   m.before_n(p) = 0;
   m.walk_offs(p) = 0;
-  m.hit_off(p) = m.hit_before(p) = 0;
+  m.hit_off(p) = m.hit_before(p) = m.fell_low(p) = 0;
   m.stood_cell(p)[0] = NO_CELL;
   m.stun_left(p) = m.protect(p) = m.arrival(p) = 0.0;
   m.charge_time(p) = -1.0;
@@ -208,6 +208,16 @@ static void tick_protection(M m, int p) {
   m.protect(p) -= DT;
 }
 
+// WalkOffWatch.came_back with _server_equip_more.
+static void watch_fall(M m, int p) {
+  const bool was_low = m.fell_low(p);
+  m.fell_low(p) = (double)m.sync_pos(p)[1] < BELOW_ALL && !m.pending(p);
+  if (!was_low || m.fell_low(p) || m.pending(p)) return;
+  bool any = !m.has_bat(p);
+  for (int g = 0; g < GOODS; g++) any = any || m.buy(p)[g] > 0;
+  if (any) server_equip(m, p, true);
+}
+
 // Player._physics_process for its owner on the server.
 static void physics(M m, int p, i64 bits) {
   physics_step(m, p, bits);
@@ -252,6 +262,7 @@ void match_step(M m, const i64 bits[2], const double dyaw[2], const double dpitc
     if (p == 0) match_tick(m);
     m.stun_left(p) = fmax(m.stun_left(p) - DT, 0.0);
     tick_protection(m, p);
+    watch_fall(m, p);
     capture_tick(m, p);
     physics(m, p, bits[p]);
     update_build_ray(m, p);

@@ -116,7 +116,7 @@ void bot_start(M m, Rng* r, double near_home) {
     set_smoke_left(m, p, r->p(0.35) ? 1 + r->n(2) : 0);
     set_impulse_left(m, p, r->p(0.4) ? 1 + r->n(2) : 0);
     m.slide_left(p) = r->p(0.35) ? 1 + r->n(3) : 0;
-    m.health(p) = r->p(0.6) ? 100.0f : (float)(20 * (1 + r->n(5)));
+    m.health(p) = r->p(0.6) ? 100.0f : (float)(100 - HIT_DAMAGE * (1 + r->n(2)));
     for (int k = 0; k < TP_KINDS; k++) {
       if (!r->p(0.25)) continue;
       m.buy(p)[BUY_CROSS + k] = 1 + r->n(2);

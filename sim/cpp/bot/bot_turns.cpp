@@ -60,14 +60,15 @@ static bool board(M m, int turn, turns::S* out) {
     if (!stands(m, p, s, &X, &Z)) return false;
     s.x[p] = (u8)X, s.z[p] = (u8)Z;
     const bool dead = m.respawn_left(p) > 0 || m.pending(p);
-    const int hurt = dead ? 0 : (int)lround((100 - m.health(p)) / 20);
-    s.hurt[p] = (u8)(hurt < 0 ? 0 : (hurt > HITS - 1 ? HITS - 1 : hurt));
+    // What counts is how many hits are left: here 3 kill, there 5, and the teacher (three.pt) begins every life at 2.
+    const int left = dead ? 3 : (int)ceil(m.health(p) / HIT_DAMAGE - 1e-6);
+    s.hurt[p] = (u8)(HITS - (left < 1 ? 1 : (left > 3 ? 3 : left)));
     s.stun[p] = !dead && m.stun_left(p) > 0.1;
     const int rest = dead || m.can_attack(p) ? 0 : (int)ceil(m.cooldown(p) / TURN_PAIR);
     s.rest[p] = (u8)(rest > REST ? REST : (rest < 0 ? 0 : rest));
     s.safe[p] = dead || m.protect(p) > 0;
     s.face[p] = p ? 3 : 2;
-    s.score[p] = (u8)m.points(p);
+    s.score[p] = (u8)(m.points(p) > CAPTURES_TO_WIN - 3 ? m.points(p) - (CAPTURES_TO_WIN - 3) : 0);  // first to 3 there
     const int f = (int)m.flag_state(p);
     s.fs[p] = (u8)f;
     s.fx[p] = CX, s.fz[p] = (u8)turns::homeZ(p);

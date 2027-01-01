@@ -54,7 +54,7 @@ constexpr int PRICES[GOODS] = {0, 8, 10, 3, 25, 25, 15};
 constexpr int MOST[GOODS] = {0, 3, 2, 2, 2, 2, 2};  // the bat is not sold: everyone has it
 constexpr int START_CREDITS = 0, START_BRICKS = 100, MINT_PAY = 3, MINT_BRICKS = 1;
 constexpr double MINT_PAY_TIME = 5.0 / 0.75, WIN_TIME = 4.0, FLAG_RETURN_TIME = 15.0;
-constexpr int CAPTURES_TO_WIN = 3, MINTS = 4, NO_TEAM = -1;
+constexpr int CAPTURES_TO_WIN = 5, MINTS = 4, NO_TEAM = -1;
 constexpr int BUILD_PRICES[12] = {1, 1, 1, 2, 3, 4, 6, 10, 16, 30, 60, 100};
 constexpr double BUILD_PRICE_STEP = 60.0;
 constexpr double TOUCH_RADIUS = 0.6, TOUCH_BELOW = -0.2, TOUCH_ABOVE = 1.0;
@@ -86,7 +86,8 @@ constexpr double CORE_BOTTOM = -0.3;
 constexpr double CORE_TOP = 0.2;
 constexpr double MAX_HEALTH = 100.0;
 constexpr double RESPAWN_DELAY = 3.0;  // PlayerHealth.RESPAWN_DELAY; matches wait Batch::respawn_delay
-constexpr double HIT_DAMAGE = 20.0;
+constexpr double HIT_DAMAGE = 40.0;
+constexpr double KNOCKBACK_MIN_MULTIPLIER = 1.2;
 constexpr double KNOCKBACK_MAX_MULTIPLIER = 2.0;
 constexpr double FALL_SLACK = 2.0;
 constexpr double FALL_REPORT_INTERVAL = 0.25;
@@ -94,7 +95,7 @@ constexpr double RESPAWN_SYNC_GRACE = 0.5;
 constexpr double SERVER_REACH = 4.5;
 constexpr double BUILD_REACH_SLACK = 2.0;
 constexpr double BUILD_REACH = 1.5;
-constexpr bool BUILD_NEEDS_GROUND = false;
+constexpr bool BUILD_NEEDS_GROUND = true;
 constexpr double GROUND_TIME_TO_BUILD = 0.15;
 constexpr int BUILD_LEVELS = 4;  // PlacementRules: how far above LINE_Y
 constexpr double SURFACE_RADIUS = 0.95, SEARCH_MARGIN = 2.0;
@@ -119,6 +120,7 @@ constexpr int TP_NONE = 0, TP_STOCK = 1, TP_PLACED = 2;
 constexpr i64 SPAWN_BAN = 5;  // TeleportRules
 constexpr double CAPTURE_TIME = 3.0, CAPTURE_REACH = 1.5;
 constexpr double TP_AHEAD[3] = {1.0, 1.25, 1.5}, TP_AHEAD_HEIGHT = 1.6;  // TeleportAim
+constexpr double BELOW_ALL = -5.0;  // WalkOffWatch: RESPAWN_Y * 0.5
 constexpr double RETURN_HEIGHT = 1.0;                                    // WalkOff
 constexpr i64 NO_CELL = 1 << 20;
 constexpr double FEET_BELOW_ORIGIN = 0.3760095, HALF_WIDTH = 0.2;        // GridBody
@@ -189,6 +191,7 @@ constexpr double FIST_DAMAGE = 5.0;
   X(walk_offs, i64, "i8", "2")                           \
   X(hit_off, u8, "u1", "2")                              \
   X(hit_before, u8, "u1", "2")                           \
+  X(fell_low, u8, "u1", "2")                             \
   X(stood_cell, i64, "i8", "2,3")                        \
   X(near_overflow, i64, "i8", "2")                       \
   X(bhop_count, i64, "i8", "2")                          \
@@ -377,6 +380,7 @@ struct M {
   i64* stood_cell(int p) const { return b->stood_cell + (e * 2 + p) * 3; }
   u8& hit_off(int p) const { return b->hit_off[e * 2 + p]; }
   u8& hit_before(int p) const { return b->hit_before[e * 2 + p]; }
+  u8& fell_low(int p) const { return b->fell_low[e * 2 + p]; }  // WalkOffWatch
   i64& walk_offs(int p) const { return b->walk_offs[e * 2 + p]; }
   i64& tp_hops(int p) const { return b->tp_hops[e * 2 + p]; }  // times teleported, only counted
   i64& ray_kind(int p) const { return b->ray_kind[e * 2 + p]; }
@@ -545,7 +549,7 @@ void buy(M m, int p, int good);
 void refund(M m, int p, int good);
 i64 build_price(M m);
 void reset_wallet(M m, int p);
-void server_equip(M m, int p);
+void server_equip(M m, int p, bool more = false);
 
 // --- flags.cpp: player_match_net.gd, match_state.gd, mint_network.gd ------------
 void start_match(M m);         // _server_start_match

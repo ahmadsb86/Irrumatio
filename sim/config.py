@@ -11,7 +11,7 @@ import math
 TICKS_PER_SECOND = 165
 
 # match/match_rules.gd
-CAPTURES_TO_WIN = 3
+CAPTURES_TO_WIN = 5
 
 # teleport/teleport_rules.gd
 SPAWN_BAN = 5

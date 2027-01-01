@@ -121,7 +121,8 @@ void reset_wallet(M m, int p) {
   share_teleports(m, p);
 }
 
-void server_equip(M m, int p) {
+// PlayerShopNet._server_equip, or with `more` (back from walking off) _server_equip_more.
+void server_equip(M m, int p, bool more) {
   i64* pending = m.buy(p);
   const bool free = m.b->free_items;
   for (int k = 0; k < TP_KINDS; k++)
@@ -137,7 +138,8 @@ void server_equip(M m, int p) {
       }
   share_teleports(m, p);
   i64 smokes = free ? SMOKE_PER_LIFE : pending[BUY_SMOKE], impulses = free ? IMPULSE_PER_LIFE : pending[BUY_IMPULSE];
-  m.slide_left(p) = pending[BUY_SLIDE];
+  if (more) smokes = m.smoke_left(p) + pending[BUY_SMOKE], impulses = m.impulse_left(p) + pending[BUY_IMPULSE];
+  m.slide_left(p) = pending[BUY_SLIDE] + (more ? m.slide_left(p) : 0);
   for (int g = 0; g < GOODS; g++) pending[g] = 0;
   m.has_bat(p) = 1;
   set_smoke_left(m, p, smokes);
