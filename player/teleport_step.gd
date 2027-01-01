@@ -38,3 +38,4 @@ func _go(from: Vector3, to: Vector3) -> void:
 	offset.y = maxf(offset.y, GridBody.FEET_BELOW_ORIGIN)  # hit from below, it still comes out on top
 	offset.z = clampf(offset.z, -MAX_OFFSET, MAX_OFFSET)
 	player.global_position = to + offset
+	player.movement.walk_off.stood(to, false)  # flying on from here, this is where it left

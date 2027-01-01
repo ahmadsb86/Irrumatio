@@ -68,6 +68,8 @@ var knockback_timer := 0.0
 var momentum := AirMomentum.new()
 ## Running along the arena's walls.
 var wall := WallRun.new()
+## Where a fall ends: back where it stood, or at its spawn.
+var walk_off := WalkOff.new()
 var speed_fov: SpeedFov
 ## True from a knockback until the player lands again: the HUD shows a red
 ## vignette (KnockbackVignette), and after a bat hit the FOV holds still.
@@ -236,6 +238,13 @@ func physics_step(delta: float) -> void:
 	if knocked_back and knockback_timer <= 0.0 and (grid.on_floor or momentum.active):
 		knocked_back = false
 
+	if grid.on_floor:
+		walk_off.stood(grid.ground_cell, knockback_timer <= 0.0)
+	elif has_fallen():
+		var back := walk_off.way_back(registry)
+		if back != WalkOff.NOWHERE:
+			_stand_still_at(back + Vector3.UP * WalkOff.RETURN_HEIGHT)
+
 	_update_speed_feedback(delta, h_speed)
 
 
@@ -266,6 +275,7 @@ func on_floor() -> bool:
 func start_knockback() -> void:
 	knockback_timer = KNOCKBACK_TIME
 	knocked_back = true
+	walk_off.pushed()
 	_slam_seen = false
 	slide.stop()
 	_bat_push = true
@@ -289,8 +299,9 @@ func keep_momentum(underfoot := false) -> void:
 	time_on_ground = 0.0
 
 
-## True below the arena. The player keeps falling until the server answers
-## its fall report with a respawn (player.gd report_fell).
+## True below the arena: an enemy sent it off (who walks off is back before this is asked).
+## The player keeps falling until the server answers its fall report with a respawn
+## (player.gd report_fell).
 func has_fallen() -> bool:
 	return body.global_position.y < RESPAWN_Y
 
@@ -298,17 +309,22 @@ func has_fallen() -> bool:
 ## Back to the spawn point, standing still (fell off, or killed).
 func respawn(spawn: Vector3, yaw: float) -> void:
 	respawn_left = 0.0
-	body.global_position = spawn
 	body.rotation.y = yaw
+	slide.reset()
+	walk_off.reset(spawn + Vector3.DOWN * SeedLayout.SPAWN_HEIGHT)
+	_stand_still_at(spawn)
+	respawned.emit()
+
+
+func _stand_still_at(at: Vector3) -> void:
+	body.global_position = at
 	body.velocity = Vector3.ZERO
 	grid.on_floor = false
-	slide.reset()
 	assist.reset()
 	wall.reset()
 	knocked_back = false
 	knockback_timer = 0.0
 	momentum.stop()
-	respawned.emit()
 
 
 # FOV widens with horizontal speed (but not from a bat hit's push; an impulse's
