@@ -8,8 +8,8 @@ extends RefCounted
 ## own player (like TeleportStep); it sends no RPCs. sim/cpp/movement.cpp has the same rules.
 ##   - An enemy's hit (bat, thrown bat, impulse) counts until the player stands again
 ##     once the push is over; its own impulse doesn't count.
-##   - Is the piece gone, it goes to its spawn, unless it was the last to swing at it:
-##     digging away one's own floor is walking off too, and leads to the nearest piece.
+##   - Is the piece gone, whoever broke it, it is the nearest one instead: breaking the
+##     floor under somebody is no way to get a kill (Haiqa).
 
 ## Above the piece's cell (metres): a short drop onto it, also onto a ramp.
 const RETURN_HEIGHT := 1.0
@@ -19,8 +19,6 @@ const NOWHERE := Vector3.INF
 var hit_off := false
 ## The piece last stood on.
 var cell := NOWHERE
-## The piece this player last swung at, until it stands on another one.
-var swung_at := NOWHERE
 var _hit_before_push := false
 
 
@@ -28,9 +26,8 @@ var _hit_before_push := false
 func stood(p_cell: Vector3, settled: bool) -> void:
 	if settled:
 		hit_off = false
-	if p_cell != NOWHERE and p_cell != cell:
+	if p_cell != NOWHERE:
 		cell = p_cell
-		swung_at = NOWHERE
 
 
 ## A knockback arrived.
@@ -48,16 +45,13 @@ func pushed_itself() -> void:
 func reset(p_cell: Vector3) -> void:
 	hit_off = false
 	cell = p_cell
-	swung_at = NOWHERE
 
 
 ## The cell a fallen player comes back to, or NOWHERE for its spawn.
 func way_back(registry: Dictionary) -> Vector3:
 	if hit_off or cell == NOWHERE:
 		return NOWHERE
-	if registry.has(cell):
-		return cell
-	return _nearest(registry) if swung_at == cell else NOWHERE
+	return cell if registry.has(cell) else _nearest(registry)
 
 
 # Ties go to the lowest x, then z, then y: the order of a registry is no rule.

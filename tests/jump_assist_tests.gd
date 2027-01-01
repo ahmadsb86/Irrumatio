@@ -87,6 +87,7 @@ func _hold(space: bool, move := FORWARD) -> void:
 func _tick(count := 1) -> void:
 	for i in count:
 		m.physics_step(DT)
+		m.walk_off.hit_off = true  # a run that misses falls on, nothing brings it back up
 
 
 # Walks until the tick that took the player off the edge has passed.

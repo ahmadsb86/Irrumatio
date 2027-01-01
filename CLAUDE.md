@@ -277,6 +277,7 @@ player/flag/                   FlagModel, FlagStand (home / dropped + ring), Car
 player/player_movement.gd      PlayerMovement: walk, bhop, drift, jump, FOV, measured speed [owner only]
 player/slide_move.gd           SlideMove: the bought slide (Ctrl)                     [owner only]
 player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
+player/walk_off.gd             WalkOff: where a fall ends, back where one stood or at the spawn [owner only]
 player/wall_run.gd             WallRun: latching onto a wall, running, slipping, jumping off [owner only]
 player/speed_fov.gd            SpeedFov: the view widens smoothly with speed           [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
@@ -368,6 +369,7 @@ tests/camera_feel_tests.gd, feel_hud_tests.gd, jump_assist_tests.gd   Shake neve
 tests/swing_buffer_tests.gd    A click just before the cooldown ends swings as it ends, never sooner
 tests/attack_tests.gd          Light/heavy, damaged builds, stun, teams, ramps, respawn restart, speed
 tests/impulse_tests.gd         Impulse push reach, server checks, blast without damage, thrown bat on builds
+tests/walk_off_tests.gd        Walking off against being hit off
 tests/wall_tests.gd            Walls: fair layout, stopping the body, wall running, the view's lean
 tests/grid_body_tests.gd       GridBody on hand-made registries: landing, walls, ramps, ceilings, edges
 tests/smoke_tests.gd           Smoke throw/drop, server checks, cloud cell, refill, mouse build binds, stun ring
@@ -570,8 +572,14 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - Fists: everyone has the bat, every life; after a throw `has_bat` is false (server + owning peer) until the
   next respawn. Swings are punches and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
+- Walking off (`WalkOff`, Haiqa, 2026-12-31: no more suicides): who falls below `RESPAWN_Y` comes back on
+  the piece it last stood on, by the owning peer alone, like a teleport. Nothing else changes: health, flag,
+  items and purchases stay as they were, and there is no protection. Only a fall with an enemy's hit behind it
+  (bat, thrown bat or impulse, until it stands again after the push) leads to the spawn. When
+  that piece is gone, whoever broke it, the player comes back on the nearest one: breaking the floor under
+  somebody is no way to get a kill.
 - Respawn (`_server_respawn`): full health and what was bought, on death or when
-  the owning client reports falling below `RESPAWN_Y` (`report_fell`; the
+  the owning client reports falling below `RESPAWN_Y` after a hit (`report_fell`; the
   server checks its own `sync_position`, with `FALL_SLACK`). The client keeps
   falling until the server's `respawn_rpc` arrives.
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
@@ -587,7 +595,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
     flag: while it is away the whole row is empty (`MatchView.row_stands`).
     Bringing it to your own spawn floor, not the rest of the row, scores (`points`, `set_points`; a team's
     score is the sum), whether or not your own flag is home.
-  - A carrier who dies or falls drops it straight down (`resting_place`), or
+  - A carrier who dies or is hit off drops it straight down (`resting_place`), or
     sends it home from over the void. A dropped flag goes home when its team
     touches it, after `FLAG_RETURN_TIME` (15 s), or when nothing holds it up.
   - A capture respawns everyone together; builds, credits and mints stay. The
@@ -680,16 +688,16 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   button 8, ramp = middle mouse (the replay driver presses the same).
 - `playback_path` syncs by node name only, so new states must exist in the
   `StateMachine` on all peers.
-- Below y = -10 the player respawns at (0, 1, 0), at full health with the bat
-  (after the server answers its fall report).
+- Below y = -10 the player is back where it stood, or after an enemy's hit at its spawn, at full health
+  with the bat (after the server answers its fall report).
 - Known errors in a host + client run (pre-existing; fixing them is a networking
   change, so ask first):
   - "MultiplayerSynchronizer ... unable to process the pending spawn", because
     sync authority is set in `_ready` instead of `_enter_tree`.
 - Health gaps: a hit player's client can skip reporting its own slam (it only
   loses damage it would have taken); a client joining late sees other players
-  at full health until their next change. A client could fake a fall to heal,
-  since it owns its own position (like any movement cheat).
+  at full health until their next change. A client could fake a fall to heal, or claim it
+  walked off when it was hit off, since it owns its own position (like any movement cheat).
 - Match gaps: when a player leaves, its flag goes home but its teleport pieces stay
   until the next match; a third player shares the client's spawn end. Someone joining a
   running match sees the starting build price until the next one (the server still charges
