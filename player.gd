@@ -194,7 +194,6 @@ func perform_attack_attempt(heavy: bool) -> void:
 		return
 	var cell: Variant = MeleeHitArea.find_piece_cell(self)
 	if cell != null and not teleport_step.hit(cell as Vector3):
-		movement.walk_off.swung_at = cell
 		request_deletion.rpc_id(1, cell, heavy)
 
 

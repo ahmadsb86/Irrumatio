@@ -129,6 +129,9 @@ func _initialize() -> void:
 	var wall_tests := WallTests.new(self)
 	for t: String in WallTests.TESTS:
 		suites[t] = wall_tests
+	var walk_off_tests := WalkOffTests.new(self)
+	for t: String in WalkOffTests.TESTS:
+		suites[t] = walk_off_tests
 	var same_tests := SameAnswerTests.new(self)
 	for t: String in SameAnswerTests.TESTS:
 		suites[t] = same_tests

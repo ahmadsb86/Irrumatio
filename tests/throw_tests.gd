@@ -188,6 +188,7 @@ func test_charge_resets_on_respawn() -> bool:
 func test_falling_respawns_at_full_health_with_the_bat() -> bool:
 	t.player._throw_bat(0.0)
 	t.player.health.current = 40.0
+	t.player.movement.walk_off.hit_off = true  # who just walks off comes back where it stood
 	t.player.global_position = Vector3(0, PlayerMovement.RESPAWN_Y - 1.0, 0)
 	await t._physics_frames(ceili((PlayerHealth.RESPAWN_DELAY + 0.3) * Engine.physics_ticks_per_second))
 	t.check(t.player.global_position.y > PlayerMovement.RESPAWN_Y, "back on the arena")
