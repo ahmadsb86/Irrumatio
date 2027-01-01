@@ -12,7 +12,7 @@ from .env import BotEnv, ptr
 from .turns import game as G
 from .turns import net as TN
 
-BRAIN = Path(__file__).parent / "turns" / "two20.pt"
+BRAIN = Path(__file__).parent / "turns" / "three.pt"
 
 
 class Teacher:

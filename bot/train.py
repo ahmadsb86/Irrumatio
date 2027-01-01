@@ -27,6 +27,7 @@ SCRIPTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]  # gate and lane are never trained
 SELF, SCRIPT = -1, -2
 SLOTS = 3  # old copies playing at once
 HEADS = ["move", "jump", "capture", "use", "yaw", "pitch"]
+HANDS = 2.0  # metres: closer than this, copying leaves it to the hands it had
 FLOORS = [0.25, 0.15, 0.03, 0.10, 0.20, 0.25]  # least share of randomness a head keeps (halved late)
 OBS = ("vec", "near", "far", "mask")
 
@@ -329,8 +330,11 @@ class Trainer:
         return said, torch.from_numpy(ok).to(D).view(-1).bool() & (mask.gather(1, said[:, 3:4])[:, 0] > 0)
 
     def copying(self, minutes: float):
-        """Learns only to do what the turn-based bot would: half of the players are played by it, the other half
-        by the learner itself, so it also hears what to do in the places its own mistakes lead to."""
+        """Learns only to do what the turn-based bot would, and in a fight (HANDS) or where that one has nothing to say
+        what the brain it began from would, so its fighting isn't wiped. Part of the players are played by these two,
+        the others by the learner itself, so it also hears what to do in the places its own mistakes lead to."""
+        hands = N.Actor(self.size).to(D).eval()
+        hands.load_state_dict(self.actor.state_dict())
         e, T = self.env, self.a.steps
         e.settings(practice=0.5, near_home=0.3, from_bank=0.2, delays=0.0, match_steps=5400)
         e.style[:] = 0
@@ -338,6 +342,7 @@ class Trainer:
         opt = torch.optim.Adam(self.actor.parameters(), lr=4e-4, eps=1e-5, fused=True)
         n, t0, turn = e.E * 2, time.time(), 0
         h, first = torch.zeros(1, n, N.MEMORY, device=D), torch.ones(n, dtype=torch.bool, device=D)
+        hh, where = h.clone(), e.match.arrays()["pos"]
         shown = {"loss": 0.0, "same": 0.0, "n": 0}
         while time.time() - t0 < minutes * 60:
             self.heat.wait()
@@ -355,7 +360,14 @@ class Trainer:
                 with torch.no_grad(), torch.autocast("cuda", torch.bfloat16):
                     y, h = self.actor.step(*(o[k] for k in OBS[:3]), h.float() * (~first).float()[None, :, None])
                     act = self.actor.act(y.float(), o["mask"])[0]
+                    y, hh = hands.step(*(o[k] for k in OBS[:3]), hh.float() * (~first).float()[None, :, None])
+                    theirs = hands.act(y.float(), o["mask"])[0]
                 h = h.float()
+                near = torch.from_numpy(np.linalg.norm(where[:, 0] - where[:, 1], axis=1) < HANDS).to(D).repeat_interleave(2)
+                asked = torch.zeros(n, dtype=torch.bool, device=D)
+                asked[pick] = True
+                said = torch.where((valid & ~near)[:, None], said, theirs.long())
+                valid = asked
                 for k in OBS:
                     rows[k].append(o[k][pick])
                 rows["said"].append(said[pick]), rows["valid"].append(valid[pick]), rows["first"].append(first[pick])
@@ -368,7 +380,7 @@ class Trainer:
                     y = self.actor.think(x["vec"][:, c], x["near"][:, c], x["far"][:, c], h0[:, c], x["first"][:, c])
                     logp, ent, _ = self.actor.judge(y, x["mask"][:, c], x["said"][:, c].int())
                 v = x["valid"][:, c]
-                loss = -(logp * v).sum() / v.sum().clamp(min=1) - 0.05 * ent.sum()
+                loss = -(logp * v).sum() / v.sum().clamp(min=1)
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.actor.parameters(), 1.0)
