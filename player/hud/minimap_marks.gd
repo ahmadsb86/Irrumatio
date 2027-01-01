@@ -73,7 +73,7 @@ func _place_flag(flag: Node2D, map: Minimap, at: Vector3) -> void:
 ## Held at the edge while you are off the map.
 func place_arrow(map: Minimap, at: Vector2, facing: Vector2) -> void:
 	var spot := map.to_panel(at).clamp(INSET, Minimap.PANEL_SIZE - INSET)
-	_arrow.transform = Transform2D((facing * map.turn()).angle(), spot)
+	_arrow.transform = Transform2D(map.turned(facing).angle(), spot)
 
 
 # The pole's foot is at the mark's origin.

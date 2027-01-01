@@ -8,16 +8,19 @@ extends Control
 ## teleporter, connected or not, is its sign on its tile, and a white arrow is you. The one in
 ## your hand shows fainter where it would go now, with the connections it would make (TeleportAim).
 ## Both flags show where they are, on whoever carries them too (carriers are visible to
-## everyone anyway). Your own spawn is always on the left. The view covers the whole arena
+## everyone anyway). Your own spawn is always at the bottom, so ahead is up. The view covers the whole arena
 ## and widens when somebody builds past its edges; zoomed in (Settings.map_zoom) it is a part
 ## of that around you. Settings.map_size enlarges all of it. Owning peer only; it only reads
 ## BuildWorld and TeleportWorld and never sends RPCs.
 
 const MARGIN := Vector2(16, 14)
-const PANEL_SIZE := Vector2(462, 275)
+## Upright, like the long arena on it.
+const PANEL_SIZE := Vector2(230, 620)
 const PADDING := 6.0
 ## Inside the padding.
 const ROOM := PANEL_SIZE - Vector2(PADDING, PADDING) * 2.0
+## The same along the board's x and z: its x runs up the panel.
+const BOARD_ROOM := Vector2(ROOM.y, ROOM.x)
 ## By level, lowest first: each looks as much brighter than the last as the second does than
 ## the first (15.4 in CIELAB lightness; equal steps in the numbers here look far from equal).
 const SHADES: Array[Color] = [
@@ -55,7 +58,7 @@ render_mode unshaded;
 uniform float scale = 1.0;
 uniform float on_screen = 1.0;
 void vertex() {
-	VERTEX = floor(VERTEX * 0.5 * scale * on_screen + 0.5) / on_screen;
+	VERTEX = floor(vec2(VERTEX.y, -VERTEX.x) * 0.5 * scale * on_screen + 0.5) / on_screen;
 }
 """
 
@@ -157,7 +160,7 @@ func update(player: Player, delta: float) -> void:
 
 ## Where a board point (x, z) is on the panel. The far team's board is turned half a circle.
 func to_panel(point: Vector2) -> Vector2:
-	return PANEL_SIZE * 0.5 + (point - _centre) * _pixels_per_metre * turn()
+	return PANEL_SIZE * 0.5 + turned(point - _centre) * _pixels_per_metre
 
 
 ## The arena with its edge, before anything is built past it.
@@ -194,7 +197,7 @@ func _read_builds(builds: BuildWorld) -> Array[float]:
 # Teleporters are drawn again only when the scale changes; the card does the tiles.
 func _fit_scale() -> void:
 	var shown := view.size / Settings.map_zoom
-	var fitting := minf(ROOM.x / shown.x, ROOM.y / shown.y)
+	var fitting := minf(BOARD_ROOM.x / shown.x, BOARD_ROOM.y / shown.y)
 	if is_equal_approx(fitting, _pixels_per_metre):
 		return
 	_pixels_per_metre = fitting
@@ -207,7 +210,7 @@ func _fit_scale() -> void:
 # Puts `at` in the middle, or as near to it as shows no more emptiness past the edges.
 func _follow(at: Vector2) -> void:
 	var middle := view.get_center()
-	var reach := ((view.size - ROOM / _pixels_per_metre) * 0.5).max(Vector2.ZERO)
+	var reach := ((view.size - BOARD_ROOM / _pixels_per_metre) * 0.5).max(Vector2.ZERO)
 	_centre = at.clamp(middle - reach, middle + reach)
 	var spot := ROOM * 0.5 - _board_point(_centre)
 	if not spot.is_equal_approx(_board.position):
@@ -216,7 +219,7 @@ func _follow(at: Vector2) -> void:
 
 # Where a board point (x, z) is on _board, on a whole pixel of the screen.
 func _board_point(point: Vector2) -> Vector2:
-	var pixels := point * _pixels_per_metre * turn() * _drawn_scale
+	var pixels := turned(point) * _pixels_per_metre * _drawn_scale
 	return (pixels + Vector2.ONE * 0.5).floor() / _drawn_scale
 
 
@@ -290,6 +293,11 @@ func _draw_signs() -> void:
 # The pixel in the middle of its sign: a beam between two of them stays thin and sharp.
 func _beam_end(piece: TeleportPiece) -> Vector2:
 	return ((sign_rect(piece).get_center() * _drawn_scale).floor() + Vector2.ONE * 0.5) / _drawn_scale
+
+
+## A way on the board (x, z) as a way on the panel: +x is up for the host's team.
+func turned(way: Vector2) -> Vector2:
+	return Vector2(way.y, -way.x) * turn()
 
 
 ## 1, or -1 for the far team, whose board is turned half a circle.

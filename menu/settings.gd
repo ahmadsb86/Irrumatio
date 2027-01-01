@@ -35,7 +35,7 @@ const DEFAULT_MAP_SIZE := 0.8
 ## The default once, which every save wrote down under "map_size", chosen or not.
 const OLD_MAP_SIZE := 1.0
 const MIN_MAP_SIZE := 0.6
-## Beside the pause menu, which shows the minimap too, there is no room for more.
+## More would run into the health bar.
 const MAX_MAP_SIZE := 1.2
 const MAX_MAP_ZOOM := 4.0
 
