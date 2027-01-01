@@ -12,11 +12,11 @@ extends RefCounted
 ## Tuning knobs: MIN_SPEED, MAX_SPEED, TURN_RATE, GROUND_GRACE.
 
 ## Fastest (m/s) an impulse can carry the player, running start and hops
-## included. Walking is 2.8, the longest bunny hop 3.6.
+## included. Walking is 2.8, the longest bunny hop 3.82.
 const MAX_SPEED := 4.3
 ## A blast that moves you at all sends you off at least this fast, so running
-## against its push doesn't swallow it.
-const MIN_SPEED := 3.8
+## against its push doesn't swallow it. Must beat the fastest bunny hop, or the flight ends at once.
+const MIN_SPEED := 4.0
 ## Slower than this (m/s) after the push, it only lifted you: straight up.
 const STRAIGHT_UP := 0.5
 ## How fast (radians per second) the keys turn the flight toward the held

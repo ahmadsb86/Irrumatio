@@ -10,6 +10,7 @@ const TESTS: Array[String] = [
 	"test_late_jump_only_after_walking_off",
 	"test_late_jump_needs_open_air_and_a_standing_edge",
 	"test_late_jump_counts_for_the_chain_as_at_the_edge",
+	"test_five_hops_reach_top_speed_and_a_hit_ends_them",
 	"test_early_tap_jumps_like_holding",
 	"test_one_tap_is_one_jump",
 	"test_held_hops_are_unchanged",
@@ -266,6 +267,30 @@ func test_late_jump_counts_for_the_chain_as_at_the_edge() -> bool:
 			counts.append(m.bhop_count)
 		t.check_eq(counts[0], 1 if quick else 0, "at the edge (quick %s)" % quick)
 		t.check(counts[1] == counts[0] and counts[2] == counts[0], "and just the same after it")
+	return true
+
+
+# 0.5 mph over the 3.6 m/s it was (Haiqa, 2027-01-01).
+func test_five_hops_reach_top_speed_and_a_hit_ends_them() -> bool:
+	var top := 3.6 + 0.5 / Speedometer.MPH
+	_set_up()
+	var pieces := {}
+	for i in 40:
+		pieces[Vector3(0, 0, -i)] = "floor"
+	BuildWorld.of(t).apply_snapshot(pieces)
+	_hold(true)
+	while jumps < 6:  # the first is from a stand, then five hops
+		_tick()
+	_tick(20)
+	t.check_eq(m.bhop_count, 5, "five hops")
+	t.check(absf(m.measured_speed - top) < 0.02, "at top speed (%.2f m/s)" % m.measured_speed)
+	while jumps < 8:
+		_tick()
+	_tick(20)
+	t.check(absf(m.measured_speed - top) < 0.02, "and no faster after more")
+	t.player.receive_knockback_rpc(Vector3(0, 1, -1))  # from behind, so it slows nothing
+	_tick()
+	t.check_eq(m.bhop_count, 0, "a hit ends the streak")
 	return true
 
 

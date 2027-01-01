@@ -304,17 +304,17 @@ func test_sharp_steering_keeps_flight_and_streak_together() -> bool:
 	movement.keys.held_keys[KEY_W] = true
 	for hit: bool in [false, true]:
 		t.player.global_position = Vector3(0, 0.5, -20)
-		t.player.velocity = -t.player.global_basis.z * 3.1  # slower than eight hops make a run
+		t.player.velocity = -t.player.global_basis.z * 3.1  # slower than four hops make a run
 		movement.prev_h_speed = 0.0
 		movement.grid.on_floor = false
-		movement.bhop_count = 8
+		movement.bhop_count = 4
 		movement.momentum.active = true
 		if hit:
 			movement.start_knockback()
 		await t.physics_frame
 		await t.physics_frame
 		t.check(not movement.momentum.active, "the flight is over")
-		t.check_eq(movement.bhop_count, 0 if hit else 8, "a bat hit ends the streak, hopping faster than it doesn't")
+		t.check_eq(movement.bhop_count, 0 if hit else 4, "a bat hit ends the streak, hopping faster than it doesn't")
 	return true
 
 
