@@ -10,6 +10,7 @@ from . import net as N
 from .env import BotEnv, ptr
 
 BRAIN = Path(__file__).parent / "brains" / "rules1.pt"
+LATEST = Path(__file__).parents[1] / "runs" / "bot" / "latest.pt"  # a training run puts its brain of now here
 OBS = ("vec", "near", "far", "mask")
 MINTS = ((5, -5), (18, 5), (9, 6), (14, -6))  # as sim/cpp/world.cpp lists them
 AXES = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -17,8 +18,11 @@ NEITHER = -1
 KEYS = 11  # ticks a choice lasts
 
 
-def load(path: Path = BRAIN) -> N.Actor:
+def load(path: Path | None = None) -> N.Actor:
+    """The brain at `path`, else the newest there is."""
+    path = path or (LATEST if LATEST.exists() else BRAIN)
     d = torch.load(path, map_location="cpu", weights_only=False)
+    print(f"the brain of {d['run']} after {d['hour']:.1f} hours" if "run" in d else f"the brain {path.stem}", flush=True)
     a = N.Actor(d["size"]).eval()
     a.load_state_dict({k: v.float() for k, v in d["actor"].items()})
     return a

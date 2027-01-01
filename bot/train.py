@@ -102,6 +102,8 @@ class Trainer:
     def save(self, name="last.pt"):
         self.write({"now": self.state(), "main": self.main, "s": self.s, "pool": self.pool, "size": self.size,
                     "script_wr": self.script_wr, "exploit_wr": self.exploit_wr}, self.dir / name)
+        if name == "last.pt" and self.s["elapsed"]:  # bot.cmd plays the newest brain there is
+            self.write({"actor": half(self.ema.state_dict()), "size": self.size, "hour": self.s["elapsed"] / 3600, "run": self.a.run}, self.dir.parent / "latest.pt")
 
     def load(self):
         for name in ("last.pt", "before.pt"):
@@ -178,7 +180,8 @@ class Trainer:
             self.env.style[envs] = self.rng.choice(SCRIPTS, len(envs), p=w / w.sum())
 
     def frac(self) -> float:
-        return self.s["elapsed"] / (self.a.hours * 3600)
+        """How far along: the steps, the randomness and the hints shrink with it."""
+        return self.a.along + (1 - self.a.along) * self.s["elapsed"] / (self.a.hours * 3600)
 
     def practice(self):
         f = self.frac()
@@ -698,6 +701,7 @@ def main():
     p.add_argument("--school", type=float, default=6.0, help="minutes of copying the scripts at the start")
     p.add_argument("--begin", help="a finished run's final.pt to go on from in a new run, instead of the school")
     p.add_argument("--same", action="store_true", help="the run begun from saw everything this one sees")
+    p.add_argument("--along", type=float, default=0.0, help="begin as if this share of the run were over: for a brain that already plays well")
     p.add_argument("--also", nargs="*", default=[], help="more finished brains to play against")
     p.add_argument("--copy", type=float, default=0.0, help="minutes of only copying the turn-based bot, before it learns to win")
     p.add_argument("--advice", type=float, default=0.0, help="how much copying it still counts after that, at first")

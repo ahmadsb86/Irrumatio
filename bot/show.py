@@ -172,6 +172,10 @@ class Show:
             if self.job:
                 self.job.stop.set()
                 self.thread.join(20)
+            try:
+                self.actor = L.load()  # a run may have a newer one by now
+            except Exception as e:  # just being replaced: the one before will do
+                print("kept the brain before:", repr(e), flush=True)
             self.job = what(self.stage, self.actor)
             self.thread = threading.Thread(target=self._run, args=(self.job,), daemon=True)
             self.thread.start()
