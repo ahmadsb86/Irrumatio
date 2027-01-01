@@ -43,6 +43,8 @@ const CUT_FROM := Vector3(18, -1, 1)
 ## Where the client is knocked out, and where the host stands to do it.
 const KO_SPOT := Vector3(20, -1, 0)
 const HIT_FROM := Vector3(21, -1, 0)
+## Well below the floors (m).
+const FALLEN := -3.0
 ## A match starts without credits: the host hands these out, so there is something to buy with.
 const PURSE := 100
 ## What is left after buying a smoke and an impulse.
@@ -107,6 +109,10 @@ func _play_host() -> void:
 
 	await _until("the client takes the flag", _flag_is.bind(MatchState.Flag.CARRIED))
 	_tell("flag_taken", _flag_text())
+	await _until("the client falls", func() -> bool: return _client().sync_position.y < FALLEN)
+	await _until("the client is back up", func() -> bool: return _client().sync_position.y > SeedLayout.LINE_Y)
+	_check("where it stood", _is_over_host_flag(_client().sync_position))
+	_tell("walked_off", "%s; health %d" % [_flag_text(), _client().health.current])
 	await _knock_out_client()
 	_tell("flag_dropped", _flag_text())
 	await _stand_on(SeedLayout.team_spawn_cell(HOST_TEAM))
@@ -137,6 +143,12 @@ func _knock_out_client() -> void:
 	_check("its health is full for the next life", _client().health.current == PlayerHealth.MAX_HEALTH)
 
 
+# Over the host's flag floor, where the client stood when it walked off.
+func _is_over_host_flag(at: Vector3) -> bool:
+	var off := at - SeedLayout.team_spawn_cell(HOST_TEAM)
+	return Vector2(off.x, off.z).length() < 0.5
+
+
 func _client_on_spot() -> bool:
 	return _client().sync_position.distance_to(KO_SPOT + STANDING) < 0.2
 
@@ -162,6 +174,11 @@ func _play_client() -> void:
 
 	await _take_flag()
 	_tell("flag_taken", _flag_text())
+	me.global_position = SeedLayout.team_spawn_cell(HOST_TEAM) + Vector3(0.0, FALLEN - 1.0, 1.0)  # walked off
+	await _until("the client is back up", func() -> bool: return me.global_position.y > SeedLayout.LINE_Y)
+	_check("where it stood", _is_over_host_flag(me.global_position))
+	_tell("walked_off", "%s; health %d" % [_flag_text(), me.health.current])
+	await _wait(SETTLE)  # the host looks too
 	await _hold_spot_until_dead()
 	_tell("flag_dropped", _flag_text())
 	await teleports.buy()
