@@ -9,7 +9,7 @@ import torch
 from . import net as N
 from .env import BotEnv, ptr
 
-BRAIN = Path(__file__).parent / "brains" / "rules1.pt"
+BRAIN = Path(__file__).parent / "brains" / "win1.pt"
 LATEST = Path(__file__).parents[1] / "runs" / "bot" / "latest.pt"  # a training run puts its brain of now here
 OBS = ("vec", "near", "far", "mask")
 MINTS = ((5, -5), (18, 5), (9, 6), (14, -6))  # as sim/cpp/world.cpp lists them

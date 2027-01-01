@@ -30,6 +30,10 @@ After a change of the rules a run can go on from an older bot instead:
 A new run begins with a few minutes of copying the scripts (`school` in `train.py`), so that
 self-play starts from someone who can cross the void, fight and carry a flag.
 
+A run can also begin by copying the turn-based bot (`teacher.py`, its brain in `turns/`), which decides where to go while
+the teacher presses the real keys: `--begin BRAIN --same --along 0.4 --copy 30 --warm 40 --test 20 --facing 0.2 --advice 0.05 --advice-until 0.75`
+made win1. Copy only the teacher: mixing in an older brain's hands taught it nothing.
+
 Rewards: winning the match, a little for captures, and hints (getting nearer to a flag, mints,
 money and what it bought, damage) that fade to nothing before 60% of the run. Both sides' hints cancel out.
 
@@ -42,7 +46,7 @@ The scripts stop telling good bots apart after about two hours, this does not.
 
 ## Watching it and playing it
 
-Double-click `bot.cmd`, or `python -m bot.show`. It plays with `brains/rules1.pt` (one hour from night1 under the rules of 2026-12-31); `brains/night1.pt` is the older one.
+Double-click `bot.cmd`, or `python -m bot.show`. It plays with the newest brain of a training run on this PC (`runs/bot/latest.pt`), else with `brains/win1.pt` (2027-01-01: half an hour of copying the turn-based bot, then 4.2 hours of learning to win, under the rules of that day). `brains/rules1.pt` and `brains/night1.pt` are older and know older rules.
 
 | File | What it does |
 | --- | --- |
