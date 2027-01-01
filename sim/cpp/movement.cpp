@@ -154,13 +154,10 @@ void keep_momentum(M m, int p, bool underfoot) {
 }
 
 // player/walk_off.gd: who walks off comes back on the piece it last stood on.
-static bool same(const i64* a, const i64* b) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
-
 void stood(M m, int p, const i64 cell[3], bool settled) {
   if (settled) m.hit_off(p) = 0;
-  if (cell[0] == NO_CELL || same(cell, m.stood_cell(p))) return;
+  if (cell[0] == NO_CELL) return;
   for (int k = 0; k < 3; k++) m.stood_cell(p)[k] = cell[k];
-  m.swung_cell(p)[0] = NO_CELL;
 }
 
 static bool way_back(M m, int p, i64 out[3]) {
@@ -168,8 +165,7 @@ static bool way_back(M m, int p, i64 out[3]) {
   if (m.hit_off(p) || c[0] == NO_CELL) return false;
   for (int k = 0; k < 3; k++) out[k] = c[k];
   if (world_find(m, c[0], c[1], c[2]) >= 0) return true;
-  if (!same(c, m.swung_cell(p))) return false;
-  i64 best = -1;  // _nearest
+  i64 best = -1;  // gone: _nearest
   for (int s = 0; s < m.b->P; s++) {
     if (m.kind(s) == EMPTY) continue;
     const i64* a = m.cell(s);
@@ -202,7 +198,6 @@ void movement_respawn(M m, int p, const float at[3], float yaw) {
   m.slide_on(p) = 0;
   m.slide_cd(p) = 0.0;
   m.hit_off(p) = 0;
-  m.swung_cell(p)[0] = NO_CELL;
   for (int k = 0; k < 3; k++) m.stood_cell(p)[k] = llroundf(at[k] - (k == 1 ? (float)SPAWN_HEIGHT : 0.0f));
   stand_still_at(m, p, at);
 }

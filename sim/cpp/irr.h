@@ -190,7 +190,6 @@ constexpr double FIST_DAMAGE = 5.0;
   X(hit_off, u8, "u1", "2")                              \
   X(hit_before, u8, "u1", "2")                           \
   X(stood_cell, i64, "i8", "2,3")                        \
-  X(swung_cell, i64, "i8", "2,3")                        \
   X(near_overflow, i64, "i8", "2")                       \
   X(bhop_count, i64, "i8", "2")                          \
   X(time_on_ground, double, "f8", "2")                   \
@@ -374,10 +373,8 @@ struct M {
   float* sent_eye(int p) const { return b->sent_eye + (e * 2 + p) * 6; }
   i64* ray_cell(int p) const { return b->ray_cell + (e * 2 + p) * 3; }
   i64* sent_cell(int p) const { return b->sent_cell + (e * 2 + p) * 3; }
-  // WalkOff: the piece last stood on and the one last swung at (x NO_CELL: none), and whether an
-  // enemy's hit is behind the fall. walk_offs only counts.
+  // WalkOff: the piece last stood on (x NO_CELL: none), and whether an enemy's hit is behind the fall. walk_offs only counts.
   i64* stood_cell(int p) const { return b->stood_cell + (e * 2 + p) * 3; }
-  i64* swung_cell(int p) const { return b->swung_cell + (e * 2 + p) * 3; }
   u8& hit_off(int p) const { return b->hit_off[e * 2 + p]; }
   u8& hit_before(int p) const { return b->hit_before[e * 2 + p]; }
   i64& walk_offs(int p) const { return b->walk_offs[e * 2 + p]; }

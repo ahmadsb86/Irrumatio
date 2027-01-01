@@ -44,7 +44,7 @@ static void player_reset(M m, int p) {
   m.before_n(p) = 0;
   m.walk_offs(p) = 0;
   m.hit_off(p) = m.hit_before(p) = 0;
-  m.stood_cell(p)[0] = m.swung_cell(p)[0] = NO_CELL;
+  m.stood_cell(p)[0] = NO_CELL;
   m.stun_left(p) = m.protect(p) = m.arrival(p) = 0.0;
   m.charge_time(p) = -1.0;
   m.smoke_left(p) = m.impulse_left(p) = m.slide_left(p) = 0;
