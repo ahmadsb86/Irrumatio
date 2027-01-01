@@ -284,6 +284,7 @@ player/player_movement.gd      PlayerMovement: walk, bhop, drift, jump, FOV, mea
 player/slide_move.gd           SlideMove: the bought slide (Ctrl)                     [owner only]
 player/air_momentum.gd         AirMomentum: an impulse's speed, kept in the air and through hops [owner only]
 player/walk_off.gd             WalkOff: where a fall ends, back where one stood or at the spawn [owner only]
+player/walk_off_watch.gd       WalkOffWatch: notices that a player is back from walking off [server only]
 player/wall_run.gd             WallRun: latching onto a wall, running, slipping, jumping off [owner only]
 player/speed_fov.gd            SpeedFov: the view widens smoothly with speed           [owner only]
 player/grid_body.gd            GridBody: grid movement rules (floors, ramps, walls, steps, snap) in place of move_and_slide
@@ -416,9 +417,9 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   surface, the nearest one wins (build on the crosshair); otherwise the surface
   closest to the ray past `NEAR_T`, within `SNAP_DISTANCE`, wins (so looking
   ahead still builds the floor ahead; such a placement is `inferred`). While a
-  build button is held, later pieces come from the crosshair or, in the air, from
+  build button is held, later pieces come from the crosshair or from
   the path: `PlacementRules.floor_on_path` fills the first gap in the floor ahead on
-  the run, so holding keeps up with any bhop. The outline then shows only what will be
+  the run, so holding keeps up with a run. The outline then shows only what will be
   built. A requested piece counts as built until the server answers
   (`BuildController.PENDING_TIME`), so ping doesn't slow a run. The camera's own cell is skipped. Ramps always rise the way the player's body faces (yaw snapped to
   the grid). Nothing valid on the ray = nothing built. On top of the rules, a
@@ -456,9 +457,9 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   purple (`BuildWorld.damaged`, `BuildFx.mark_damaged`). A join snapshot does
   not carry the damaged state.
 - While the build tool is held, `BuildPreview` outlines the last piece type at
-  exactly the spot a press would build. Building works mid-air for now
-  (`BuildController.BUILD_NEEDS_GROUND` is false; set it true to need the
-  ground and `GROUND_TIME_TO_BUILD` on it again). With the build tool out,
+  exactly the spot a press would build. Nobody builds in mid-air or within
+  `GROUND_TIME_TO_BUILD` (0.15 s) of landing (`BuildController.in_the_air`; Haiqa, 2027-01-01), so a hop builds nothing and
+  whoever is knocked off an edge can't build under itself. With the build tool out,
   left click builds a floor and right click a ramp; the floor/ramp buttons (mouse 8 / middle)
   do the same from any tool, taking it out. A held click only goes on building if it was
   pressed with the build tool in hand (`BuildController.clicked`). Press **P** to print the current registry (to update `SeedLayout`).
@@ -533,7 +534,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   - On the hit player, `PlayerMovement.KNOCKBACK_TIME` / `KNOCKBACK_CONTROL`
     let the push carry before input takes over again.
 - Health (server-authoritative, `PlayerHealth`): a hit deals `HIT_DAMAGE`
-  and its knockback is scaled 1x (full health) to `KNOCKBACK_MAX_MULTIPLIER`
+  and its knockback is scaled `KNOCKBACK_MIN_MULTIPLIER` (1.2, full health) to `KNOCKBACK_MAX_MULTIPLIER`
   (0 health). There is no slam damage (Haiqa, 2026-12-16): a hit into a build
   deals `HIT_DAMAGE` only, in the game and the sim. The old client-reported slam (`report_slam`, PlayerMovement's
   `slam_cell`) is retired and scores nothing; removing that RPC awaits approval.
@@ -579,11 +580,12 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   `ImpulseBlast`; a pushed player sees a blue arc toward the blast
   (`HitFeedback.on_impulse`) and a blue knockback vignette.
 - Fists: everyone has the bat, every life; after a throw `has_bat` is false (server + owning peer) until the
-  next respawn. Swings are punches and deal `PlayerHealth.FIST_DAMAGE`, with
+  next respawn or walk-off. Swings are punches and deal `PlayerHealth.FIST_DAMAGE`, with
   normal knockback, so slams matter more.
 - Walking off (`WalkOff`, Haiqa, 2026-12-31: no more suicides): who falls below `RESPAWN_Y` comes back on
-  the piece it last stood on, by the owning peer alone, like a teleport. Nothing else changes: health, flag,
-  items and purchases stay as they were, and there is no protection. Only a fall with an enemy's hit behind it
+  the piece it last stood on, by the owning peer alone, like a teleport. Health and flag stay as they were,
+  and there is no protection. The bat comes back and what was bought is handed out on top of what is left
+  (Haiqa, 2027-01-01): the server sees the fall and the return in the synced height (`WalkOffWatch`, `_server_equip_more`). Only a fall with an enemy's hit behind it
   (bat, thrown bat or impulse, until it stands again after the push) leads to the spawn. When
   that piece is gone, whoever broke it, the player comes back on the nearest one: breaking the floor under
   somebody is no way to get a kill.
@@ -608,7 +610,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
     sends it home from over the void. A dropped flag goes home when its team
     touches it, after `FLAG_RETURN_TIME` (15 s), or when nothing holds it up.
   - A capture respawns everyone together; builds, credits and mints stay. The
-    third (`CAPTURES_TO_WIN`) shows the winner for `WIN_TIME`, then
+    fifth (`CAPTURES_TO_WIN`) shows the winner for `WIN_TIME`, then
     `_server_start_match` starts over on a clean arena.
   - A match also starts when the second player joins, with `MatchRules.buy_time` to buy:
     0 for now (Haiqa is trying it), `BUY_TIME` (10 s) before.

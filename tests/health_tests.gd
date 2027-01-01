@@ -6,7 +6,7 @@ extends RefCounted
 
 const TESTS: Array[String] = [
 	"test_knockback_grows_as_health_drops",
-	"test_five_hits_kill_and_respawn",
+	"test_three_hits_kill_and_respawn",
 	"test_respawns_are_instant_for_now",
 	"test_the_wait_can_be_turned_back_on",
 	"test_instant_respawn_does_not_cover_the_view_first",
@@ -27,23 +27,23 @@ func _init(runner: TestRunner) -> void:
 
 
 func test_knockback_grows_as_health_drops() -> bool:
-	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(PlayerHealth.MAX_HEALTH), 1.0), "1x at full health")
-	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(PlayerHealth.MAX_HEALTH * 0.5), 1.5), "1.5x at half")
+	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(PlayerHealth.MAX_HEALTH), 1.2), "1.2x at full health")
+	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(PlayerHealth.MAX_HEALTH * 0.5), 1.6), "1.6x at half")
 	t.check(is_equal_approx(PlayerHealth.knockback_multiplier(0.0), 2.0), "2x at zero")
 	return true
 
 
-func test_five_hits_kill_and_respawn() -> bool:
+func test_three_hits_kill_and_respawn() -> bool:
 	var other := await _opponent()
 	var pushes: Array[float] = []
-	for i in 4:
+	for i in 2:
 		other.velocity = Vector3.ZERO
 		t.player.perform_attack_attempt(false)
 		pushes.append(other.velocity.length())
-	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH - 4 * PlayerHealth.HIT_DAMAGE), "4 hits")
-	t.check(pushes[3] > pushes[0] * 1.3, "knockback grows as health drops")
+	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH - 2 * PlayerHealth.HIT_DAMAGE), "2 hits")
+	t.check(pushes[1] > pushes[0] * 1.2, "knockback grows as health drops")
 	t.player.perform_attack_attempt(false)
-	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "the 5th hit kills: back to full")
+	t.check(is_equal_approx(other.health.current, PlayerHealth.MAX_HEALTH), "the 3rd hit kills: back to full")
 	t.check(other.respawn_pending, "nothing else happens to the killed player until it is back")
 	other.global_position = Vector3(5, 3, 5)
 	await t._physics_frames(ceili((PlayerHealth.respawn_delay + 0.3) * Engine.physics_ticks_per_second))

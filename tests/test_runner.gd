@@ -28,7 +28,7 @@ const TESTS: Array[String] = [
 	"test_building_right_after_landing",
 	"test_preview_follows_build_tool",
 	"test_holding_build_builds_each_new_cell_once",
-	"test_held_build_keeps_up_with_hops",
+	"test_held_build_keeps_up_on_the_ground_only",
 	"test_slide",
 ]
 
@@ -345,7 +345,7 @@ func test_preview_follows_build_tool() -> bool:
 	return true
 
 
-# Mid-air building is on for now (BuildController.BUILD_NEEDS_GROUND).
+# Nobody builds in mid-air (BuildController.BUILD_NEEDS_GROUND; Haiqa, 2027-01-01).
 func test_building_in_the_air() -> bool:
 	await _stand_at_edge()
 	await _look(-0.4, 0.0)
@@ -354,7 +354,8 @@ func test_building_in_the_air() -> bool:
 	await _physics_frames(2)
 	await _look(-0.4, 0.0)
 	check(not player.movement.on_floor(), "player is airborne")
-	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "a floor can be built mid-air")
+	check(player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "no floor can be built mid-air")
+	check(player.build_controller.placement_for(BuildController.RAMP).is_empty(), "nor a ramp")
 	return true
 
 
@@ -362,7 +363,9 @@ func test_building_right_after_landing() -> bool:
 	await _stand_at_edge()
 	await _look(-0.4, 0.0)
 	player.build_controller.grounded_time = 0.0  # as if this frame were a bhop landing
-	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "builds on the landing frame")
+	check(player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "nothing on the landing frame")
+	await _physics_frames(ceili(BuildController.GROUND_TIME_TO_BUILD * Engine.physics_ticks_per_second) + 2)
+	check(not player.build_controller.placement_for(BuildController.FLOOR).is_empty(), "but standing a moment later")
 	return true
 
 
@@ -396,36 +399,38 @@ func test_holding_build_builds_each_new_cell_once() -> bool:
 	return true
 
 
-# Hopping over the void with the floor button held, wherever the player looks.
-func test_held_build_keeps_up_with_hops() -> bool:
+# Over the void with the floor button held: walking goes on and on, a hop builds nothing.
+func test_held_build_keeps_up_on_the_ground_only() -> bool:
 	var m := player.movement
 	m.keys.scripted = true
 	PlayerShopNet.free_items = false  # each floor is paid for on the way
-	for run: Array in [[0.0, 0.0], [-0.3, 0.4], [-0.5, PI / 4], [-1.0, 0.0]]:
+	for hops: bool in [false, true]:
 		player.bricks = 40
 		BuildWorld.of(self).apply_snapshot({Vector3(0, -1, 0): "floor"})
 		player.velocity = Vector3.ZERO
 		player.global_position = Vector3(0, -1.0 + GridBody.FEET_BELOW_ORIGIN, 0)
-		await _look(run[0] as float, run[1] as float)
-		m.keys.held_keys = {KEY_W: true, KEY_SPACE: true}
-		m.keys.held_actions = {&"ui_accept": true, &"floor": true}
+		m.keys.held_keys = {}
+		await _look(-0.5, 0.0)
+		await _physics_frames(40)
 		player._build_now(BuildController.FLOOR)
-		var ahead := -player.global_basis.z * AirMomentum.MAX_SPEED
-		player.velocity = Vector3(ahead.x, 0, ahead.z)
-		player.global_position.y += 0.05
-		m.grid.on_floor = false
-		m.prev_h_speed = AirMomentum.MAX_SPEED
-		m.momentum.active = true
+		m.keys.held_keys = {KEY_W: true}
+		m.keys.held_actions = {&"floor": true}
+		if hops:
+			m.keys.held_keys[KEY_SPACE] = true
+			m.keys.held_actions[&"ui_accept"] = true
 		var ticks := 0
 		while ticks < 330 and player.global_position.y > -1.0:
 			await physics_frame
 			ticks += 1
-		check_eq(ticks, 330, "two seconds of flight without a gap (pitch %.1f, yaw %.1f)" % run)
-		var path := ceili(ticks / 165.0 * AirMomentum.MAX_SPEED * 1.5) + 3
-		check(_count_buildables() <= path, "and only on its path (%d floors)" % _count_buildables())
-		check_eq(player.bricks, 41 - player.building_registry.size(), "each paid once")
+		if hops:
+			check(ticks < 330, "hopping runs out of floor (after %d ticks)" % ticks)
+			check(_count_buildables() <= 3, "with nothing built in the air (%d floors)" % _count_buildables())
+		else:
+			check_eq(ticks, 330, "two seconds of walking without a gap")
 	m.keys.held_keys = {}
 	m.keys.held_actions = {}
+	m.keys.scripted = false
+	PlayerShopNet.free_items = true
 	return true
 
 

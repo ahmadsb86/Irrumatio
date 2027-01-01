@@ -6,7 +6,7 @@ extends RefCounted
 ## networking; the server applies them (PlayerMatchNet), the HUD reads them.
 
 ## Captures that win a match.
-const CAPTURES_TO_WIN := 3
+const CAPTURES_TO_WIN := 5
 ## Seconds everyone waits (buying) before a match starts; `buy_time` is the one in force.
 const BUY_TIME := 10.0
 ## Seconds the winner is shown before the next match's buying time.

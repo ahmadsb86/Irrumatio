@@ -6,17 +6,18 @@ extends RefCounted
 ## broadcasts the new value with set_health. There is no slam damage: a hit
 ## into a build does the hit's damage only.
 ##
-## Tuning knobs (rough target: 5 hits to kill): MAX_HEALTH, HIT_DAMAGE,
-## KNOCKBACK_MAX_MULTIPLIER.
+## Tuning knobs (3 hits to kill, Haiqa, 2027-01-01): MAX_HEALTH, HIT_DAMAGE,
+## KNOCKBACK_MIN_MULTIPLIER, KNOCKBACK_MAX_MULTIPLIER.
 
 const MAX_HEALTH := 100.0
 ## Seconds between dying (or scoring, or falling) and appearing at spawn.
 ## The usual wait; `respawn_delay` is the one in force.
 const RESPAWN_DELAY := 3.0
-const HIT_DAMAGE := 20.0
+const HIT_DAMAGE := 40.0
 ## A punch, once the bat is thrown: weak.
 const FIST_DAMAGE := 5.0
-## Knockback scales from 1x at full health to this at 0 health.
+## Knockback scales from the first at full health to the second at 0 health.
+const KNOCKBACK_MIN_MULTIPLIER := 1.2
 const KNOCKBACK_MAX_MULTIPLIER := 2.0
 
 ## The wait in force. 0 for now: respawns are instant while Haiqa tries that out.
@@ -29,7 +30,7 @@ var current := MAX_HEALTH
 ## How much harder a player at this health is knocked back.
 static func knockback_multiplier(health: float) -> float:
 	var lost := 1.0 - clampf(health / MAX_HEALTH, 0.0, 1.0)
-	return lerpf(1.0, KNOCKBACK_MAX_MULTIPLIER, lost)
+	return lerpf(KNOCKBACK_MIN_MULTIPLIER, KNOCKBACK_MAX_MULTIPLIER, lost)
 
 
 ## Damage of a melee hit with the bat, or with fists once it is thrown.

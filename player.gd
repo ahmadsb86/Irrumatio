@@ -32,6 +32,7 @@ var player_hud: PlayerHud
 var player_input: PlayerInput
 var animation: PlayerAnimation
 var _fall_report_timer := 0.0
+var walk_off_watch := WalkOffWatch.new()  # server only
 ## Server: counts respawn countdowns, so one restarted by a point (everyone
 ## comes back together) cancels the end of the one it replaced.
 var _respawn_round := 0
@@ -110,6 +111,8 @@ func _physics_process(delta: float) -> void:
 	_tick_stun(delta)
 	if multiplayer.is_server():
 		_server_tick_protection(delta, sync_position)
+		if walk_off_watch.came_back(sync_position.y, respawn_pending):
+			_server_equip_more()
 	_tick_capture(delta)
 	if synchronizer.is_multiplayer_authority():
 		movement.physics_step(delta)
@@ -350,6 +353,10 @@ func _server_position() -> Vector3:
 
 func _set_slides_left(count: int) -> void:
 	movement.slide.left = count
+
+
+func _add_slides(count: int) -> void:
+	movement.slide.left += count
 
 
 func _held_items_or_null() -> HeldItems:

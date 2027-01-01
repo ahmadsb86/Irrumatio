@@ -15,8 +15,9 @@ extends RefCounted
 const FLOOR := PlacementRules.FLOOR
 const RAMP := PlacementRules.RAMP
 ## Building needs the ground (and GROUND_TIME_TO_BUILD on it) only while this
-## is true. Off for now: players build mid-air too.
-const BUILD_NEEDS_GROUND := false
+## is true (Haiqa, 2027-01-01): whoever is knocked off an edge can't build under
+## itself, and a track built before is worth hopping along.
+const BUILD_NEEDS_GROUND := true
 ## Seconds on the ground before building works (when BUILD_NEEDS_GROUND). A
 ## bhop touches the ground for a single physics frame, so this blocks building
 ## mid-bhop but not after a landing.
@@ -75,8 +76,8 @@ func placement_to_build(kind: String, dragging := false) -> Dictionary:
 
 ## Where `kind` would go right now, without changing the selected piece.
 func placement_for(kind: String) -> Dictionary:
-	if BUILD_NEEDS_GROUND and (not player.movement.on_floor() or grounded_time < GROUND_TIME_TO_BUILD):
-		return {}  # no building while airborne or mid-bhop
+	if in_the_air():
+		return {}
 	var origin := build_ray.global_position
 	var full := build_ray.to_global(build_ray.target_position) - origin
 	var max_t := full.length()
@@ -90,6 +91,11 @@ func placement_for(kind: String) -> Dictionary:
 	if kind == RAMP and not p.is_empty() and PlacementRules.ramp_behind(p.pos, player.global_position, facing()):
 		return {}
 	return p
+
+
+## No building while airborne or mid-bhop.
+func in_the_air() -> bool:
+	return BUILD_NEEDS_GROUND and (not player.movement.on_floor() or grounded_time < GROUND_TIME_TO_BUILD)
 
 
 ## True while the bricks cover one more piece, on top of those the server hasn't answered yet.
@@ -143,9 +149,6 @@ func update_preview(build_tool_held: bool) -> void:
 	var dragging := held and _sent_cell != null
 	if held and (p.is_empty() or (dragging and p.inferred)):
 		p = _path_placement()
-	elif dragging and not player.movement.on_floor():
-		var under := _path_placement()  # in a hop the next landing comes before the crosshair
-		p = p if under.is_empty() else under
 	var payable := can_pay()
 	current = p if payable else {}
 	if p.is_empty() and not refused.is_empty():
@@ -177,7 +180,7 @@ func drag_build_kind(build_tool_held: bool) -> String:
 
 ## The floor to lay next under the way the player is running, or {}.
 func _path_placement() -> Dictionary:
-	if last_build != FLOOR:
+	if last_build != FLOOR or in_the_air():
 		return {}
 	var look := -player.global_transform.basis.z
 	var feet := player.global_position + Vector3.DOWN * GridBody.FEET_BELOW_ORIGIN
