@@ -681,6 +681,9 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - Viewmodel items render on layer 16, which the world camera does not draw.
 
 ### Gotchas
+- Summer 1.0 runs its preview with untyped scripts of its own, under this project's settings. So
+  `untyped_declaration` must stay a warning (1) in `project.godot`: as an error (2) the preview loads
+  forever. `tools/check_scripts_compile.gd` makes it an error for our scripts only.
 - Movement reads raw keycodes. The only input actions are `attack`, `floor`,
   `ramp` and `ui_accept`. Building is on mouse buttons only: floor = mouse
   button 8, ramp = middle mouse (the replay driver presses the same).

@@ -12,6 +12,10 @@ extends SceneTree
 
 
 func _initialize() -> void:
+	# Untyped code is an error here only: as a project setting it also breaks the scripts
+	# Summer 1.0 runs its preview with, and the preview then loads forever.
+	ProjectSettings.set_setting("debug/gdscript/warnings/untyped_declaration", 2)
+	await process_frame
 	var own_path: String = get_script().resource_path
 	var broken := 0
 	var total := 0
@@ -35,6 +39,6 @@ func gd_files(dir: String) -> PackedStringArray:
 		if file.get_extension() == "gd":
 			out.append(dir.path_join(file))
 	for sub in DirAccess.get_directories_at(dir):
-		if not sub.begins_with("."):  # skips .godot/ and other hidden folders
+		if not sub.begins_with(".") and sub != "addons":  # editor plugins need the editor
 			out.append_array(gd_files(dir.path_join(sub)))
 	return out
