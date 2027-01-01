@@ -133,7 +133,9 @@ void swing(M m, int p, bool heavy, bool apply, Swing* r) {
   int s = ray_first_piece(m, cam, look, BREAK_RANGE, false, &dist);
   if (s < 0) return;
   const i64* c = m.cell(s);
-  if (!apply || teleport_hit(m, p, c) || !can_hit) return;
+  if (!apply || teleport_hit(m, p, c)) return;
+  for (int k = 0; k < 3; k++) m.swung_cell(p)[k] = c[k];
+  if (!can_hit) return;
   float dx = pos[0] - (float)c[0], dy = pos[1] - (float)c[1], dz = pos[2] - (float)c[2];
   bool near = sqrtf(dx * dx + dy * dy + dz * dz) <= (float)(SERVER_REACH + BUILD_REACH_SLACK);
   if (near) world_hit(m, c[0], c[1], c[2], heavy, p + 1);

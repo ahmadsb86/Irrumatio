@@ -131,6 +131,7 @@ static void blast(M m, int thrower, const float at[3]) {
     float x = pos[0] - at[0], y = pos[1] - at[1], z = pos[2] - at[2];
     bool just_blasted = KNOCKBACK_TIME - m.kb_timer(q) < BLAST_PUSH_WINDOW &&
                         (double)sqrtf(x * x + y * y + z * z) < IMPULSE_RADIUS * 3.0;
+    if (just_blasted && q == thrower) m.hit_off(q) = m.hit_before(q);  // WalkOff.pushed_itself
     if (just_blasted) keep_momentum(m, q, q == thrower && (double)sqrtf(x * x + z * z) <= IMPULSE_UNDERFOOT);
   }
 }

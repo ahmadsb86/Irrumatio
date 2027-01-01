@@ -123,6 +123,8 @@ void steer(float vel[3], const float wish[3], double delta) {
 void start_knockback(M m, int p) {
   m.kb_timer(p) = KNOCKBACK_TIME;
   m.knocked_back(p) = 1;
+  m.hit_before(p) = m.hit_off(p);  // WalkOff.pushed
+  m.hit_off(p) = 1;
   m.slide_on(p) = 0;
   m.bat_push(p) = 1;
   m.flight_broken(p) = m.mom_on(p);
@@ -151,22 +153,58 @@ void keep_momentum(M m, int p, bool underfoot) {
   m.time_on_ground(p) = 0.0;
 }
 
-void movement_respawn(M m, int p, const float at[3], float yaw) {
-  m.respawn_left(p) = 0.0;
-  sync_basis(m, p);
-  set_yaw(m, p, yaw);
+// player/walk_off.gd: who walks off comes back on the piece it last stood on.
+static bool same(const i64* a, const i64* b) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
+
+void stood(M m, int p, const i64 cell[3], bool settled) {
+  if (settled) m.hit_off(p) = 0;
+  if (cell[0] == NO_CELL || same(cell, m.stood_cell(p))) return;
+  for (int k = 0; k < 3; k++) m.stood_cell(p)[k] = cell[k];
+  m.swung_cell(p)[0] = NO_CELL;
+}
+
+static bool way_back(M m, int p, i64 out[3]) {
+  const i64* c = m.stood_cell(p);
+  if (m.hit_off(p) || c[0] == NO_CELL) return false;
+  for (int k = 0; k < 3; k++) out[k] = c[k];
+  if (world_find(m, c[0], c[1], c[2]) >= 0) return true;
+  if (!same(c, m.swung_cell(p))) return false;
+  i64 best = -1;  // _nearest
+  for (int s = 0; s < m.b->P; s++) {
+    if (m.kind(s) == EMPTY) continue;
+    const i64* a = m.cell(s);
+    i64 x = a[0] - c[0], y = a[1] - c[1], z = a[2] - c[2], d = x * x + y * y + z * z;
+    bool before = a[0] != out[0] ? a[0] < out[0] : (a[2] != out[2] ? a[2] < out[2] : a[1] < out[1]);
+    if (best >= 0 && (d > best || (d == best && !before))) continue;
+    best = d;
+    for (int k = 0; k < 3; k++) out[k] = a[k];
+  }
+  return best >= 0;
+}
+
+static void stand_still_at(M m, int p, const float at[3]) {
   for (int k = 0; k < 3; k++) {
     m.pos(p)[k] = at[k];
     m.vel(p)[k] = 0.0f;
   }
   m.on_floor(p) = 0;
-  m.slide_on(p) = 0;
-  m.slide_cd(p) = 0.0;
   assist_on_jump(m, p);
   wall_land(m, p);
   m.knocked_back(p) = 0;
   m.kb_timer(p) = 0.0;
   m.mom_on(p) = 0;
+}
+
+void movement_respawn(M m, int p, const float at[3], float yaw) {
+  m.respawn_left(p) = 0.0;
+  sync_basis(m, p);
+  set_yaw(m, p, yaw);
+  m.slide_on(p) = 0;
+  m.slide_cd(p) = 0.0;
+  m.hit_off(p) = 0;
+  m.swung_cell(p)[0] = NO_CELL;
+  for (int k = 0; k < 3; k++) m.stood_cell(p)[k] = llroundf(at[k] - (k == 1 ? (float)SPAWN_HEIGHT : 0.0f));
+  stand_still_at(m, p, at);
 }
 
 void physics_step(M m, int p, i64 bits) {
@@ -275,12 +313,21 @@ void physics_step(M m, int p, i64 bits) {
   }
   if (!on_floor && !on_wall) vel[1] = f32((double)vel[1] - GRAVITY * delta);
   m.prev_h_speed(p) = vec2_len(vel[0], vel[2]);
-  grid_step(m, p, delta);
+  i64 under[3];
+  grid_step(m, p, delta, under);
   if (bs[6] == 0.0f) {  // moving the body makes Godot read rotation.y from the basis again
     m.basis(p)[6] = 1.0f;
     m.yaw(p) = m.basis_yaw(p) = read_yaw(bs);
   }
   if (m.knocked_back(p) && m.kb_timer(p) <= 0.0 && (m.on_floor(p) || m.mom_on(p))) m.knocked_back(p) = 0;
+  i64 back[3];
+  if (m.on_floor(p)) {
+    stood(m, p, under, m.kb_timer(p) <= 0.0);
+  } else if ((double)m.pos(p)[1] < RESPAWN_Y && way_back(m, p, back)) {
+    const float at[3] = {(float)back[0], (float)back[1] + f32(RETURN_HEIGHT), (float)back[2]};
+    stand_still_at(m, p, at);
+    m.walk_offs(p) += 1;
+  }
 
   // SpeedFov
   if (m.knocked_back(p) && m.bat_push(p)) {

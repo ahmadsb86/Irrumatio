@@ -118,7 +118,7 @@ def record(kinds: list, seed: int, line: int, seconds: float, only=None):
         r["pieces"].append(r["last"])
         r["clouds"].append(clouds_of(m))
         r["teleports"].append(teleports_of(m))
-        r["counts"] = {k: int(m.arrays()[k][0].sum()) for k in ("hits", "deaths", "falls", "builds", "breaks", "points", "tp_hops")}
+        r["counts"] = {k: int(m.arrays()[k][0].sum()) for k in ("hits", "deaths", "falls", "walk_offs", "builds", "breaks", "points", "tp_hops")}
 
     clips = scenarios.play(kinds, seed, watch, only)
     for i in range(line if only is None or only >= len(kinds) else 0):

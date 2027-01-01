@@ -198,6 +198,7 @@ bool teleport_hit(M m, int p, const i64 c[3]) {
     offset = f32(k == 1 ? fmax((double)offset, FEET_BELOW_ORIGIN) : fmin(fmax((double)offset, -most), most));
     pos[k] = (float)goal[k] + offset;
   }
+  stood(m, p, goal, false);
   m.tp_hops(p) += 1;
   return true;
 }

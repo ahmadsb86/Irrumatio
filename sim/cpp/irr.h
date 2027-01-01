@@ -119,6 +119,8 @@ constexpr int TP_NONE = 0, TP_STOCK = 1, TP_PLACED = 2;
 constexpr i64 SPAWN_BAN = 5;  // TeleportRules
 constexpr double CAPTURE_TIME = 3.0, CAPTURE_REACH = 1.5;
 constexpr double TP_AHEAD[3] = {1.0, 1.25, 1.5}, TP_AHEAD_HEIGHT = 1.6;  // TeleportAim
+constexpr double RETURN_HEIGHT = 1.0;                                    // WalkOff
+constexpr i64 NO_CELL = 1 << 20;
 constexpr double FEET_BELOW_ORIGIN = 0.3760095, HALF_WIDTH = 0.2;        // GridBody
 constexpr int SMOKE_G = 0, IMPULSE_G = 1;
 constexpr double INF = HUGE_VAL;
@@ -184,6 +186,11 @@ constexpr double FIST_DAMAGE = 5.0;
   X(slams, i64, "i8", "2")                               \
   X(deaths, i64, "i8", "2")                              \
   X(falls, i64, "i8", "2")                               \
+  X(walk_offs, i64, "i8", "2")                           \
+  X(hit_off, u8, "u1", "2")                              \
+  X(hit_before, u8, "u1", "2")                           \
+  X(stood_cell, i64, "i8", "2,3")                        \
+  X(swung_cell, i64, "i8", "2,3")                        \
   X(near_overflow, i64, "i8", "2")                       \
   X(bhop_count, i64, "i8", "2")                          \
   X(time_on_ground, double, "f8", "2")                   \
@@ -367,6 +374,13 @@ struct M {
   float* sent_eye(int p) const { return b->sent_eye + (e * 2 + p) * 6; }
   i64* ray_cell(int p) const { return b->ray_cell + (e * 2 + p) * 3; }
   i64* sent_cell(int p) const { return b->sent_cell + (e * 2 + p) * 3; }
+  // WalkOff: the piece last stood on and the one last swung at (x NO_CELL: none), and whether an
+  // enemy's hit is behind the fall. walk_offs only counts.
+  i64* stood_cell(int p) const { return b->stood_cell + (e * 2 + p) * 3; }
+  i64* swung_cell(int p) const { return b->swung_cell + (e * 2 + p) * 3; }
+  u8& hit_off(int p) const { return b->hit_off[e * 2 + p]; }
+  u8& hit_before(int p) const { return b->hit_before[e * 2 + p]; }
+  i64& walk_offs(int p) const { return b->walk_offs[e * 2 + p]; }
   i64& tp_hops(int p) const { return b->tp_hops[e * 2 + p]; }  // times teleported, only counted
   i64& ray_kind(int p) const { return b->ray_kind[e * 2 + p]; }
   i64& builds(int p) const { return b->builds[e * 2 + p]; }
@@ -503,7 +517,7 @@ bool wall_tick(M m, int p, const float look[3], const float wish[3], bool run, b
 void wall_land(M m, int p);
 
 // --- grid_body.cpp, movement.cpp: player/grid_body.gd, player_movement.gd ----
-void grid_step(M m, int p, double delta);
+void grid_step(M m, int p, double delta, i64 under[3]);
 bool ground_at(M m, const float pos[3]);  // a body standing at pos is still on the ground
 void physics_step(M m, int p, i64 bits);
 void movement_respawn(M m, int p, const float at[3], float yaw);
@@ -515,6 +529,7 @@ void reset_yaw(M m, int p, float yaw);  // a fresh node: unit scale
 void turn_yaw(M m, int p, float angle);
 void sync_basis(M m, int p);
 void start_knockback(M m, int p);
+void stood(M m, int p, const i64 cell[3], bool settled);  // WalkOff.stood; cell null: on a wall
 void keep_momentum(M m, int p, bool underfoot);
 
 // --- jump_assist.cpp: feel/jump_assist.gd --------------------------------------

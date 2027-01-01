@@ -140,6 +140,8 @@ def apply_event(m: NativeMatch, e: int, ev: dict) -> None:
         a["health"][e, p] = ev["health"]
     elif kind == "points":
         a["points"][e, p] = ev["points"]
+    elif kind == "hit_off":
+        a["hit_off"][e, p] = 1
     elif kind == "clock":
         a["match_time"][e] = ev["time"]
 
@@ -174,9 +176,11 @@ class Kind:
                 self.events.append(piece(tick, (x, y, z), owners[int(self.rng.integers(len(owners)))]))
 
     def respawned(self, tick: int, places) -> None:
-        """Both bought their things: a fresh life hands them out, then they stand at `places`."""
+        """Both bought their things: a fresh life (after a fall an enemy is behind) hands them
+        out, then they stand at `places`."""
         for p in (0, 1):
             self.events.append(move(tick, p, (0.0 if p == 0 else 23.0, -11.0, 0.0)))
+            self.events.append({"tick": int(tick), "kind": "hit_off", "player": p})
         wait = tick + int(self.respawn_delay * C.TICKS_PER_SECOND) + 3
         for p, (pos, yaw) in enumerate(places):
             self.events.append(move(wait, p, pos, yaw))
@@ -475,6 +479,44 @@ class Run(Kind):
         return bits, turn
 
 
+class Edge(Kind):
+    """Walking off, being hit off, and floors dug away or broken, on little islands."""
+
+    name = "edge"
+    seconds = 16.0
+
+    def scene(self):
+        self.goods = [BUY_IMPULSE, BUY_IMPULSE]
+        for x in range(8, 15):
+            for z in range(-2, 3):
+                if self.rng.random() < 0.6:
+                    self.events.append(piece(1, (x, -1, z), 1 + int(self.rng.integers(2))))
+        for z in (-1, 1):
+            d = ("1,0,0", "-1,0,0", "0,0,1", "0,0,-1")[int(self.rng.integers(4))]
+            self.events.append(piece(1, (11, 0, z), 1, "ramp:" + d))
+        self.platform(10, 12, 0, 0)
+        self.respawned(FRESH, [((10.0, -0.5, 0.0), -1.57), ((12.0, -0.5, 0.0), 1.57)])
+        self.digs = [0, 0]
+
+    def act(self, a, t, p, h):
+        if t < self.ready:
+            return 0, [0.0, 0.0]
+        q = 1 - p
+        if self.digs[p] > t:  # its own floor, or what it has just left
+            at = a["pos"][self.e, p]
+            turn = h.look_at(a, (float(at[0]), float(at[1]) - 3.0, float(at[2])), 0.2)
+            return HEAVY if h.chance(5) else (JUMP if h.chance(1) else 0), turn
+        if h.chance(0.35):
+            self.digs[p] = t + int(h.rng.integers(60, 200))
+        bits = h.walk(0.8, 0.3)
+        if h.chance(2.5):
+            bits |= HEAVY if h.rng.random() < 0.6 else ATTACK
+        bits |= self.weapons(a, t, h, 0.4)
+        near = float(np.linalg.norm(a["pos"][self.e, p] - a["pos"][self.e, q])) < 2.5
+        low = -0.9 if h.rng.random() < 0.5 and not near else 0.0
+        return bits, h.look_at(a, a["pos"][self.e, q] + np.array([0.0, low, 0.0]), 0.08, 0.02)
+
+
 class Mints(Kind):
     """Bridges to the mints, cut and mended, and what they pay."""
 
@@ -645,7 +687,7 @@ class Chaos(Kind):
         return bits, h.drift()
 
 
-KINDS = {k.name: k for k in (Fight, Build, Teleport, Capture, Walls, Run, Mints, Flags, Match, Chaos)}
+KINDS = {k.name: k for k in (Fight, Build, Teleport, Capture, Walls, Run, Edge, Mints, Flags, Match, Chaos)}
 
 
 def play(kinds: list, seed: int, watch=None, only=None) -> list:

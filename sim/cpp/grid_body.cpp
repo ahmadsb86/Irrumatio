@@ -160,8 +160,9 @@ struct Body {
     return blocked;
   }
 
-  double ground(double px, double pz, double lo, double hi) const {
-    double best = -INF;
+  // `under`: the cell of the piece stood on, the one most under the middle (x NO_CELL: none).
+  double ground(double px, double pz, double lo, double hi, i64* under = nullptr) const {
+    double best = -INF, best_off = INF;
     for (i64 cx = cell_min(px - HALF_WIDTH); cx <= cell_max(px + HALF_WIDTH); cx++)
       for (i64 cz = cell_min(pz - HALF_WIDTH); cz <= cell_max(pz + HALF_WIDTH); cz++)
         for (i64 cy = ceili(lo); cy <= floori(hi + 1.0); cy++) {
@@ -169,11 +170,21 @@ struct Body {
           if (s < 0) continue;
           i64 cell[3] = {cx, cy, cz};
           double top = span(s, cell, px, pz).top;
-          if (top >= lo && top <= hi && top > best) best = top;
+          if (top < lo || top > hi || top < best) continue;
+          double ox = (double)cx - px, oz = (double)cz - pz, off = ox * ox + oz * oz;
+          if (top > best || off < best_off) {
+            best = top;
+            best_off = off;
+            if (under)
+              for (int k = 0; k < 3; k++) under[k] = cell[k];
+          }
         }
     for (int i = 0; i < walls_n; i++) {
       double top = walls[i].end[1];
-      if (top >= lo && top <= hi && over_box(walls[i], px, pz)) best = fmax(best, top);
+      if (top >= lo && top <= hi && top > best && over_box(walls[i], px, pz)) {
+        best = top;
+        if (under) under[0] = NO_CELL;
+      }
     }
     return best;
   }
@@ -198,11 +209,11 @@ struct Body {
     return best;
   }
 
-  double move_vertical(double px, double pz, double feet, double dy, bool grounded) {
+  double move_vertical(double px, double pz, double feet, double dy, bool grounded, i64* under) {
     on_floor = false;
     if (dy <= 0.0) {
       double reach = dy - (grounded ? SNAP : 0.0);
-      double g = ground(px, pz, feet + reach, feet + GROUND_EPS);
+      double g = ground(px, pz, feet + reach, feet + GROUND_EPS, under);
       if (g > -INF) {
         on_floor = true;
         vel[1] = 0.0f;
@@ -242,7 +253,8 @@ struct Body {
 
 }  // namespace
 
-void grid_step(M m, int p, double delta) {
+void grid_step(M m, int p, double delta, i64 under[3]) {
+  under[0] = NO_CELL;
   float* pos = m.pos(p);
   Body b{m, m.vel(p), m.on_floor(p) != 0, nullptr, 0};
   b.walls_n = walls_of(m, &b.walls);
@@ -290,7 +302,7 @@ void grid_step(M m, int p, double delta) {
       }
     }
   }
-  feet = b.move_vertical(px, pz, feet, (double)b.vel[1] * delta, grounded);
+  feet = b.move_vertical(px, pz, feet, (double)b.vel[1] * delta, grounded, under);
   pos[0] = f32(px);
   pos[1] = f32(feet + FEET_BELOW_ORIGIN);
   pos[2] = f32(pz);
