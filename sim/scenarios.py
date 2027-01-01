@@ -512,6 +512,8 @@ class Edge(Kind):
         if h.chance(2.5):
             bits |= HEAVY if h.rng.random() < 0.6 else ATTACK
         bits |= self.weapons(a, t, h, 0.4)
+        if h.chance(0.6):  # handed out on the next return
+            bits |= buy((BUY_SLIDE, BUY_IMPULSE, BUY_SMOKE, BUY_CROSS)[int(h.rng.integers(4))])
         near = float(np.linalg.norm(a["pos"][self.e, p] - a["pos"][self.e, q])) < 2.5
         low = -0.9 if h.rng.random() < 0.5 and not near else 0.0
         return bits, h.look_at(a, a["pos"][self.e, q] + np.array([0.0, low, 0.0]), 0.08, 0.02)
