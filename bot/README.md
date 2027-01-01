@@ -42,7 +42,7 @@ The scripts stop telling good bots apart after about two hours, this does not.
 
 ## Watching it and playing it
 
-Double-click `bot.cmd`, or `python -m bot.show`. It plays with `brains/night1.pt`.
+Double-click `bot.cmd`, or `python -m bot.show`. It plays with `brains/rules1.pt` (one hour from night1 under the rules of 2026-12-31); `brains/night1.pt` is the older one.
 
 | File | What it does |
 | --- | --- |

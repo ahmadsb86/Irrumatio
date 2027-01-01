@@ -64,28 +64,31 @@ class Clip:
 
 
 def engine_path() -> str:
+    """The same order as tools/find_engine.ps1: $GODOT, Summer 1.0's newest engine, the one 0.8
+    recorded, the kept copy of 0.8.8."""
     env = os.environ.get("GODOT")
     if env:
         return env
-    install = Path.home() / ".summer" / "engine-install.json"
-    binary = Path(json.loads(install.read_text())["binary"])
-    if binary.exists():
-        return str(binary)
-    # Installed from inside the Claude desktop app: its AppData is virtualized, so
-    # a recorded %LOCALAPPDATA% path really lives under Packages/Claude_*/LocalCache/Local.
     local = Path(os.environ.get("LOCALAPPDATA", ""))
-    try:
-        rest = binary.relative_to(local)
-    except ValueError:
-        return str(binary)
-    for pkg in sorted((local / "Packages").glob("Claude_*")):
-        real = pkg / "LocalCache" / "Local" / rest
-        if real.exists():
-            return str(real)
-    kept = Path.home() / "Desktop" / "Summer Engine" / "engine-0.8.8" / "Summer.exe"  # Summer 1.0 has no Summer.exe
-    if kept.exists():
-        return str(kept)
-    return str(binary)
+    # Installed from inside the Claude desktop app, whose AppData is virtualized, so a
+    # %LOCALAPPDATA% path may really live under Packages/Claude_*/LocalCache/Local.
+    places = [local, *(p / "LocalCache" / "Local" for p in sorted((local / "Packages").glob("Claude_*")))]
+    for place in places:
+        new = sorted(place.glob("Summer/engines/summerengine-*/summerengine.exe"), key=lambda p: p.stat().st_mtime)
+        if new:
+            return str(new[-1])
+    found = []
+    install = Path.home() / ".summer" / "engine-install.json"
+    if install.exists():
+        binary = Path(json.loads(install.read_text())["binary"])
+        found.append(binary)
+        if binary.is_relative_to(local):
+            found += [place / binary.relative_to(local) for place in places[1:]]
+    found.append(Path.home() / "Desktop" / "Summer Engine" / "engine-0.8.8" / "Summer.exe")
+    for path in found:
+        if path.exists():
+            return str(path)
+    raise FileNotFoundError("Summer's engine was not found. Open the project in Summer once, or set GODOT to it.")
 
 
 def start_game(clip_path: Path, out_path: Path, log_path: Path) -> subprocess.Popen:

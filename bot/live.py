@@ -9,7 +9,7 @@ import torch
 from . import net as N
 from .env import BotEnv, ptr
 
-BRAIN = Path(__file__).parent / "brains" / "night1.pt"
+BRAIN = Path(__file__).parent / "brains" / "rules1.pt"
 OBS = ("vec", "near", "far", "mask")
 MINTS = ((5, -5), (18, 5), (9, 6), (14, -6))  # as sim/cpp/world.cpp lists them
 AXES = ((1, 0), (-1, 0), (0, 1), (0, -1))
