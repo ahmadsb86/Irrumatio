@@ -16,7 +16,7 @@ const TESTS: Array[String] = [
 	"test_mint_connects_to_any_flag_floor",
 	"test_first_team_keeps_a_mint_until_cut",
 	"test_held_mint_pays_its_team",
-	"test_third_capture_ends_the_match",
+	"test_fifth_capture_ends_the_match",
 	"test_server_sells_and_equips",
 ]
 
@@ -269,13 +269,13 @@ func test_held_mint_pays_its_team() -> bool:
 	return true
 
 
-func test_third_capture_ends_the_match() -> bool:
+func test_fifth_capture_ends_the_match() -> bool:
 	await _start()
 	world.add_piece(Vector3(1, -1, 0), FLOOR, 1)
 	t.player.points = MatchRules.CAPTURES_TO_WIN - 1
 	t.player.credits = 3
 	t.player._server_capture(t.player)
-	t.check_eq(state.winner(), HOST, "the third capture wins")
+	t.check_eq(state.winner(), HOST, "the fifth capture wins")
 	await t._physics_frames(ceili(MatchRules.WIN_TIME * Engine.physics_ticks_per_second) + 10)
 	t.check_eq(state.winner(), NOBODY, "then a new match starts")
 	t.check_eq(t.player.points, 0, "from zero")

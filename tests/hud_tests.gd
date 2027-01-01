@@ -74,7 +74,7 @@ func test_knockback_and_bhops_are_named() -> bool:
 	var health := HealthBar.new()
 	t.root.add_child(health)
 	health.update(PlayerHealth.MAX_HEALTH, 0.0)
-	t.check_eq(health._knockback.text, "Knockback ×1.0", "full health takes plain knockback")
+	t.check_eq(health._knockback.text, "Knockback ×1.2", "full health takes the least knockback")
 	health.update(PlayerHealth.MAX_HEALTH * 0.2, 0.0)
 	t.check_eq(health._knockback.text, "Knockback ×1.8", "and more as health drops")
 	t.check_eq(HealthBar.strip_color(PlayerHealth.MAX_HEALTH), HudStyle.ACCENT, "the strip is mint at full health")

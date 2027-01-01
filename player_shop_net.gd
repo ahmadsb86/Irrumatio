@@ -18,6 +18,8 @@ extends PlayerTeleportNet
 
 ## Dev and test runs only: every life starts with full grenades.
 static var free_items := false
+## As the slides in a loadout: none more than the player has; one less for each more.
+const MORE_SLIDES := -1
 
 ## Server and owning peer.
 var credits := ShopRules.START_CREDITS
@@ -60,6 +62,11 @@ func request_refund(item: String) -> void:
 
 ## How many slides this life has (Player hands them to its movement).
 func _set_slides_left(_count: int) -> void:
+	pass
+
+
+## So many on top of those it has: only the owner counts the used ones.
+func _add_slides(_count: int) -> void:
 	pass
 
 
@@ -110,11 +117,24 @@ func _server_reset_wallet() -> void:
 func _server_equip() -> void:
 	var smokes := SmokeThrow.PER_LIFE if free_items else ShopRules.pending_count(pending, HeldItems.SMOKE)
 	var impulses := ImpulseThrow.PER_LIFE if free_items else ShopRules.pending_count(pending, HeldItems.IMPULSE)
-	var slides := ShopRules.pending_count(pending, ShopRules.SLIDE)
+	_server_hand_out(smokes, impulses, ShopRules.pending_count(pending, ShopRules.SLIDE))
+
+
+## Server only: back from walking off (Haiqa, 2027-01-01). The bat is back and what was bought
+## comes on top of what is left.
+func _server_equip_more() -> void:
+	if has_bat and pending.is_empty():
+		return
+	var smokes := smoke_left + ShopRules.pending_count(pending, HeldItems.SMOKE)
+	var impulses := impulse_left + ShopRules.pending_count(pending, HeldItems.IMPULSE)
+	_server_hand_out(smokes, impulses, MORE_SLIDES - ShopRules.pending_count(pending, ShopRules.SLIDE))
+
+
+func _server_hand_out(smokes: int, impulses: int, slides: int) -> void:
 	_server_stock_teleports(pending)
 	pending = {}
 	_share_wallet()
-	_apply_loadout(owns_bat, smokes, impulses, slides)
+	_apply_loadout(owns_bat, smokes, impulses, maxi(slides, MORE_SLIDES))  # the owner adds its slides, once
 	set_loadout.rpc_id(synchronizer.get_multiplayer_authority(), owns_bat, smokes, impulses, slides)
 
 
@@ -137,7 +157,10 @@ func set_loadout(bat: bool, smokes: int, impulses: int, slides: int) -> void:
 
 func _apply_loadout(bat: bool, smokes: int, impulses: int, slides := 0) -> void:
 	has_bat = bat
-	_set_slides_left(slides)
+	if slides > MORE_SLIDES:
+		_set_slides_left(slides)
+	else:
+		_add_slides(MORE_SLIDES - slides)
 	var items := _held_items_or_null()
 	if items:
 		items.set_has_bat(bat)

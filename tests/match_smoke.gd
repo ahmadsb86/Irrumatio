@@ -113,6 +113,8 @@ func _play_host() -> void:
 	await _until("the client is back up", func() -> bool: return _client().sync_position.y > SeedLayout.LINE_Y)
 	_check("where it stood", _is_over_host_flag(_client().sync_position))
 	_tell("walked_off", "%s; health %d" % [_flag_text(), _client().health.current])
+	await _until("the server gives it what it bought", func() -> bool: return _client().smoke_left == 2)
+	_tell("items_after_fall", _items(_client()))
 	await _knock_out_client()
 	_tell("flag_dropped", _flag_text())
 	await _stand_on(SeedLayout.team_spawn_cell(HOST_TEAM))
@@ -139,7 +141,7 @@ func _knock_out_client() -> void:
 		hits += 1
 		if not _flag_is(MatchState.Flag.CARRIED):
 			break
-	_check("five bat hits knock the client out (it took %d)" % hits, hits == 5)
+	_check("three bat hits knock the client out (it took %d)" % hits, hits == 3)
 	_check("its health is full for the next life", _client().health.current == PlayerHealth.MAX_HEALTH)
 
 
@@ -174,10 +176,16 @@ func _play_client() -> void:
 
 	await _take_flag()
 	_tell("flag_taken", _flag_text())
+	var purse := me.credits
+	me.buy(HeldItems.SMOKE)
+	await _until("the client buys a second smoke", func() -> bool: return me.credits < purse)
 	me.global_position = SeedLayout.team_spawn_cell(HOST_TEAM) + Vector3(0.0, FALLEN - 1.0, 1.0)  # walked off
 	await _until("the client is back up", func() -> bool: return me.global_position.y > SeedLayout.LINE_Y)
 	_check("where it stood", _is_over_host_flag(me.global_position))
 	_tell("walked_off", "%s; health %d" % [_flag_text(), me.health.current])
+	await _until("it gets what it bought", func() -> bool: return me.smoke_left == 2)
+	_tell("items_after_fall", _items(me))
+	_check("the client's hand holds them", _hand() == _items(me))
 	await _wait(SETTLE)  # the host looks too
 	await _hold_spot_until_dead()
 	_tell("flag_dropped", _flag_text())
@@ -268,7 +276,7 @@ func _mint_is_lost() -> void:
 	_tell("mint_lost", "%s; %s" % [_mints_text(), _world_text()])
 
 
-# From holding the flag for the first capture to the clean match after the third.
+# From holding the flag for the first capture to the clean match after the last.
 func _captures() -> void:
 	for n in range(1, MatchRules.CAPTURES_TO_WIN + 1):
 		var came_back := _respawns

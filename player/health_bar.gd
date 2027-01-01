@@ -30,8 +30,8 @@ const LOW_HEALTH := 30.0
 ## At this and below, the strip is yellow.
 const HURT_HEALTH := 60.0
 const STRIP_WIDTH := 3.0
-## One bat hit's worth of health per segment.
-const SEGMENTS := int(PlayerHealth.MAX_HEALTH / PlayerHealth.HIT_DAMAGE)
+## One bat hit's worth of health per segment; the last has what is left over.
+const SEGMENTS := ceili(PlayerHealth.MAX_HEALTH / PlayerHealth.HIT_DAMAGE)
 
 var _shown := -1.0
 var _ghost := PlayerHealth.MAX_HEALTH
@@ -120,14 +120,14 @@ func _draw() -> void:
 
 	var fill := HudStyle.DANGER if low else HudStyle.TEXT
 	var bar := Rect2(origin + BAR_RECT.position, BAR_RECT.size)
-	var segment_width := (bar.size.x - SEGMENT_GAP * (SEGMENTS - 1)) / SEGMENTS
-	var per_segment := PlayerHealth.MAX_HEALTH / SEGMENTS
+	var per_health := (bar.size.x - SEGMENT_GAP * (SEGMENTS - 1)) / PlayerHealth.MAX_HEALTH
 	for i in SEGMENTS:
-		var seg := Rect2(
-			bar.position + Vector2(i * (segment_width + SEGMENT_GAP), 0), Vector2(segment_width, bar.size.y)
-		)
+		var from := i * PlayerHealth.HIT_DAMAGE
+		var holds := minf(PlayerHealth.HIT_DAMAGE, PlayerHealth.MAX_HEALTH - from)
+		var left := from * per_health + i * SEGMENT_GAP
+		var seg := Rect2(bar.position + Vector2(left, 0), Vector2(holds * per_health, bar.size.y))
 		draw_rect(seg, TRACK_COLOR)
-		var ghost_share := clampf((_ghost - i * per_segment) / per_segment, 0.0, 1.0)
+		var ghost_share := clampf((_ghost - from) / holds, 0.0, 1.0)
 		draw_rect(Rect2(seg.position, Vector2(seg.size.x * ghost_share, seg.size.y)), GHOST_COLOR)
-		var share := clampf((_shown - i * per_segment) / per_segment, 0.0, 1.0)
+		var share := clampf((_shown - from) / holds, 0.0, 1.0)
 		draw_rect(Rect2(seg.position, Vector2(seg.size.x * share, seg.size.y)), fill)
