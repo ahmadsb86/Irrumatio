@@ -68,6 +68,10 @@ class Trainer:
             self.load()
         elif a.begin:
             self.begin(Path(a.begin))
+        self.teacher = None
+        if a.copy or a.advice:
+            from .teacher import Teacher
+            self.teacher = Teacher(self.env)
         self.layout()
 
     def optim(self):
@@ -117,7 +121,7 @@ class Trainer:
         d = torch.load(path, map_location=D, weights_only=False)
         self.actor.load_state_dict(d["now"]["ema"])
         self.critic.load_state_dict(d["now"]["critic"])
-        new = [i for i, (group, name) in enumerate(names()) if group == "teleporting" or name == "a bat hit teleports now"]
+        new = [] if self.a.same else [i for i, (group, name) in enumerate(names()) if group == "teleporting" or name == "a bat hit teleports now"]
         new += list(range(self.env.vec_used, self.size["VEC"]))
         with torch.no_grad():
             self.actor.eyes.vec.weight[:, new] = 0
@@ -126,6 +130,12 @@ class Trainer:
         self.ema.load_state_dict(self.actor.state_dict())
         self.optim()
         self.to_pool()
+        for other in self.a.also:  # more brains to play against
+            w = torch.load(other, map_location=D, weights_only=False)["actor"]
+            keep = copy.deepcopy(self.ema.state_dict())
+            self.ema.load_state_dict({k: v.float() for k, v in w.items()})
+            self.to_pool()
+            self.ema.load_state_dict(keep)
         self.s["schooled"] = True
         print(f"begins from {path}", flush=True)
 
@@ -217,8 +227,15 @@ class Trainer:
         weights = torch.tensor([1.0, 0.25, shape], device=D)
         stats = {"used": np.zeros(sz["USES"]), "ends": np.zeros(5), "length": [], "caps": 0.0}
         other = self.mine ^ 1
+        ask = self.advice() > 0
+        who = self.mine[torch.randperm(M, device=D)[: M // 4]] if ask else None  # asking it takes longer than playing
+        if ask:
+            b["said"], b["valid"] = torch.empty(T, M, 6, device=D, dtype=torch.uint8), torch.empty(T, M, device=D, dtype=torch.bool)
         for t in range(T):
             o = self.see()
+            if ask:
+                said, valid = self.say(o["mask"], who)
+                b["said"][t], b["valid"][t] = said[self.mine].byte(), valid[self.mine]
             act = torch.zeros(E * 2, 6, dtype=torch.int64, device=D)
             with torch.autocast("cuda", torch.bfloat16):
                 h = self.h * (~self.first[self.mine]).float()[None, :, None]
@@ -294,6 +311,81 @@ class Trainer:
                 self.script_wr[s] += 0.02 * (won[i] - self.script_wr[s])
         self.deal(ended[self.kind[ended] == SCRIPT])
 
+    # --- the turn-based bot's advice ------------------------------------------------------------
+
+    def advice(self) -> float:
+        """How much copying the turn-based bot still counts next to winning: less and less, then nothing."""
+        return 0.0 if self.main is not None else self.a.advice * max(0.0, 1 - self.frac() / self.a.advice_until)
+
+    def say(self, mask, who, cold=0.15):
+        """What the turn-based bot would press for the players `who` now, and where it has something to say."""
+        move = torch.full((len(mask),), -1, dtype=torch.int32, device=D)
+        move[who] = self.teacher.moves(self.teacher.see()[who], cold)
+        keys, ok = self.teacher.keys(move)
+        said = torch.from_numpy(keys).to(D).view(-1, 6).long()
+        return said, torch.from_numpy(ok).to(D).view(-1).bool() & (mask.gather(1, said[:, 3:4])[:, 0] > 0)
+
+    def copying(self, minutes: float):
+        """Learns only to do what the turn-based bot would: half of the players are played by it, the other half
+        by the learner itself, so it also hears what to do in the places its own mistakes lead to."""
+        e, T = self.env, self.a.steps
+        e.settings(practice=0.5, near_home=0.3, from_bank=0.2, delays=0.0, match_steps=5400)
+        e.style[:] = 0
+        e.reset()
+        opt = torch.optim.Adam(self.actor.parameters(), lr=4e-4, eps=1e-5, fused=True)
+        n, t0, turn = e.E * 2, time.time(), 0
+        h, first = torch.zeros(1, n, N.MEMORY, device=D), torch.ones(n, dtype=torch.bool, device=D)
+        shown = {"loss": 0.0, "same": 0.0, "n": 0}
+        while time.time() - t0 < minutes * 60:
+            self.heat.wait()
+            e.threads(self.heat.threads)
+            part = (time.time() - t0) / (minutes * 60)
+            for g in opt.param_groups:
+                g["lr"] = 4e-4 * (1 - 0.8 * part)
+            pick = torch.randperm(n, device=D)[:6144]
+            led = torch.from_numpy(self.rng.random(n) < 0.6 - 0.4 * part).to(D)  # by the turn-based bot, for this stretch
+            rows = {k: [] for k in (*OBS, "said", "valid", "first")}
+            h0 = h[:, pick].clone()
+            for _ in range(T):
+                o = self.see()
+                said, valid = self.say(o["mask"], pick)
+                with torch.no_grad(), torch.autocast("cuda", torch.bfloat16):
+                    y, h = self.actor.step(*(o[k] for k in OBS[:3]), h.float() * (~first).float()[None, :, None])
+                    act = self.actor.act(y.float(), o["mask"])[0]
+                h = h.float()
+                for k in OBS:
+                    rows[k].append(o[k][pick])
+                rows["said"].append(said[pick]), rows["valid"].append(valid[pick]), rows["first"].append(first[pick])
+                act = torch.where((led & valid)[:, None], said, act)
+                e.step(act.view(e.E, 2, 6).int().cpu().numpy())
+                first = torch.from_numpy(e.done).to(D).repeat_interleave(2) > 0
+            x = {k: torch.stack(v) for k, v in rows.items()}
+            for c in torch.cat([torch.randperm(len(pick), device=D) for _ in range(2)]).split(512):
+                with torch.autocast("cuda", torch.bfloat16):
+                    y = self.actor.think(x["vec"][:, c], x["near"][:, c], x["far"][:, c], h0[:, c], x["first"][:, c])
+                    logp, ent, _ = self.actor.judge(y, x["mask"][:, c], x["said"][:, c].int())
+                v = x["valid"][:, c]
+                loss = -(logp * v).sum() / v.sum().clamp(min=1) - 0.05 * ent.sum()
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.actor.parameters(), 1.0)
+                opt.step()
+                shown["loss"] += loss.item()
+                shown["n"] += 1
+            turn += 1
+            if turn % 10 == 0:
+                print(f"copying {time.time() - t0:.0f}s loss {shown['loss'] / shown['n']:.2f} ent {[round(v, 2) for v in ent.tolist()]} cpu {self.heat.now.get('CPU temperature')}", flush=True)
+                shown["loss"], shown["n"] = 0.0, 0
+            if turn % 60 == 0:
+                self.write(half(self.actor.state_dict()), self.dir / "copying.pt")
+        self.ema.load_state_dict(self.actor.state_dict())
+        self.optim()
+        self.to_pool()
+        self.s["copied"] = True
+        self.write({"actor": half(self.actor.state_dict()), "size": self.size}, self.dir / "copied.pt")
+        self.layout()
+        self.save()
+
     # --- the first minutes: copying the scripts ------------------------------------------------
 
     def school(self, minutes: float):
@@ -362,6 +454,7 @@ class Trainer:
             g["lr"] = math.exp(lr) * self.s["lr_scale"] * min(1.0, (self.s["round"] + 1) / 20)
         coef = torch.tensor(self.s["coef"], device=D)
         keep = lerp(0.004, 0.0004, f)  # a tool it once found useless stays tried now and then: it may pay off once it plays better
+        said, warm = self.advice() if "said" in b else 0.0, self.s["round"] < self.a.warm  # first only the judge learns what this way of playing leads to
         adv = b["adv"]
         adv = (adv - adv.mean()) / (adv.std() + 1e-5)
         size = max(self.a.batch // T, 1)
@@ -385,11 +478,19 @@ class Trainer:
                 where = sum(torch.nn.functional.cross_entropy(g.flatten(0, 1), aux[..., j].flatten())
                             for j, g in enumerate(guess.split([32, 24, 7], -1)))
                 loss = pi + 0.5 * value - (coef * ent).sum() + 0.03 * where + keep * forgot
+                if said:
+                    v = b["valid"][:, c]
+                    told = -(self.actor.judge(y, x["mask"], b["said"][:, c].int())[0] * v).sum() / v.sum().clamp(min=1)
+                    loss = loss + said * told
+                    sums["told"] = sums.get("told", 0) + told.detach()
+                if warm:
+                    loss = 0.5 * value
                 self.opt.zero_grad(set_to_none=True)
                 loss.backward()
                 norm = torch.nn.utils.clip_grad_norm_(self.actor.parameters(), 0.5)
                 norm2 = torch.nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
                 with torch.no_grad():
+                    norm = torch.nan_to_num(norm) if warm else norm
                     kl = ((ratio - 1) - (logp - x["logp"])).mean()
                     ok = torch.isfinite(loss) & torch.isfinite(norm) & torch.isfinite(norm2)
                 if not bool(ok):
@@ -509,6 +610,8 @@ class Trainer:
         if self.a.school and not self.s.get("schooled") and self.s["round"] == 0:
             self.school(self.a.school)
             self.test()
+        if self.a.copy and not self.s.get("copied") and self.s["round"] == 0:
+            self.copying(self.a.copy)
         if self.a.begin and self.s["round"] == 0:
             self.test()
             self.s["best"] = -1.0
@@ -594,6 +697,12 @@ def main():
     p.add_argument("--hint", type=float, default=2.0, help="weight of the hints at the start")
     p.add_argument("--school", type=float, default=6.0, help="minutes of copying the scripts at the start")
     p.add_argument("--begin", help="a finished run's final.pt to go on from in a new run, instead of the school")
+    p.add_argument("--same", action="store_true", help="the run begun from saw everything this one sees")
+    p.add_argument("--also", nargs="*", default=[], help="more finished brains to play against")
+    p.add_argument("--copy", type=float, default=0.0, help="minutes of only copying the turn-based bot, before it learns to win")
+    p.add_argument("--advice", type=float, default=0.0, help="how much copying it still counts after that, at first")
+    p.add_argument("--advice-until", type=float, default=0.4, help="share of the run after which its advice is gone")
+    p.add_argument("--warm", type=int, default=0, help="rounds in which only the judge learns")
     p.add_argument("--rivals", type=int, default=3, help="how many times a copy learns only to beat the bot, 5%% of the run each")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--solo", action="store_true", help="only against itself")
