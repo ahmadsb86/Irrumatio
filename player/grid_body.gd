@@ -46,6 +46,9 @@ var on_floor := false
 var walls: Array[AABB] = []
 ## The cell of a piece hit side-on or from below in the last step, or null.
 var hit_cell: Variant = null
+## The cell of the piece stood on since the last step (the one most under the middle), or
+## Vector3.INF in the air and on a wall.
+var ground_cell := Vector3.INF
 
 var _reg: Dictionary = {}
 var _dirs: Dictionary = {}  # registry value -> ramp direction (parse cache)
@@ -97,6 +100,7 @@ func step(registry: Dictionary, delta: float) -> void:
 # to SNAP if the body was grounded and isn't rising), or stop at an underside.
 func _move_vertical(px: float, pz: float, feet: float, dy: float, grounded: bool) -> float:
 	on_floor = false
+	ground_cell = Vector3.INF
 	if dy <= 0.0:
 		var reach := dy - (SNAP if grounded else 0.0)
 		var ground := _ground(px, pz, feet + reach, feet + GROUND_EPS)
@@ -198,9 +202,11 @@ func _overlaps_box(cell: Vector3, kind: String, px: float, pz: float, feet: floa
 	return span.y > feet + EPS and span.x < feet + HEIGHT - EPS
 
 
-# The highest piece top under the footprint between lo and hi, or -INF.
+# The highest piece top under the footprint between lo and hi, or -INF. Keeps whose it is.
 func _ground(px: float, pz: float, lo: float, hi: float) -> float:
 	var best := -INF
+	var best_off := INF
+	ground_cell = Vector3.INF
 	for cx in range(_cell_min(px - HALF_WIDTH), _cell_max(px + HALF_WIDTH) + 1):
 		for cz in range(_cell_min(pz - HALF_WIDTH), _cell_max(pz + HALF_WIDTH) + 1):
 			for cy in range(ceili(lo), floori(hi + 1.0) + 1):
@@ -209,11 +215,17 @@ func _ground(px: float, pz: float, lo: float, hi: float) -> float:
 				if kind == null:
 					continue
 				var top := _span(cell, kind as String, px, pz).y
-				if top >= lo and top <= hi and top > best:
+				if top < lo or top > hi or top < best:
+					continue
+				var off := (cx - px) * (cx - px) + (cz - pz) * (cz - pz)
+				if top > best or off < best_off:
 					best = top
+					best_off = off
+					ground_cell = cell
 	for box in walls:
-		if box.end.y >= lo and box.end.y <= hi and _is_over(box, px, pz):
-			best = maxf(best, box.end.y)
+		if box.end.y >= lo and box.end.y <= hi and box.end.y > best and _is_over(box, px, pz):
+			best = box.end.y
+			ground_cell = Vector3.INF
 	return best
 
 

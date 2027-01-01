@@ -124,6 +124,8 @@ func _apply_event(event: Dictionary) -> void:
 			player.health.current = float(event["health"])
 		"points":
 			player.points = int(event["points"])
+		"hit_off":
+			player.movement.walk_off.hit_off = true
 		"clock":
 			MatchState.of(get_tree()).match_time = float(event["time"])
 

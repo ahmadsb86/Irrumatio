@@ -194,6 +194,7 @@ func perform_attack_attempt(heavy: bool) -> void:
 		return
 	var cell: Variant = MeleeHitArea.find_piece_cell(self)
 	if cell != null and not teleport_step.hit(cell as Vector3):
+		movement.walk_off.swung_at = cell
 		request_deletion.rpc_id(1, cell, heavy)
 
 
@@ -363,6 +364,8 @@ func _on_impulse_blast(pos: Vector3) -> void:
 		if p.player_hud and ImpulseThrow.push_for(pos, p.global_position) != Vector3.ZERO:
 			p.player_hud.hit_feedback.on_impulse(pos)
 		if p.synchronizer.is_multiplayer_authority() and p._just_blasted(pos):
+			if p == self:
+				p.movement.walk_off.pushed_itself()
 			p.movement.keep_momentum(p == self and ImpulseThrow.is_underfoot(pos, p.global_position))
 
 

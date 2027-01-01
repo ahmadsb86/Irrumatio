@@ -16,6 +16,8 @@ const REMOTE_LERP_SPEED := 15.0
 ## A synced position moving further than this (metres) in one update may be a
 ## teleport: neighbouring tiles are 1 m apart, a run covers a few centimetres.
 const MIN_HOP := 0.5
+## Drawn further below its synced place than this (metres): it came back from a fall.
+const MIN_RETURN := 5.0
 ## player.sync_act is a count of moves times this, plus the move, so that the same
 ## move twice in a row is still news.
 const ACT_BASE := 8
@@ -93,7 +95,7 @@ func update_remote(delta: float) -> void:
 	if body == null:
 		_take_over_body()
 	_show_news()
-	if _went_through_link():
+	if _went_through_link() or _came_back_up():
 		player.global_position = player.sync_position  # there at once, no gliding across
 	if player.presence != null and player.presence.is_hidden():
 		# Not seen until it is back at its spawn: be there already, no gliding from where it died.
@@ -122,6 +124,11 @@ func _take_over_body() -> void:
 	player.add_child(body)
 	body.stepped.connect(func(at: Vector3) -> void: stepped.emit(at))
 	_seen_act = player.sync_act  # what it did before we came is over
+
+
+## True when the player is drawn far below where it is: it walked off and is back (WalkOff).
+func _came_back_up() -> bool:
+	return player.sync_position.y - player.global_position.y > MIN_RETURN
 
 
 ## True on the tick the synced position jumps from one end of a teleport link to the other.
