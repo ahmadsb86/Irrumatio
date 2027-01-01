@@ -17,7 +17,7 @@ const TESTS: Array[String] = [
 	"test_swings_and_builds_stop_at_a_wall",
 ]
 
-## The outer streak on the host's half: x 7.65 to 10.35, its inner face at z 7.4.
+## The outer streak on the host's half: x 14.65 to 17.35, its inner face at z 7.4.
 const FACE := 7.4
 const BESIDE := FACE - GridBody.HALF_WIDTH - 0.02
 
@@ -36,7 +36,7 @@ func _at_wall(velocity: Vector3, keys: Array[Key]) -> PlayerMovement:
 		movement.keys.held_keys[key] = true
 	BuildWorld.of(t).apply_snapshot({})
 	t.player.rotation.y = -PI / 2.0
-	t.player.global_position = Vector3(8.0, -0.3, BESIDE)
+	t.player.global_position = Vector3(15.0, -0.3, BESIDE)
 	t.player.velocity = velocity
 	movement.grid.on_floor = false
 	await t._physics_frames(3)
@@ -45,7 +45,7 @@ func _at_wall(velocity: Vector3, keys: Array[Key]) -> PlayerMovement:
 
 func test_walls_are_few_and_fair() -> bool:
 	var streaks := WallLayout.streaks()
-	t.check(streaks.size() in [4, 5], "4 or 5 streaks (%d)" % streaks.size())
+	t.check_eq(streaks.size(), 6, "three streaks for each team")
 	var heights := {}
 	for box in streaks:
 		var length := roundi(box.size.dot(WallLayout.along(box)))
@@ -139,7 +139,7 @@ func test_running_between_a_floor_below_and_one_above() -> bool:
 	var movement := await _at_wall(Vector3(3, 0, 0), [KEY_W])
 	t.player.global_position.y = -0.5  # head under the upper floor
 	var floors := {}
-	for x in range(7, 12):
+	for x in range(14, 19):
 		floors[Vector3(x, -1, 7)] = PlacementRules.FLOOR
 		floors[Vector3(x, 0, 7)] = PlacementRules.FLOOR
 	BuildWorld.of(t).apply_snapshot(floors)
@@ -170,12 +170,12 @@ func test_jumping_off_springs_away() -> bool:
 	t.check(not movement.wall.active and t.player.velocity.y > 3.0, "up and off")
 	await t._physics_frames(30)
 	t.check(t.player.global_position.z < BESIDE - 0.3, "away from the wall (%.2f)" % t.player.global_position.z)
-	t.player.global_position = Vector3(9.0, -0.3, BESIDE)
+	t.player.global_position = Vector3(16.0, -0.3, BESIDE)
 	await t._physics_frames(3)
 	t.check(not movement.wall.active, "the same wall doesn't hold twice in one jump")
 	movement.grid.on_floor = true
 	await t._physics_frames(2)
-	t.player.global_position = Vector3(9.0, -0.3, BESIDE)
+	t.player.global_position = Vector3(16.0, -0.3, BESIDE)
 	t.player.velocity = Vector3.ZERO
 	await t._physics_frames(3)
 	t.check(movement.wall.active, "after landing it does")
@@ -203,7 +203,7 @@ func test_the_view_leans_at_once() -> bool:
 func test_swings_and_builds_stop_at_a_wall() -> bool:
 	await t._physics_frames(1)
 	var space := t.player.get_world_3d().direct_space_state
-	var from := Vector3(9.0, -0.5, 6.5)
+	var from := Vector3(16.0, -0.5, 6.5)
 	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.BACK * 2.0, MeleeHitArea.BREAK_MASK)
 	var hit := space.intersect_ray(ray)
 	t.check(not hit.is_empty() and absf((hit.position as Vector3).z - FACE) < 0.01, "a wall is in the way")

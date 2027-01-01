@@ -95,7 +95,7 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
   const float* at = m.pos(p);
   // Itself.
   const double x = s.x(at[0]), z = s.z(at[2]), feet = at[1] - FEET;
-  o.add(x / 12 - 1);
+  o.add(x / HALF_WAY - 1);
   o.add(z / 6);
   o.add(feet / 2);
   o.add(x - round(x));
@@ -173,7 +173,7 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
   double their = wrap((carries ? m.yaw(q) : m.mem_yaw(p)) - m.yaw(p));
   o.add(sin(their));
   o.add(cos(their));
-  o.add(s.x(there[0]) / 12 - 1);
+  o.add(s.x(there[0]) / HALF_WAY - 1);
   o.add(s.z(there[2]) / 6);
   o.add((there[1] - FEET) / 2);
   for (int k = 0; k < ITEMS; k++) o.add(m.mem_seen(p) && m.item(q) == k);
@@ -194,14 +194,15 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
   place(o, e, home, true);
   o.add(m.points(p) / 2.0);
   o.add(m.points(q) / 2.0);
-  // Mints, nearest its own end first (MINT lists a mint and then its twin).
-  for (int i = 0; i < MINTS; i++) {
-    int k = p ? i ^ 1 : i;
+  // Mints, nearest its own end first (MINT lists a mint and then its twin). The centre one comes last of all.
+  auto mint = [&](int i) {
+    int k = p ? twin(i) : i;
     const float c[3] = {(float)MINT[k][0], (float)MINT[k][1], (float)MINT[k][2]};
     place(o, e, c, true);
     o.add(m.mint_owner(k) == p);
     o.add(m.mint_owner(k) == q);
-  }
+  };
+  for (int i = 0; i < MINTS - 1; i++) mint(i);
   // Teleporters on the board: its own, then theirs, six each.
   for (int side = 0; side < 2; side++) {
     int n = 0;
@@ -262,6 +263,7 @@ int bot_vec(M m, int p, bool practice, int delay, float* out) {
   o.add(practice);
   o.add(delay);
   teleporting(o, m, e, p, x, z, feet);
+  mint(MINTS - 1);
   return o.n;
 }
 
@@ -327,7 +329,7 @@ void bot_grid(M m, int p, u8* near_, u8* far_) {
       int kind = m.kind(i) == FLOOR ? 0 : 1 + s.rdir((int)m.rdir(i));
       near_[(y * NEAR + gz) * NEAR + gx] = (u8)(1 + kind + 5 * owner + (m.damaged(i) ? 15 : 0));
     }
-    int fx = (x - FAR_X0) >> 1, fz = (z - FAR_Z0) >> 1;
+    int fx = (int)floor((double)(x - FAR_X0) / FAR_ALONG), fz = (z - FAR_Z0) >> 1;
     if (fx >= 0 && fx < FAR_X && fz >= 0 && fz < FAR_Z) {
       u8* f = far_ + (fz * FAR_X + fx) * 3;
       if (owner == 1) f[0]++;

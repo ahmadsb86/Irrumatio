@@ -22,8 +22,8 @@ FIELDS = [
 ]
 MATCH_FIELDS = [
     "flag0_state", "flag1_state", "flag0_carrier", "flag1_carrier", "flag0_x", "flag0_y", "flag0_z", "flag1_x",
-    "flag1_y", "flag1_z", "flag0_left", "flag1_left", "mint0", "mint1", "mint2", "mint3", "clock0", "clock1",
-    "clock2", "clock3", "match_time", "win_left",
+    "flag1_y", "flag1_z", "flag0_left", "flag1_left", "mint0", "mint1", "mint2", "mint3", "mint4", "clock0", "clock1",
+    "clock2", "clock3", "clock4", "match_time", "win_left",
 ]
 
 GAME_TIMEOUT = 300.0  # seconds one replay may take

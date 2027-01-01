@@ -10,7 +10,7 @@ const double END_GAP = 0.15, FLOOR_GAP = 0.1, THICKNESS = 0.2, SLAB = 0.1;
 const double RUN_SPEED = 3.4, MOST_SPEED = 4.3, SLIP_SPEED = 0.7, PUSH_OFF = 2.6, PUSH_TIME = 0.25;
 const double REACH = 0.06, PRESS = 0.5, TOP_MARGIN = 0.1, TURN_FROM = 0.15, LET_GO = 0.5;
 const double MIDDLE = 0.6 * 0.5 - 0.3760095;
-const int COUNT = 5;
+const int COUNT = 6;
 
 void finish(Box& b) {
   for (int k = 0; k < 3; k++) {
@@ -50,12 +50,11 @@ struct Streaks {
   Box box[COUNT];
   Streaks() {
     const float spans[3][2][3] = {
-        {{7.5f, -1, 7.5f}, {3, 1, 0}}, {{5.5f, 0, -2.5f}, {2, 1, 0}}, {{11.5f, 1, -1.5f}, {0, 1, 3}}};
-    for (int i = 0; i < 2; i++) {
+        {{14.5f, -1, 7.5f}, {3, 1, 0}}, {{10.5f, 0, -2.5f}, {2, 1, 0}}, {{18.5f, 1, 2.5f}, {3, 1, 0}}};
+    for (int i = 0; i < 3; i++) {
       box[i * 2] = fitted(spans[i][0], spans[i][1]);
       box[i * 2 + 1] = turned(box[i * 2]);
     }
-    box[4] = fitted(spans[2][0], spans[2][1]);
   }
 };
 const Streaks STREAKS;

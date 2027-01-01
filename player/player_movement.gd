@@ -28,9 +28,11 @@ const GROUND_CONTROL := 100.0
 const AIR_CONTROL := 14.0
 
 # Bunny-hop
-const BHOP_BOOST_PER_HOP := 0.08  # extra speed per consecutive hop (normal)
+## Extra speed per consecutive hop (normal). All of them make 3.82 m/s, 8.55 mph on the
+## speedometer: 0.5 mph more than before (Haiqa, 2027-01-01).
+const BHOP_BOOST_PER_HOP := 0.2047
 const BHOP_DRIFT_BOOST_PER_HOP := 0.25  # extra speed per consecutive hop (drifting)
-const BHOP_MAX_HOPS := 10  # cap so speed can't grow forever
+const BHOP_MAX_HOPS := 5  # cap so speed can't grow forever
 const BHOP_GROUND_WINDOW := 0.12  # max time on ground to still count as a quick hop
 
 # Drift
@@ -74,9 +76,9 @@ var speed_fov: SpeedFov
 ## True from a knockback until the player lands again: the HUD shows a red
 ## vignette (KnockbackVignette), and after a bat hit the FOV holds still.
 var knocked_back := false
-## The last push was a bat hit, and it broke off a flight (streak included).
+## The last push was a bat hit, and it ended the hop streak.
 var _bat_push := false
-var _flight_broken := false
+var _streak_broken := false
 ## Grid cell of a build the player slammed into (hit side-on or from below,
 ## not landed on) during the current knockback; player.gd reports it to the
 ## server and clears it. Only the first slam of each knockback is kept.
@@ -132,10 +134,10 @@ func physics_step(delta: float) -> void:
 		not holding_movt_key
 		or (grid.on_floor and not keys.key(KEY_SPACE) and not early)
 		or (bhop_count > 0 and h_speed < prev_h_speed - 0.001)
-		or _flight_broken
+		or _streak_broken
 	):
 		bhop_count = 0
-	_flight_broken = false
+	_streak_broken = false
 
 	# 1c. Drift (Shift held; stays active while Shift is held even with no keys).
 	var drifting_this_frame := (
@@ -279,7 +281,7 @@ func start_knockback() -> void:
 	_slam_seen = false
 	slide.stop()
 	_bat_push = true
-	_flight_broken = momentum.active
+	_streak_broken = true
 	momentum.stop()  # a bat hit; an impulse starts it again right after (keep_momentum)
 
 
@@ -289,7 +291,7 @@ func start_knockback() -> void:
 ## either side of the feet mustn't decide between a boost and a dead stop.
 func keep_momentum(underfoot := false) -> void:
 	_bat_push = false
-	_flight_broken = false
+	_streak_broken = false
 	var push := Vector2(body.velocity.x, body.velocity.z)
 	if underfoot and held_direction != Vector3.ZERO:
 		push = Vector2(held_direction.x, held_direction.z) * AirMomentum.MAX_SPEED

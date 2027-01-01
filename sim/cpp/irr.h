@@ -35,8 +35,8 @@ constexpr double KNOCKBACK_TIME = 0.35;
 constexpr double KNOCKBACK_CONTROL = 0.05;
 constexpr double FOV_NORMAL = 90.0;
 constexpr double FOV_WIDEST = 100.0, FOV_PER_SPEED = 8.3, FOV_SMOOTH_TIME = 0.4;  // SpeedFov
-constexpr double BHOP_BOOST_PER_HOP = 0.08;
-constexpr int BHOP_MAX_HOPS = 10;
+constexpr double BHOP_BOOST_PER_HOP = 0.2047;
+constexpr int BHOP_MAX_HOPS = 5;
 constexpr double BHOP_GROUND_WINDOW = 0.12;
 constexpr double PITCH_LIMIT = 89.9 * 3.14159265358979323846 / 180.0;
 constexpr double LIGHT_COOLDOWN = 0.4;
@@ -52,9 +52,10 @@ constexpr int BUY_BAT = 0, BUY_SLIDE = 1, BUY_IMPULSE = 2, BUY_SMOKE = 3, BUY_CR
 constexpr int GOODS = 7;
 constexpr int PRICES[GOODS] = {0, 8, 10, 3, 25, 25, 15};
 constexpr int MOST[GOODS] = {0, 3, 2, 2, 2, 2, 2};  // the bat is not sold: everyone has it
-constexpr int START_CREDITS = 0, START_BRICKS = 100, MINT_PAY = 3, MINT_BRICKS = 1;
+constexpr int START_CREDITS = 0, START_BRICKS = 50, MINT_PAY = 3, MINT_BRICKS = 1;
+constexpr int PAYS_PER_BRICK = 2;  // only every second payment of a player brings bricks
 constexpr double MINT_PAY_TIME = 5.0 / 0.75, WIN_TIME = 4.0, FLAG_RETURN_TIME = 15.0;
-constexpr int CAPTURES_TO_WIN = 5, MINTS = 4, NO_TEAM = -1;
+constexpr int CAPTURES_TO_WIN = 5, MINTS = 5, NO_TEAM = -1;
 constexpr int BUILD_PRICES[12] = {1, 1, 1, 2, 3, 4, 6, 10, 16, 30, 60, 100};
 constexpr double BUILD_PRICE_STEP = 60.0;
 constexpr double TOUCH_RADIUS = 0.6, TOUCH_BELOW = -0.2, TOUCH_ABOVE = 1.0;
@@ -85,7 +86,7 @@ constexpr double BREAK_RANGE = 1.8;
 constexpr double CORE_BOTTOM = -0.3;
 constexpr double CORE_TOP = 0.2;
 constexpr double MAX_HEALTH = 100.0;
-constexpr double RESPAWN_DELAY = 3.0;  // PlayerHealth.RESPAWN_DELAY; matches wait Batch::respawn_delay
+constexpr double RESPAWN_DELAY = 2.0;  // PlayerHealth.RESPAWN_DELAY; matches wait Batch::respawn_delay
 constexpr double HIT_DAMAGE = 40.0;
 constexpr double KNOCKBACK_MIN_MULTIPLIER = 1.2;
 constexpr double KNOCKBACK_MAX_MULTIPLIER = 2.0;
@@ -107,7 +108,7 @@ constexpr double TIE = 0.02;
 constexpr double SIGHT_INSET = 0.05;
 constexpr double PLACE_EPS = 0.001;
 constexpr double FLOOR_THICKNESS = 0.1;
-constexpr int LINE_LENGTH = 24;
+constexpr int LINE_LENGTH = 41;
 constexpr int LINE_Y = -1;
 constexpr int FLAG_FLOORS = 5, FLAG_STEP = 2;  // SeedLayout: a team's flag stands on a row of floors
 constexpr double SPAWN_HEIGHT = 2.0;
@@ -236,6 +237,7 @@ constexpr double FIST_DAMAGE = 5.0;
   X(breaks, i64, "i8", "2") \
   X(credits, i64, "i8", "2") \
   X(bricks, i64, "i8", "2") \
+  X(mint_pays, i64, "i8", "2") \
   X(slide_left, i64, "i8", "2") \
   X(wall_idx, i64, "i8", "2") \
   X(kept_item, i64, "i8", "2") \
@@ -294,8 +296,8 @@ constexpr double FIST_DAMAGE = 5.0;
   X(flag_carrier, i64, "i8", "2") \
   X(flag_pos, float, "f4", "6") \
   X(flag_left, double, "f8", "2") \
-  X(mint_owner, i64, "i8", "4") \
-  X(mint_clock, double, "f8", "4") \
+  X(mint_owner, i64, "i8", "5") \
+  X(mint_clock, double, "f8", "5") \
   X(tp_state, i64, "i8", "24") \
   X(tp_kind, i64, "i8", "24") \
   X(tp_owner, i64, "i8", "24") \
@@ -319,6 +321,7 @@ struct Batch {
   bool free_items = false;     // PlayerShopNet.free_items: the full loadout every life, free builds
   double respawn_delay = 0.0;  // PlayerHealth.respawn_delay
   double buy_time = 0.0;       // MatchRules.buy_time
+  double capture_wait = 0.0;   // MatchRules.capture_wait
 #define IRR_DECL(name, T, dt, shape) T* name = nullptr;
   IRR_FIELDS(IRR_DECL)
 #undef IRR_DECL
@@ -388,6 +391,7 @@ struct M {
   i64& breaks(int p) const { return b->breaks[e * 2 + p]; }
   i64& credits(int p) const { return b->credits[e * 2 + p]; }
   i64& bricks(int p) const { return b->bricks[e * 2 + p]; }
+  i64& mint_pays(int p) const { return b->mint_pays[e * 2 + p]; }
   i64& slide_left(int p) const { return b->slide_left[e * 2 + p]; }
   i64& wall_idx(int p) const { return b->wall_idx[e * 2 + p]; }
   i64& kept_item(int p) const { return b->kept_item[e * 2 + p]; }
@@ -446,8 +450,8 @@ struct M {
   i64& flag_carrier(int i) const { return b->flag_carrier[(i64)e * 2 + i]; }
   float& flag_pos(int i) const { return b->flag_pos[(i64)e * 6 + i]; }
   double& flag_left(int i) const { return b->flag_left[(i64)e * 2 + i]; }
-  i64& mint_owner(int i) const { return b->mint_owner[(i64)e * 4 + i]; }
-  double& mint_clock(int i) const { return b->mint_clock[(i64)e * 4 + i]; }
+  i64& mint_owner(int i) const { return b->mint_owner[(i64)e * MINTS + i]; }
+  double& mint_clock(int i) const { return b->mint_clock[(i64)e * MINTS + i]; }
   i64& tp_state(int i) const { return b->tp_state[(i64)e * TP_MAX + i]; }
   i64& tp_kind(int i) const { return b->tp_kind[(i64)e * TP_MAX + i]; }
   i64& tp_owner(int i) const { return b->tp_owner[(i64)e * TP_MAX + i]; }

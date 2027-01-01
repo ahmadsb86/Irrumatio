@@ -8,6 +8,9 @@ from .env import BotEnv
 from .teacher import Teacher
 from .train import D, OBS
 from .check import NAMES
+from sim import config as C
+
+LAST = C.LINE_LENGTH - 1
 
 def brain(path, size):
     a = N.Actor(size).to(D); d = torch.load(path, map_location=D, weights_only=False)
@@ -35,8 +38,8 @@ def judge(path, E=256, steps=1800):
             s = t.see(); rows.append(t.edge(t.ask(s)[1]).cpu().numpy()); ok.append(t.ok[:, 0].copy())
             p = m["pos"]; f = m["flag_state"]
             def good(i):
-                x = np.abs(p[:, i, 0] - (23 if i else 0)); z = p[:, i, 2]; q = 1 - i
-                return np.where(f[:, q] == 1, .6 + .4 * (1 - np.minimum(np.hypot(x, z) / 24, 1)), .5 * (1 - np.minimum((23 - x) / 24, 1)))
+                x = np.abs(p[:, i, 0] - (LAST if i else 0)); z = p[:, i, 2]; q = 1 - i
+                return np.where(f[:, q] == 1, .6 + .4 * (1 - np.minimum(np.hypot(x, z) / (LAST + 1), 1)), .5 * (1 - np.minimum((LAST - x) / (LAST + 1), 1)))
             hand.append(good(0) - good(1)); feats.append((f[:, 1] == 1).astype(int) - (f[:, 0] == 1))
         e.step(act.view(E, 2, 6).int().cpu().numpy()); caps.append(e.rew[:, 0, 1].copy())
     caps = np.stack(caps); nxt = np.zeros(E); then = np.zeros_like(caps); gap = np.full(E, 1e9); gaps = np.zeros_like(caps)

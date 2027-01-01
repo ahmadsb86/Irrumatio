@@ -308,7 +308,7 @@ player/health_bar.gd           HealthBar: health number, segmented bar          
 player/charge_bar.gd           ChargeBar: throw charge under the crosshair while charging [owner only]
 player/debug_hud.gd            DebugHud: FPS with 1% low, ping, players, under the minimap; F3 hides it [owner only]
 player/hud/hud_scale.gd        HudScale: holds the HUD's pieces, bigger on big screens; new pieces go in it, the shop and the menus sit in one each [owner only]
-player/hud/minimap.gd          Minimap: top-left arena from above, joined tiles in 4 purples by height, glowing teleport links, flags; size and zoom in Settings [owner only]
+player/hud/minimap.gd          Minimap: top-left arena from above, upright with your own spawn at the bottom, joined tiles in 4 purples by height, glowing teleport links, flags; size and zoom in Settings [owner only]
 player/hud/minimap_columns.gd  MinimapColumns: the tiles, kept up to date piece by piece; minimap_marks.gd: flags and your arrow
 player/hud/minimap_tiles.gd    MinimapTiles: pure maths, registry -> tiles and their level
 tests/minimap_tests.gd         Minimap: levels, topmost piece, ramp halves, widening, both teams' view
@@ -435,7 +435,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   `spawn_floor` / `spawn_ramp` broadcast to everyone.
 - Every floor and ramp costs bricks, a currency of their own (credits are only for the
   shop, and neither turns into the other). Everyone starts with `MatchRules.START_BRICKS`
-  (100). Prices are `MatchRules.BUILD_PRICES`, one price a minute
+  (50; Haiqa, 2027-01-01: half the builds). Prices are `MatchRules.BUILD_PRICES`, one price a minute
   from 1 up to 100, the same for both teams (`MatchState.match_time`, which each peer
   counts for itself from the match's start). Breaking a piece pays the breaker the
   price of that moment (`PlayerShopNet._server_pay_for_build` / `_server_piece_broken`,
@@ -474,7 +474,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   picked up). A picked-up kind comes to hand.
 
 ### Walls
-- `WallLayout` holds 5 streaks of 2 or 3 brown walls, equal for both teams. They are not in
+- `WallLayout` holds 6 streaks of 2 or 3 brown walls, equal for both teams. They are not in
   the building registry: no cell taken, never built on, broken or sent. `GridBody.walls`
   stops the player, `WallView`'s colliders (layer 8) stop swings, throws and the build ray.
 - `WallRun` (owning peer, so no RPCs): touching a long face in the air latches on. W runs
@@ -573,7 +573,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   player within `ImpulseThrow.RADIUS` (1 m), thrower and teammates included,
   `STRENGTH` away from the blast and up, through
   `receive_knockback_rpc`. No damage and no stun. The pushed player keeps that
-  speed (`AirMomentum`, kept between `MIN_SPEED` 3.8 and `MAX_SPEED` 4.3): it never fades in the air, the keys turn it (`TURN_RATE`, never slowing it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
+  speed (`AirMomentum`, kept between `MIN_SPEED` 4.0 and `MAX_SPEED` 4.3): it never fades in the air, the keys turn it (`TURN_RATE`, never slowing it), hops carry it on, and more than `BHOP_GROUND_WINDOW` on the
   ground ends it within a few ticks. The owner knows a push came from a blast
   because `impulse_blast` arrives right after it (`player.gd _just_blasted`).
   Bat hits don't keep their speed, and one ends a flight. Every peer shows the blue
@@ -596,8 +596,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - Tuning knobs: `MeleeHitArea.BOX_SIZE`, `RAY_GRID`, `RANGE`, `KNOCKBACK_STRENGTH`,
   `KNOCKBACK_LIFT`, `PlayerMovement.KNOCKBACK_TIME`, `KNOCKBACK_CONTROL`.
 - Match rules (`MatchRules`, `PlayerMatchNet`): the two spawn floors stand
-  `SeedLayout.LINE_LENGTH` cells apart along +X with four mints beside the line
-  (`HOST_MINTS` and the same turned half a circle). Each spawn floor is the middle of its team's
+  `SeedLayout.LINE_LENGTH` cells apart along +X (41) with four mints beside the line
+  (`HOST_MINTS` and the same turned half a circle) and one in the very middle, a level up (`CENTRE_MINT`), to drop onto. Each spawn floor is the middle of its team's
   `FLAG_FLOORS` (5) flag floors, a row across the arena with one empty cell between them
   (`SeedLayout.flag_cells`). None of these can be broken.
   The host spawns on the first floor, every other peer on the last (derived from
@@ -614,9 +614,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
     `_server_start_match` starts over on a clean arena.
   - A match also starts when the second player joins, with `MatchRules.buy_time` to buy:
     0 for now (Haiqa is trying it), `BUY_TIME` (10 s) before.
-- Respawns: every respawn (death, fall, capture) waits `PlayerHealth.respawn_delay`:
-  0 for now, so it is instant (Haiqa is trying it), `RESPAWN_DELAY` (3 s) before. With a wait on,
-  a capture restarts every player's countdown, including ones already
+- Respawns: whoever is killed or hit off waits `PlayerHealth.respawn_delay` (`RESPAWN_DELAY`, 2 s;
+  Haiqa, 2027-01-01) with the buy screen open. A capture waits `MatchRules.capture_wait` (0, so it is instant). It restarts every player's countdown, including ones already
   running (`_server_respawn(true)`, `_respawn_round`). The server broadcasts
   `respawn_countdown` (the owner freezes, `DeathWipe` covers, the buy screen
   opens; every other peer hides the body and its collision until its synced
@@ -634,7 +633,7 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
 - Mints (`MintNetwork`): a team holds a mint while its OWN builds connect it to any
   of its flag floors. The first team to connect keeps it until its path is cut. Each
   pays every player of its team `MINT_PAY` (3) credits every `MINT_PAY_TIME` (5 / 0.75 = 6.67 s; Haiqa, 2026-12-31: 0.75 of
-  the speed before), and `MINT_BRICKS` (1) with them. Mints are the only income in credits. Breaking builds is the only other income, in bricks.
+  the speed before), and `MINT_BRICKS` (1) with every second payment (`PAYS_PER_BRICK`). Mints are the only income in credits. Breaking builds is the only other income, in bricks.
 - HUD combat feedback is read-only and client-side: `CombatWatcher` compares
   every player's health (set by the server's `set_health`) and position each
   frame. A drop on an opponent within `ATTRIBUTION_MS` of your last swing or
@@ -672,6 +671,8 @@ PlayerVisuals.tscn             Character mesh (instanced as "Dummy"); its Animat
   of gliding (`TeleportWorld.link_near`).
 
 ### Movement
+- Bunny hops: 5 in a row (`BHOP_MAX_HOPS`) reach the top speed, 3.82 m/s (8.55 mph). Any bat or fist hit ends
+  the streak (`PlayerMovement.start_knockback`; Haiqa, 2027-01-01).
 - Slide (`SlideMove`, bought): Ctrl on the ground, 2.5 m at 10 m/s, 2 s cooldown; each uses up one.
 - The view widens with speed on a spring (`SpeedFov`), never in a jump. In an
   impulse flight steering turns the speed and never lowers it. Losing that speed

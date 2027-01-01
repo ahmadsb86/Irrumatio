@@ -93,8 +93,14 @@ void bot_start(M m, Rng* r, double near_home) {
   for (int p = 0; p < 2; p++) {
     from(p, at);
     if (r->p(0.85)) path(m, r, p + 1, at, spawn[1 - p][0], r->p(0.6) ? 0 : r->n(9) - 4, gap, climb, r->p(0.5) ? 60 : 4 + r->n(20));
-    for (int i = 0; i < MINTS; i++)
+    for (int i = 0; i < MINTS - 1; i++)
       if (from(p, at), r->p(0.25)) path(m, r, p + 1, at, MINT[i][0], MINT[i][2], gap * 0.5, 0, 40);
+    if (from(p, at), r->p(0.25)) {  // the centre one is a level up: a ramp leads onto it
+      const i64* c = MINT[MINTS - 1];
+      const int way = p ? -1 : 1;
+      path(m, r, p + 1, at, c[0] - 2 * way, c[2], gap * 0.5, 0, 40);
+      if (!column_taken(m, 0, c[0] - way, c[2])) put(m, c[0] - way, c[1], c[2], RAMP, p, p + 1);
+    }
     from(p, at);
     if (r->p(0.3)) path(m, r, p + 1, at, r->n(LINE_LENGTH), r->n(15) - 7, gap, climb, 30);
   }

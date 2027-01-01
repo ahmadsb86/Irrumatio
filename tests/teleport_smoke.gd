@@ -6,12 +6,12 @@ extends RefCounted
 ## sees the same pieces, the same link and the client arriving. Then the host captures
 ## one, and both see it change hands. Adds no RPCs.
 
-const FIRST := Vector3(17, -1, 0)
-const FIRST_FROM := Vector3(18, -1, 0)
-const SECOND := Vector3(14, -1, 0)
-const SECOND_FROM := Vector3(15, -1, 0)
+const FIRST := Vector3(30, -1, 0)
+const FIRST_FROM := Vector3(31, -1, 0)
+const SECOND := Vector3(27, -1, 0)
+const SECOND_FROM := Vector3(28, -1, 0)
 ## Too close to the client's spawn.
-const BANNED := Vector3(19, -1, 0)
+const BANNED := Vector3(35, -1, 0)
 const COUNT := 2
 
 var smoke: MatchSmoke
@@ -39,13 +39,14 @@ func play_client() -> void:
 	await smoke._until("the orthos are in hand", func() -> bool: return smoke.me.teleport_stock.size() == COUNT)
 	await smoke._wait(Player.RESPAWN_SYNC_GRACE + MatchSmoke.SETTLE)  # until then the server ignores us
 	var from := FIRST_FROM
-	for cell: Vector3 in [FIRST, Vector3(16, -1, 0), SECOND_FROM, SECOND]:
+	for cell: Vector3 in [FIRST, Vector3(29, -1, 0), SECOND_FROM, SECOND]:
 		await smoke._stand_on(from)
 		smoke.me.request_floor.rpc_id(1, cell)
 		await smoke._until("the floor at %s is built" % cell, smoke._world().has_piece.bind(cell))
 		from = cell
-	await smoke._stand_on(FIRST_FROM)
+	await smoke._stand_on(BANNED + Vector3.LEFT)
 	smoke.me.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, BANNED)
+	await smoke._stand_on(FIRST_FROM)
 	smoke.me.request_place_teleport.rpc_id(1, TeleportPiece.ORTHO, FIRST)
 	await smoke._until("the first is placed", _world().has_piece.bind(FIRST))
 	await smoke._stand_on(SECOND_FROM)

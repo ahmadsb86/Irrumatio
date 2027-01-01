@@ -68,7 +68,12 @@ struct Body {  // one script's view, from its own end
         look(yaw, 0.35);
         c->use = U_HEAVY;  // nothing goes under it: away with it
       } else if (other == -9 && m.bricks(p) > 0) {
-        c->use = U_FLOOR;
+        const double edge = along ? sx * (x - cx) : sz * (z - cz);
+        if (edge > -0.15) c->use = U_FLOOR;  // sooner, the same press also builds beside it
+        // Nobody builds in mid-air: it waits near the edge, and after a fall until it has landed.
+        if (!m.on_floor(p) || edge > 0.25) c->move &= ~(i64)FORWARD;
+      } else if (other == -9) {
+        c->move &= ~(i64)FORWARD;  // nothing left to build with
       }  // else down onto it
     } else {
       c->jump = hop && kind(cx + 2 * sx, y, cz + 2 * sz) != EMPTY;
@@ -172,13 +177,14 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
   }
   if ((style == MINER || saves) && !carries) {
     for (int i = 0; i < MINTS; i++) {
-      const int n = p ? i ^ 1 : i;
-      if (i % 2 == 0 && m.mint_owner(n) != p) {
+      const int n = p ? twin(i) : i;
+      if (i % 2 == 0 && i < MINTS - 1 && m.mint_owner(n) != p) {
         gx = s.x((double)MINT[n][0]), gz = s.z((double)MINT[n][2]);
         break;
       }
     }
   }
+  const double end_x = gx;
   if (style == LANE || style == RUSH) {  // to one end of the flag row, not down the middle; some rushes too
     if (k->lane == 0) k->lane = style == LANE ? (r->p(0.5) ? 4 : -4) : (r->p(0.5) ? 0.01 : (r->p(0.5) ? 2 : -2));
     const double lane = round(k->lane);
@@ -190,7 +196,7 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     }
   }
   if (style == TELEPORT && tp_count(m, p, 1, TP_PLACED) >= 2 && m.has_bat(p)) {  // through them, there and back
-    const int spot = carries ? 17 : 6;
+    const int spot = carries ? LINE_LENGTH - 1 - 6 : 6;
     const i64 at = placed_at(m, (i64)s.x(spot), LINE_Y, 0);
     if (at >= 0 && m.tp_owner((int)at) == p + 1 && hypot(b.x - spot, b.z) < 1.1 && fabs(b.feet - LINE_Y) < 1) {
       b.aim(spot, LINE_Y, 0, 0);
@@ -199,7 +205,7 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     }
   }
   if (style == TELEPORT && !carries && !saves && m.tp_seen_stock(p)[1] > 0) {
-    const double spot = tp_count(m, p, 1, TP_PLACED) ? 17 : 6;
+    const double spot = tp_count(m, p, 1, TP_PLACED) ? LINE_LENGTH - 1 - 6 : 6;
     if (b.x > spot - 1.3 && b.x < spot + 0.4 && b.kind((int)spot, LINE_Y, 0) == FLOOR) {
       b.aim(spot, LINE_Y, 0, 0);
       c->use = U_ORTHO;
@@ -212,6 +218,11 @@ void bot_script(M m, int p, Script* k, Rng* r, Choice* c) {
     b.aim(1, LINE_Y, 0, 0);  // the bridge behind itself, the way to its flag
     c->use = U_HEAVY;
     return;
+  }
+  // Around the mint over the very middle, which nothing can be built under.
+  if (fabs(b.z) < 1.5 && fabs(gz) < 1.5 && fabs(b.x - HALF_WAY) < 5 && (b.x - HALF_WAY) * (end_x > b.x ? 1 : -1) < 1.5) {
+    gx = fabs(b.z) < 0.7 ? b.x : end_x;
+    gz = b.z < 0 ? -1 : 1;
   }
   const bool free_hand = c->use == U_NONE;
   const int bought = c->use;

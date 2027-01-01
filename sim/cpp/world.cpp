@@ -5,8 +5,8 @@
 
 namespace irr {
 
-// SeedLayout: the mints, in mint_cells() order (the host's, then its twin).
-const i64 MINT[MINTS][3] = {{5, LINE_Y, -5}, {LINE_LENGTH - 1 - 5, LINE_Y, 5}, {9, LINE_Y, 6}, {LINE_LENGTH - 1 - 9, LINE_Y, -6}};
+// SeedLayout: the mints, in mint_cells() order (the host's, then its twin; the centre one last).
+const i64 MINT[MINTS][3] = {{9, LINE_Y, -5}, {LINE_LENGTH - 1 - 9, LINE_Y, 5}, {16, LINE_Y, 6}, {LINE_LENGTH - 1 - 16, LINE_Y, -6}, {LINE_LENGTH / 2, LINE_Y + 1, 0}};
 
 bool flag_cell(M m, i64 x, i64 y, i64 z) {
   const i64 far_ = m.b->line ? 0 : FLAG_FLOORS / 2 * FLAG_STEP;
@@ -15,9 +15,9 @@ bool flag_cell(M m, i64 x, i64 y, i64 z) {
 
 bool fixed_cell(M m, i64 x, i64 y, i64 z) {
   if (flag_cell(m, x, y, z)) return true;
-  if (m.b->line || y != LINE_Y) return false;
+  if (m.b->line) return false;
   for (int i = 0; i < MINTS; i++)
-    if (MINT[i][0] == x && MINT[i][2] == z) return true;
+    if (MINT[i][0] == x && MINT[i][1] == y && MINT[i][2] == z) return true;
   return false;
 }
 

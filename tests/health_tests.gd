@@ -7,8 +7,8 @@ extends RefCounted
 const TESTS: Array[String] = [
 	"test_knockback_grows_as_health_drops",
 	"test_three_hits_kill_and_respawn",
-	"test_respawns_are_instant_for_now",
-	"test_the_wait_can_be_turned_back_on",
+	"test_a_death_waits_with_the_shop_open",
+	"test_a_capture_has_no_wait",
 	"test_instant_respawn_does_not_cover_the_view_first",
 	"test_no_hits_just_after_a_spawn",
 	"test_hit_into_a_build_does_no_extra_damage",
@@ -52,36 +52,38 @@ func test_three_hits_kill_and_respawn() -> bool:
 	return true
 
 
-func test_respawns_are_instant_for_now() -> bool:
+func test_a_death_waits_with_the_shop_open() -> bool:
 	t.player.global_position = Vector3(5, 3, 5)
 	t.player._server_respawn()
-	t.check(t.player.movement.respawn_left <= 0.0, "no countdown")
+	t.check(is_equal_approx(t.player.movement.respawn_left, 2.0), "two seconds")
 	await t._physics_frames(5)
+	t.check(t.player.player_hud.shop.is_open(), "with the shop open")
+	t.check(t.player.global_position.is_equal_approx(Vector3(5, 3, 5)), "frozen where it was")
+	await t.create_timer(PlayerHealth.RESPAWN_DELAY).timeout
+	t.check(not t.player.player_hud.shop.is_open(), "which closes at the spawn")
 	var spawn := SeedLayout.spawn_position(1)
-	t.check(t.player.global_position.distance_to(spawn) < 0.5, "at the spawn within a few frames")
+	t.check(t.player.global_position.distance_to(spawn) < 0.5, "at the spawn")
 	t.check(t.player.spawn_protection_left > 0.0, "and still safe for a moment")
 	return true
 
 
-func test_the_wait_can_be_turned_back_on() -> bool:
-	var usual := PlayerHealth.respawn_delay
-	PlayerHealth.respawn_delay = 0.5
+func test_a_capture_has_no_wait() -> bool:
 	t.player.global_position = Vector3(5, 3, 5)
-	t.player._server_respawn()
-	PlayerHealth.respawn_delay = usual
-	t.check(is_equal_approx(t.player.movement.respawn_left, 0.5), "the countdown runs")
+	t.player._server_capture(t.player)
+	t.check(t.player.movement.respawn_left <= 0.0, "no countdown")
 	await t._physics_frames(5)
-	t.check(t.player.global_position.is_equal_approx(Vector3(5, 3, 5)), "frozen where it was")
-	await t.create_timer(0.6).timeout
-	t.check(t.player.global_position.distance_to(SeedLayout.spawn_position(1)) < 0.5, "then at the spawn")
+	t.check(t.player.global_position.distance_to(SeedLayout.spawn_position(1)) < 0.5, "at the spawn at once")
+	t.player.points = 0
 	return true
 
 
 func test_instant_respawn_does_not_cover_the_view_first() -> bool:
+	PlayerHealth.respawn_delay = 0.0
 	var wipe := DeathWipe.new()
 	t.root.add_child(wipe)
 	wipe.update(0.1, Vector3(0, PlayerMovement.RESPAWN_Y - 1.0, 0), false)
 	t.check(not wipe._black.visible, "still falling: nothing covers the view yet")
+	PlayerHealth.respawn_delay = PlayerHealth.RESPAWN_DELAY
 	wipe.on_respawned()
 	t.check_eq(wipe._state, DeathWipe.State.REVEALING, "back: black, and already sliding away")
 	await t.create_timer(DeathWipe.REVEAL_TIME + 0.1).timeout

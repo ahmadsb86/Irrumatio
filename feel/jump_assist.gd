@@ -14,8 +14,8 @@ const BUFFER_TIME := 0.08
 ## How high the feet rise in a jump, rounded up a little for whole ticks.
 const JUMP_RISE := PlayerMovement.JUMP_VELOCITY * PlayerMovement.JUMP_VELOCITY / (2.0 * PlayerMovement.GRAVITY) + 0.02
 ## The furthest any part of the body gets sideways (m) before a jump is back at the
-## height it started from: the fastest hop (3.6 m/s) for 0.53 s, plus half a body.
-const JUMP_REACH := 2.2
+## height it started from: the fastest hop (3.82 m/s) for 0.53 s, plus half a body.
+const JUMP_REACH := 2.3
 ## Moved further than this (m) between two ticks: a teleport.
 const TELEPORT_DISTANCE := 0.01
 

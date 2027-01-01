@@ -7,7 +7,7 @@ extends RefCounted
 
 const TESTS: Array[String] = [
 	"test_price_climbs_to_the_last_one",
-	"test_sixty_builds_are_comfortable",
+	"test_thirty_builds_are_comfortable",
 	"test_the_two_monies_stay_apart",
 	"test_clock_starts_with_the_match",
 	"test_server_charges_and_pays_back",
@@ -36,30 +36,35 @@ func _start(bricks: int, seconds := 0.0) -> void:
 	t.player.bricks = bricks
 
 
+# What one held mint brings.
+func _bricks_a_second() -> float:
+	return MatchRules.MINT_BRICKS / MatchRules.MINT_PAY_TIME / MatchRules.PAYS_PER_BRICK
+
+
 func test_price_climbs_to_the_last_one() -> bool:
 	var prices := MatchRules.BUILD_PRICES
 	t.check_eq(MatchRules.build_price(0.0), 1, "as cheap as can be at the start")
 	for i in range(1, prices.size()):
 		t.check(prices[i] >= prices[i - 1], "never cheaper than before (step %d)" % i)
 	t.check_eq(MatchRules.build_price(LATE), prices[-1], "the last price stays")
-	var mint_pay := MatchRules.BUILD_PRICE_STEP / MatchRules.MINT_PAY_TIME * MatchRules.MINT_BRICKS
+	var mint_pay := MatchRules.BUILD_PRICE_STEP * _bricks_a_second()
 	t.check(prices[-1] > 2.0 * mint_pay * 4.0, "two mints take over four minutes to pay for one build")
 	return true
 
 
-# Sixty builds, evenly spread: in six minutes with one mint held after the first,
-# and in five without any.
-func test_sixty_builds_are_comfortable() -> bool:
-	for run: Array in [[6.0, 1, 20], [5.0, 0, 0]]:
+# Thirty builds, evenly spread: in three minutes with one mint held after the first,
+# and in two and a half without any.
+func test_thirty_builds_are_comfortable() -> bool:
+	for run: Array in [[6.0, 1, 20], [5.0, 0, 20]]:
 		var gap: float = run[0]
 		var purse := float(MatchRules.START_BRICKS)
 		var lowest := purse
-		for i in 60:
+		for i in 30:
 			purse -= MatchRules.build_price(i * gap)
 			if i * gap >= 60.0:
-				purse += gap / MatchRules.MINT_PAY_TIME * MatchRules.MINT_BRICKS * int(run[1])
+				purse += gap * _bricks_a_second() * int(run[1])
 			lowest = minf(lowest, purse)
-		t.check(lowest >= int(run[2]), "sixty builds with %d mints (lowest %.0f)" % [run[1], lowest])
+		t.check(lowest >= int(run[2]), "thirty builds with %d mints (lowest %.0f)" % [run[1], lowest])
 	return true
 
 
@@ -77,7 +82,11 @@ func test_the_two_monies_stay_apart() -> bool:
 	t.check_eq(ShopRules.pending_count(me.pending, HeldItems.SMOKE), 0, "bricks don't buy from the shop")
 	me.bricks = 0
 	me._server_mint_paid()
-	t.check_eq([me.credits, me.bricks], [MatchRules.MINT_PAY, MatchRules.MINT_BRICKS], "a mint pays both")
+	t.check_eq([me.credits, me.bricks], [MatchRules.MINT_PAY, 0], "a mint pays credits")
+	me._server_mint_paid()
+	t.check_eq(
+		[me.credits, me.bricks], [2 * MatchRules.MINT_PAY, MatchRules.MINT_BRICKS], "every second time a brick too"
+	)
 	me._server_reset_wallet()
 	t.check_eq([me.credits, me.bricks], [ShopRules.START_CREDITS, MatchRules.START_BRICKS], "a match resets both")
 	await t.process_frame

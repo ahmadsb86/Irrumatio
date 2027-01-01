@@ -153,13 +153,13 @@ func test_flag_falls_with_its_floor() -> bool:
 	return true
 
 
-# A path of floors from the host's spawn to its first mint, five along and five across.
+# A path of floors from the host's spawn to its first mint, nine along and five across.
 func _path(builder: int) -> Array[Vector3]:
 	var cells: Array[Vector3] = []
-	for x in range(1, 6):
+	for x in range(1, 10):
 		cells.append(Vector3(x, -1, 0))
 	for z in range(1, 5):
-		cells.append(Vector3(5, -1, -z))
+		cells.append(Vector3(9, -1, -z))
 	for cell in cells:
 		world.add_piece(cell, FLOOR, builder)
 	return cells
@@ -168,7 +168,9 @@ func _path(builder: int) -> Array[Vector3]:
 func test_mint_needs_your_own_connected_builds() -> bool:
 	await _start()
 	var mint := SeedLayout.HOST_MINTS[0]
-	t.check_eq(state.mint_owner.size(), 4, "four mints")
+	t.check_eq(state.mint_owner.size(), 5, "five mints")
+	var spawns := SeedLayout.team_spawn_cell(HOST) + SeedLayout.team_spawn_cell(FAR)
+	t.check_eq(SeedLayout.CENTRE_MINT, spawns * 0.5 + Vector3.UP, "one in the very middle, a level up")
 	t.check(not world.has_piece(Vector3(11, -1, 0)) and world.has_piece(mint), "they are floors")
 	var cells := _path(2)
 	await t._physics_frames(3)
@@ -220,9 +222,9 @@ func test_mint_through_ramps_and_other_mints() -> bool:
 
 func test_mint_connects_to_any_flag_floor() -> bool:
 	await _start()
-	var mint := SeedLayout.HOST_MINTS[0]  # (5, -1, -5)
+	var mint := SeedLayout.HOST_MINTS[0]  # (9, -1, -5)
 	world.add_piece(Vector3(0, -1, -5), FLOOR, 1)
-	for x in range(1, 5):
+	for x in range(1, 9):
 		world.add_piece(Vector3(x, -1, -5), FLOOR, 1)
 	await t._physics_frames(3)
 	t.check_eq(state.mint_owner[mint], HOST, "from the last floor of the row")
@@ -234,16 +236,16 @@ func test_mint_connects_to_any_flag_floor() -> bool:
 
 func test_first_team_keeps_a_mint_until_cut() -> bool:
 	await _start()
-	var mint := SeedLayout.HOST_MINTS[1]  # (9, -1, 6)
+	var mint := SeedLayout.HOST_MINTS[1]  # (16, -1, 6)
 	for z in range(1, 7):
 		world.add_piece(Vector3(0, -1, z), FLOOR, 1)
-	for x in range(1, 9):
+	for x in range(1, 16):
 		world.add_piece(Vector3(x, -1, 6), FLOOR, 1)
 	await t._physics_frames(3)
 	t.check_eq(state.mint_owner[mint], HOST, "the host's team connects it first")
 	for z in range(1, 7):
-		world.add_piece(Vector3(23, -1, z), FLOOR, 2)
-	for x in range(10, 23):
+		world.add_piece(Vector3(40, -1, z), FLOOR, 2)
+	for x in range(17, 40):
 		world.add_piece(Vector3(x, -1, 6), FLOOR, 2)
 	await t._physics_frames(3)
 	t.check_eq(state.mint_owner[mint], HOST, "and keeps it when the other team arrives")

@@ -82,7 +82,7 @@ void sync_basis(M m, int p) {
 
 namespace {
 const double SLIDE_SPEED = 10.0, SLIDE_TIME = 2.5 / SLIDE_SPEED, SLIDE_COOLDOWN = 2.0, SLIDE_BUFFER = 0.15;
-const double FLIGHT_MAX = 4.3, FLIGHT_MIN = 3.8, STRAIGHT_UP = 0.5, TURN_RATE = 7.0;
+const double FLIGHT_MAX = 4.3, FLIGHT_MIN = 4.0, STRAIGHT_UP = 0.5, TURN_RATE = 7.0;
 const double PUSH_CONTROL = 0.1;
 
 // SlideMove.tick: true on the tick a slide starts.
@@ -127,7 +127,7 @@ void start_knockback(M m, int p) {
   m.hit_off(p) = 1;
   m.slide_on(p) = 0;
   m.bat_push(p) = 1;
-  m.flight_broken(p) = m.mom_on(p);
+  m.flight_broken(p) = 1;
   m.mom_on(p) = 0;
 }
 

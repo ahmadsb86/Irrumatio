@@ -2,7 +2,7 @@ class_name MinimapTests
 extends RefCounted
 
 ## The minimap: which tiles it draws for the builds (MinimapTiles), and the
-## panel itself (Minimap: its view, whose side is left, the links). Run by
+## panel itself (Minimap: its view, whose side is below, the links). Run by
 ## tests/test_runner.gd.
 
 const TESTS: Array[String] = [
@@ -12,7 +12,7 @@ const TESTS: Array[String] = [
 	"test_minimap_bounds",
 	"test_minimap_tower_has_four_levels",
 	"test_minimap_follows_builds_and_links",
-	"test_minimap_own_spawn_is_left",
+	"test_minimap_own_spawn_is_at_the_bottom",
 	"test_minimap_shades_are_even_steps",
 	"test_minimap_zoom_follows_you",
 	"test_map_and_graphics_settings",
@@ -104,13 +104,13 @@ func test_minimap_follows_builds_and_links() -> bool:
 	var world := BuildWorld.of(t)
 	map.update(t.player, 1.0)
 	var before := map.tiles.size()
-	t.check(map.view.encloses(Rect2(-0.5, -6, 24, 12)), "the whole arena is in view")
-	world.add_piece(Vector3(40, GROUND, 0), PlacementRules.FLOOR, 2)
+	t.check(map.view.encloses(Rect2(-0.5, -6, 41, 12)), "the whole arena is in view")
+	world.add_piece(Vector3(60, GROUND, 0), PlacementRules.FLOOR, 2)
 	for i in 20:
 		map.update(t.player, 1.0)
 	t.check_eq(map.tiles.size(), before + 1, "a new floor shows, whoever built it")
-	t.check(map.view.has_point(Vector2(40.5, 0)), "the view widens to a floor past the edge")
-	t.check(Rect2(Vector2.ZERO, Minimap.PANEL_SIZE).has_point(map.to_panel(Vector2(40.5, 0))), "it is on the panel")
+	t.check(map.view.has_point(Vector2(60.5, 0)), "the view widens to a floor past the edge")
+	t.check(Rect2(Vector2.ZERO, Minimap.PANEL_SIZE).has_point(map.to_panel(Vector2(60.5, 0))), "it is on the panel")
 	var teleports := TeleportWorld.of(t)
 	for i in 2:
 		var piece := TeleportPiece.make(i + 1, TeleportPiece.ORTHO, 1)
@@ -122,7 +122,7 @@ func test_minimap_follows_builds_and_links() -> bool:
 	map.update(t.player, 0.0)
 	t.check_eq(map.links.size(), 0, "and goes when it is broken")
 	t.check_eq(map.pieces.size(), 1, "a teleporter shows without any connection")
-	var cell_size := map.to_panel(Vector2(1, 0)).x - map.to_panel(Vector2.ZERO).x
+	var cell_size := map.to_panel(Vector2.ZERO).y - map.to_panel(Vector2(1, 0)).y
 	var sign_size := map.sign_rect(map.pieces[0]).size
 	t.check(maxf(sign_size.x, sign_size.y) <= ceilf(cell_size), "its sign is no bigger than a tile")
 	t.check(minf(sign_size.x, sign_size.y) >= cell_size - 2.0, "and about as big")
@@ -130,7 +130,7 @@ func test_minimap_follows_builds_and_links() -> bool:
 	return true
 
 
-func test_minimap_own_spawn_is_left() -> bool:
+func test_minimap_own_spawn_is_at_the_bottom() -> bool:
 	var other := TestRunner.PLAYER_SCENE.instantiate() as Player
 	other.name = "2"
 	t.root.add_child(other)
@@ -140,7 +140,7 @@ func test_minimap_own_spawn_is_left() -> bool:
 		var team := SeedLayout.team_of(str(player.name).to_int())
 		var own := map.to_panel(TeleportRules.flat(SeedLayout.team_spawn_cell(team)))
 		var far := map.to_panel(TeleportRules.flat(SeedLayout.team_spawn_cell(MatchRules.other_team(team))))
-		t.check(own.x < far.x and is_equal_approx(own.y, far.y), "team %d sees its own spawn on the left" % team)
+		t.check(own.y > far.y and is_equal_approx(own.x, far.x), "team %d sees its own spawn at the bottom" % team)
 		map.free()
 	other.queue_free()
 	return true
@@ -163,18 +163,18 @@ func _lightness(color: Color) -> float:
 func test_minimap_zoom_follows_you() -> bool:
 	var map := Minimap.new()
 	var from := t.player.global_position
-	t.player.global_position = Vector3(11, 0, 0)
+	t.player.global_position = Vector3(20, 0, 0)
 	map.update(t.player, 0.0)
-	var cell_size := map.to_panel(Vector2(1, 0)).x - map.to_panel(Vector2.ZERO).x
+	var cell_size := map.to_panel(Vector2.ZERO).y - map.to_panel(Vector2(1, 0)).y
 	Settings.map_zoom = 3.0
 	map.update(t.player, 0.0)
-	var zoomed := map.to_panel(Vector2(1, 0)).x - map.to_panel(Vector2.ZERO).x
+	var zoomed := map.to_panel(Vector2.ZERO).y - map.to_panel(Vector2(1, 0)).y
 	t.check(is_equal_approx(zoomed, cell_size * 3.0), "three times the zoom, three times the size")
-	t.check(map.to_panel(Vector2(11, 0)).is_equal_approx(Minimap.PANEL_SIZE * 0.5), "you are in the middle")
+	t.check(map.to_panel(Vector2(20, 0)).is_equal_approx(Minimap.PANEL_SIZE * 0.5), "you are in the middle")
 	t.player.global_position = Vector3(-200, 0, 0)
 	map.update(t.player, 0.0)
-	var left := map.to_panel(map.view.position).x
-	t.check(is_equal_approx(left, Minimap.PADDING), "but it stops at the arena's edge")
+	var low := map.to_panel(map.view.position).y
+	t.check(is_equal_approx(low, Minimap.PANEL_SIZE.y - Minimap.PADDING), "but it stops at the arena's edge")
 	Settings.map_zoom = 1.0
 	t.player.global_position = from
 	map.free()

@@ -115,6 +115,7 @@ i64 build_price(M m) {
 void reset_wallet(M m, int p) {
   m.credits(p) = START_CREDITS;
   m.bricks(p) = START_BRICKS;
+  m.mint_pays(p) = 0;
   for (int g = 0; g < GOODS; g++) m.buy(p)[g] = 0;
   for (int i = 0; i < TP_MAX; i++)
     if (m.tp_state(i) == TP_STOCK && m.tp_owner(i) == p + 1) m.tp_state(i) = TP_NONE;

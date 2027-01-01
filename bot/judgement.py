@@ -2,12 +2,14 @@
 Whole matches of A against B (each side half the time); both get the same numbers, so they can be compared."""
 import sys
 import numpy as np, torch
+from sim import config as C
 from . import net as N
 from .advice import brain, fresh
 from .env import BotEnv
 from .train import D, OBS
 
-MID, SEC = 11.5, 15
+LAST = C.LINE_LENGTH - 1
+MID, SEC = LAST / 2, 15
 
 @torch.no_grad()
 def versus(a, b, E=256, limit=5400, seed=21, dll=None):
@@ -21,7 +23,7 @@ def versus(a, b, E=256, limit=5400, seed=21, dll=None):
             with torch.autocast("cuda", torch.bfloat16): y, h[i] = who[i].step(o["vec"], o["near"], o["far"], h[i].float()); act[rows, s] = who[i].act(y.float(), o["mask"])[0].cpu().numpy()
         # Everything as (match, A or B), x from its own end.
         idx = np.stack([side, 1 - side], 1); g = lambda k: np.take_along_axis(m[k], idx, 1).copy()
-        x = m["pos"][:, :, 0][rows[:, None], idx]; log["x"].append(np.where(idx == 1, 23 - x, x)); log["y"].append(m["pos"][:, :, 1][rows[:, None], idx].copy())
+        x = m["pos"][:, :, 0][rows[:, None], idx]; log["x"].append(np.where(idx == 1, LAST - x, x)); log["y"].append(m["pos"][:, :, 1][rows[:, None], idx].copy())
         log["alive"].append((g("respawn_left") <= 0) & (g("pending") == 0)); log["flag"].append(np.take_along_axis(m["flag_state"], 1 - idx, 1).copy()); log["deaths"].append(g("deaths") + g("falls")); log["pts"].append(g("points")); log["on"].append(open_.copy())
         e.step(act); over = open_ & (e.done > 0); first = np.select([e.done[over] == 1, e.done[over] == 2], [1., 0.], .5); res[over] = np.where(side[over] == 0, first, 1 - first); open_ &= e.done == 0
         if not open_.any(): break

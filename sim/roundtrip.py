@@ -147,8 +147,8 @@ def happened(run) -> dict:
     up = lambda v: int((np.diff(v, axis=0) > 0).sum())  # noqa: E731
     down = lambda v: int((np.diff(v, axis=0) < 0).sum())  # noqa: E731
     flags = [np.stack([per[f"flag0_{k}"], per[f"flag1_{k}"]], 1) for k in ("state", "left")]
-    clocks = np.stack([per[f"clock{i}"] for i in range(4)], 1)
-    owners = np.stack([per[f"mint{i}"] for i in range(4)], 1)
+    clocks = np.stack([per[f"clock{i}"] for i in range(5)], 1)
+    owners = np.stack([per[f"mint{i}"] for i in range(5)], 1)
     stock = sum(col[f"stock_{k}"] for k in ("cross", "ortho", "zone"))
     began = np.diff(col["capture_time"], axis=0)
     ids = lambda cells: {c[:4]: c[4] for c in cells}  # noqa: E731

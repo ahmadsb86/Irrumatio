@@ -92,12 +92,12 @@ static double promise(M m, int p) {
   const double x = s.x(m.pos(p)[0]), z = s.z(m.pos(p)[2]);
   double v = 0;
   if (m.flag_state(q) == FLAG_CARRIED) {
-    v += 0.6 + 0.4 * (1 - fmin(hypot(x, z) / 24, 1.0));
+    v += 0.6 + 0.4 * (1 - fmin(hypot(x, z) / LINE_LENGTH, 1.0));
   } else {
     float spot[3];
     flag_spot(m, q, m.pos(p), spot);
     double fx = s.x(spot[0]), fz = s.z(spot[2]);
-    v += 0.5 * (1 - fmin(hypot(x - fx, z - fz) / 24, 1.0));
+    v += 0.5 * (1 - fmin(hypot(x - fx, z - fz) / LINE_LENGTH, 1.0));
   }
   for (int i = 0; i < MINTS; i++) v += m.mint_owner(i) == p ? 0.05 : 0;  // all its money comes from them
   v += 0.02 * fmin(m.bricks(p) / 100.0, 2.0);
@@ -149,7 +149,7 @@ static void see(Bot* t, int e, float* vec, u8* near_, u8* far_, u8* mask, int32_
     bot_mask(m, p, mask + p * (USES + 1));
     Side s{p};
     const int q = 1 - p;
-    int x = (int)lround(s.x(m.pos(q)[0])) + 4, z = (int)lround(s.z(m.pos(q)[2])) + 12;
+    int x = (int)floor((lround(s.x(m.pos(q)[0])) + 4) / 1.5), z = (int)lround(s.z(m.pos(q)[2])) + 12;
     int32_t* a = aux + p * AUX;
     a[0] = x < 0 ? 0 : (x > 31 ? 31 : x);
     a[1] = z < 0 ? 0 : (z > 23 ? 23 : z);

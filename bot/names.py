@@ -58,6 +58,7 @@ def names() -> list[tuple[str, str]]:
     add(go, "own one that leads on", *PLACE, "it leads along", "it leads across", "it leads up", "how many lead on")
     add(go, "floor for one", "floor along", "floor across", "floor up", "one fits there")
     many(go, "would connect:", KINDS)
+    add("mint 5", *PLACE, "is its own", "is theirs")
     return out
 
 

@@ -52,6 +52,7 @@ static void player_reset(M m, int p) {
   m.tp_hops(p) = 0;
   m.credits(p) = START_CREDITS;
   m.bricks(p) = START_BRICKS;
+  m.mint_pays(p) = 0;
   for (int g = 0; g < GOODS; g++) m.buy(p)[g] = 0;
   for (int g = 0; g < 2; g++) m.gren_fly(p, g) = m.gren_fresh(p, g) = 0;
   m.bat_fly(p) = m.bat_fresh(p) = 0;

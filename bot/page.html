@@ -82,7 +82,7 @@ const SHADES = [[.32,.16,.6],[.5,.27,.85],[.69,.43,1],[.83,.65,1]].map(c => `rgb
 const ACCENT = "#73e0b8", DANGER = "#ff4757", PLATE = "#0d0817";
 // The minimap's own numbers (player/hud/minimap.gd, minimap_marks.gd).
 const PANEL = [462, 275], PADDING = 6, ROOM = [450, 263], EDGE = 1, ZOOM_SPEED = 6, BEAM_REACH = 3.5;
-const MINTS = [[5,-5],[18,5],[9,6],[14,-6]], ARENA = [-.5, -6.5, 23.5, 6.5], ROW = [-4, -2, 0, 2, 4], ENDS = [0, 23];
+const MINTS = [[9,-5],[31,5],[16,6],[24,-6],[20,0,0]], ARENA = [-.5, -6.5, 40.5, 6.5], ROW = [-4, -2, 0, 2, 4], ENDS = [0, 40];
 const ARROW = [[9.5,0],[-6.5,-6.5],[-3,0],[-6.5,6.5]], FLAG = 22, FLAG_REACH = 14;
 const CLOTH = [[-.22,.42],[.32,.42],[.19,.225],[.32,.03],[-.22,.03]], POLE_TOP = [-.24,.44], POLE_FOOT = [-.24,-.4];
 const AXES = [[1,0],[-1,0],[0,1],[0,-1]];
@@ -93,7 +93,7 @@ function readBoard(pieces) {
   columns = new Map();
   for (const p of pieces) {
     const [x, y, z] = p;
-    if (y === -1 && MINTS.some(m => m[0] === x && m[1] === z)) continue;  // the mints' own floors
+    if (MINTS.some(m => m[0] === x && m[1] === z && (m[2] ?? -1) === y)) continue;  // the mints' own floors
     const key = x + "," + z;
     if (!columns.has(key)) columns.set(key, []);
     columns.get(key).push(p);
@@ -348,7 +348,7 @@ function brain(b) {
     q.fillStyle = "rgba(255,255,255,.05)"; q.fillRect(x * 10, z * 10, 9, 9);
     q.fillStyle = `rgba(255,71,87,${b.guess[0][x] * b.guess[1][z] / top})`; q.fillRect(x * 10, z * 10, 9, 9);
   }
-  for (const [x, c] of [[4, ACCENT], [27, DANGER]]) { q.strokeStyle = c; q.lineWidth = 1.5; q.strokeRect(x * 10, 120, 9, 9); }  // the spawns
+  for (const [x, c] of [[2, ACCENT], [29, DANGER]]) { q.strokeStyle = c; q.lineWidth = 1.5; q.strokeRect(x * 10, 120, 9, 9); }  // the spawns
 }
 function turnDial(b) {
   const x = fit($("turn"), 300, 300), p = b.chance[4];

@@ -90,10 +90,15 @@ func _finish_smoke_run(seconds: float) -> void:
 	cells.sort()
 	print("[net] %s world: %d pieces, hash %d" % [role, cells.size(), "|".join(cells).hash()])
 	var world := BuildWorld.of(get_tree())
-	var built := world.has_piece(Vector3(0, -1, 1)) and world.has_piece(Vector3(22, -1, 1))
-	var broken := not world.has_piece(Vector3(1, -1, 0)) and not world.has_piece(Vector3(19, -1, 0))
+	var built := world.has_piece(Vector3(0, -1, 1)) and world.has_piece(_smoke_far_cell(1) + Vector3.BACK)
+	var broken := not world.has_piece(Vector3(1, -1, 0)) and not world.has_piece(_smoke_far_cell(4))
 	print("[net] %s smoke pieces: built %s, broken %s" % [role, built, broken])
 	get_tree().quit()
+
+
+## The line's floor this many cells before the client's spawn.
+func _smoke_far_cell(before: int) -> Vector3:
+	return SeedLayout.line_cell(SeedLayout.LINE_LENGTH - 1 - before)
 
 
 # The host builds and breaks before the client joins (so the client must get the
@@ -108,8 +113,8 @@ func _smoke_build(is_host: bool) -> void:
 		me.request_floor.rpc_id(1, Vector3(0, -1, 1))
 		me.request_deletion.rpc_id(1, Vector3(1, -1, 0), true)
 	else:
-		me.request_floor.rpc_id(1, Vector3(22, -1, 1))
-		me.request_deletion.rpc_id(1, Vector3(19, -1, 0), true)
+		me.request_floor.rpc_id(1, _smoke_far_cell(1) + Vector3.BACK)
+		me.request_deletion.rpc_id(1, _smoke_far_cell(4), true)
 
 
 # The players spawn at opposite ends of the line, so the host first walks up

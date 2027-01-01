@@ -4,7 +4,7 @@
 namespace irr {
 
 namespace {
-const double COYOTE_TIME = 0.05, BUFFER_TIME = 0.08, TELEPORT_DISTANCE = 0.01, JUMP_REACH = 2.2;
+const double COYOTE_TIME = 0.05, BUFFER_TIME = 0.08, TELEPORT_DISTANCE = 0.01, JUMP_REACH = 2.3;
 const double JUMP_RISE = JUMP_VELOCITY * JUMP_VELOCITY / (2.0 * GRAVITY) + 0.02;
 const double FEET = 0.3760095, HEIGHT = 0.6, SLAB = 0.1, GROUND_EPS = 0.001;
 

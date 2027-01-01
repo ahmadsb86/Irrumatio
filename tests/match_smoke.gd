@@ -24,25 +24,29 @@ const STANDING := Vector3(0, 0.4, 0)
 const SETTLE := 0.3
 const HOST_TEAM := 0
 const CLIENT_TEAM := 1
-const MINT := Vector3(18, -1, 5)
-## The client's path from its spawn floor (23, -1, 0) to MINT, in building order.
+const MINT := Vector3(31, -1, 5)
+## The client's path from its spawn floor (40, -1, 0) to MINT, in building order.
 const PATH: Array[Vector3] = [
-	Vector3(22, -1, 0),
-	Vector3(21, -1, 0),
-	Vector3(20, -1, 0),
-	Vector3(19, -1, 0),
-	Vector3(18, -1, 0),
-	Vector3(18, -1, 1),
-	Vector3(18, -1, 2),
-	Vector3(18, -1, 3),
-	Vector3(18, -1, 4),
+	Vector3(39, -1, 0),
+	Vector3(38, -1, 0),
+	Vector3(37, -1, 0),
+	Vector3(36, -1, 0),
+	Vector3(35, -1, 0),
+	Vector3(34, -1, 0),
+	Vector3(33, -1, 0),
+	Vector3(32, -1, 0),
+	Vector3(31, -1, 0),
+	Vector3(31, -1, 1),
+	Vector3(31, -1, 2),
+	Vector3(31, -1, 3),
+	Vector3(31, -1, 4),
 ]
 ## The piece the host breaks, and the one it stands on to do it.
-const CUT := Vector3(18, -1, 2)
-const CUT_FROM := Vector3(18, -1, 1)
+const CUT := Vector3(31, -1, 2)
+const CUT_FROM := Vector3(31, -1, 1)
 ## Where the client is knocked out, and where the host stands to do it.
-const KO_SPOT := Vector3(20, -1, 0)
-const HIT_FROM := Vector3(21, -1, 0)
+const KO_SPOT := Vector3(37, -1, 0)
+const HIT_FROM := Vector3(38, -1, 0)
 ## Well below the floors (m).
 const FALLEN := -3.0
 ## A match starts without credits: the host hands these out, so there is something to buy with.
@@ -51,7 +55,7 @@ const PURSE := 100
 const AFTER_SHOP := PURSE - ShopRules.SMOKE_PRICE - ShopRules.IMPULSE_PRICE
 const START_WALLET := "%d credits, %d bricks, bat true, pending []" % [ShopRules.START_CREDITS, MatchRules.START_BRICKS]
 ## The bricks left once PATH is built, all within the first price step.
-const AFTER_PATH := MatchRules.START_BRICKS - 9
+const AFTER_PATH := MatchRules.START_BRICKS - 13
 const HIT_PAUSE := 0.45
 const MAX_SWINGS := 30
 
@@ -65,7 +69,7 @@ var _respawns := 0
 ## Starts this peer's half of the script. Call before it connects.
 static func start(main: Node, is_host: bool) -> void:
 	MatchRules.buy_time = BUY_TIME
-	PlayerHealth.respawn_delay = PlayerHealth.RESPAWN_DELAY  # the script plays with the waits on
+	MatchRules.capture_wait = PlayerHealth.RESPAWN_DELAY  # the script plays with the waits on
 	var smoke := MatchSmoke.new()
 	smoke.name = "MatchSmoke"
 	smoke._role = "host" if is_host else "client"

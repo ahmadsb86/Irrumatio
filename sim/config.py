@@ -20,7 +20,7 @@ CAPTURE_REACH = 1.5
 TP_MAX = 24  # irr.h: pieces a match can hold, both players', placed and in stock
 
 # building/seed_layout.gd
-LINE_LENGTH = 24
+LINE_LENGTH = 41
 LINE_Y = -1
 SPAWN_HEIGHT = 2.0
 SPAWN_YAW = (-math.pi / 2, math.pi / 2)  # host (player 0), other (player 1)

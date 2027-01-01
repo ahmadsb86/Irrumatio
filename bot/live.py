@@ -12,7 +12,7 @@ from .env import BotEnv, ptr
 BRAIN = Path(__file__).parent / "brains" / "win1.pt"
 LATEST = Path(__file__).parents[1] / "runs" / "bot" / "latest.pt"  # a training run puts its brain of now here
 OBS = ("vec", "near", "far", "mask")
-MINTS = ((5, -5), (18, 5), (9, 6), (14, -6))  # as sim/cpp/world.cpp lists them
+MINTS = ((9, -5), (31, 5), (16, 6), (24, -6), (20, 0))  # as sim/cpp/world.cpp lists them
 AXES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 NEITHER = -1
 KEYS = 11  # ticks a choice lasts

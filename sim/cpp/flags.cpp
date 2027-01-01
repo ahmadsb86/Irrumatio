@@ -73,7 +73,7 @@ static void capture(M m, int p) {
   send_home(m, 0);
   send_home(m, 1);
   m.points(p) += 1;
-  double wait = m.b->respawn_delay;
+  double wait = m.b->capture_wait;
   if (m.points(p) >= CAPTURES_TO_WIN) {
     m.win_left() = WIN_TIME;
     wait = WIN_TIME * 2.0;
@@ -118,9 +118,9 @@ static void watch_flags(M m) {
 
 static int mint_index(M m, int s) {
   const i64* c = m.cell(s);
-  if (m.b->line || c[1] != LINE_Y) return -1;
+  if (m.b->line) return -1;
   for (int i = 0; i < MINTS; i++)
-    if (MINT[i][0] == c[0] && MINT[i][2] == c[2]) return i;
+    if (MINT[i][0] == c[0] && MINT[i][1] == c[1] && MINT[i][2] == c[2]) return i;
   return -1;
 }
 
@@ -239,7 +239,7 @@ void match_clock(M m) {
     if (m.mint_clock(i) < MINT_PAY_TIME) continue;
     m.mint_clock(i) -= MINT_PAY_TIME;
     m.credits((int)holder) += MINT_PAY;
-    m.bricks((int)holder) += MINT_BRICKS;
+    if (++m.mint_pays((int)holder) % PAYS_PER_BRICK == 0) m.bricks((int)holder) += MINT_BRICKS;
   }
 }
 

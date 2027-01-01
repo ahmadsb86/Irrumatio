@@ -97,15 +97,17 @@ const MATCH_FIELDS: Array[String] = [
 	"mint1",
 	"mint2",
 	"mint3",
+	"mint4",
 	"clock0",
 	"clock1",
 	"clock2",
 	"clock3",
+	"clock4",
 	"match_time",
 	"win_left",
 ]
 
-const MINTS := 4
+const MINTS := 5
 const NOT_CAPTURING := -99.0
 
 var players: Array[Player] = []
@@ -226,9 +228,9 @@ func _match_row() -> Array:
 		row.append_array([at.x, at.y, at.z])
 	row.append_array(state.flag_return_left)
 	for values: Dictionary in [state.mint_owner, state.mint_clock]:
-		var four: Array = values.values()
-		four.resize(MINTS)  # the old line has none
-		row.append_array(four)
+		var all: Array = values.values()
+		all.resize(MINTS)  # the old line has none
+		row.append_array(all)
 	row.append(state.match_time)
 	row.append(maxf(float(players[0].get("_win_left")), 0.0))
 	return row

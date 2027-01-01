@@ -5,7 +5,7 @@ extends RefCounted
 ## no networking: every peer has the same ones, and nobody can build, break or move them.
 ## They stand on the planes between the grid's cells, so they take no building spot, and
 ## are a little smaller than the cells they span, so floors slip under, over and past them.
-## Five streaks, each one solid block 2 or 3 cells long and 1 tall.
+## Six streaks, each one solid block 2 or 3 cells long and 1 tall.
 
 const THICKNESS := 0.2
 ## Kept free at each end of a streak (metres), so 3 cells make a wall 2.7 long.
@@ -14,14 +14,14 @@ const END_GAP := 0.15
 ## apart and a floor is GridBody.SLAB thick, so this leaves a wall 0.7 tall in the middle.
 const FLOOR_GAP := 0.1
 ## The spans of cell edges the streaks on the host's half stand on: one along the outside
-## behind a mint, and a higher one further in. The far half has the same, turned half a
+## behind a mint, a higher one further in, and the highest beside the very middle, which leaves
+## the way down to the mint there open. The far half has the same, turned half a
 ## circle about the middle, like the mints. A span's y is the top of the floors below it.
 const HOST_SPANS: Array[AABB] = [
-	AABB(Vector3(7.5, -1, 7.5), Vector3(3, 1, 0)),
-	AABB(Vector3(5.5, 0, -2.5), Vector3(2, 1, 0)),
+	AABB(Vector3(14.5, -1, 7.5), Vector3(3, 1, 0)),
+	AABB(Vector3(10.5, 0, -2.5), Vector3(2, 1, 0)),
+	AABB(Vector3(18.5, 1, 2.5), Vector3(3, 1, 0)),
 ]
-## Across the very middle, the highest: high enough to walk under from the lower floors.
-const MIDDLE_SPAN := AABB(Vector3(11.5, 1, -1.5), Vector3(0, 1, 3))
 
 
 ## Every streak as one box (none in the dev runs on the old line, which replay without them).
@@ -32,7 +32,6 @@ static func streaks() -> Array[AABB]:
 			var box := fitted(span)
 			out.append(box)
 			out.append(turned(box))
-		out.append(fitted(MIDDLE_SPAN))
 	return out
 
 

@@ -23,9 +23,10 @@ enum Use {
 };
 
 // The world around the player: 9 x 9 cells on every level, one code a cell; and the whole
-// arena in 2 x 2 blocks: own pieces, others, the top level.
+// arena in blocks 3 along and 2 across: own pieces, others, the top level.
 constexpr int NEAR = 9, LEVELS = 5, GRID = NEAR * NEAR * LEVELS, CODES = 32;
-constexpr int FAR_X = 16, FAR_Z = 12, FAR = FAR_X * FAR_Z * 3, FAR_X0 = -4, FAR_Z0 = -12;
+constexpr int FAR_X = 16, FAR_Z = 12, FAR = FAR_X * FAR_Z * 3, FAR_X0 = -4, FAR_Z0 = -12, FAR_ALONG = 3;
+constexpr double HALF_WAY = (LINE_LENGTH - 1) * 0.5;
 constexpr int VEC_MAX = 420, AUX = 4, REWARDS = 3;
 
 struct Choice {  // decoded
@@ -70,6 +71,7 @@ inline bool can_take(M, int) { return false; }
 constexpr i64 CAPTURE = 0;
 #endif
 
+inline int twin(int mint) { return mint == MINTS - 1 ? mint : mint ^ 1; }  // the same mint seen from the other end
 double wrap(double a);
 bool tp_linked(M m, int a, int b);                               // two placed teleporters of one side that connect
 bool tp_has_link(M m, int i);

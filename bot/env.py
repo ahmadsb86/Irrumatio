@@ -8,6 +8,7 @@ import numpy as np
 from sim import native
 
 OUT = Path(native.SRC) / "build" / "irr_bot.dll"
+RESPAWN_DELAY = 2.0  # PlayerHealth.RESPAWN_DELAY
 FLAGS = ["-O3", "-march=native"]  # checked against the plain build by bot.check
 SIZES = ("HEADS", "VEC", "GRID", "FAR", "MASK", "AUX", "REWARDS", "STYLES", "MOVES", "JUMPS", "USES", "YAWS", "PITCHES", "DECISION", "CODES")
 
@@ -36,7 +37,7 @@ class BotEnv:
 
     def __init__(self, envs: int, threads: int = 8, slots: int = 384, bank: int = 1024, seed: int = 0, lib_path: Path | None = None):
         path = build() if lib_path is None else lib_path
-        self.match = native.NativeMatch(envs, slots=slots, threads=threads, lib_path=path)
+        self.match = native.NativeMatch(envs, slots=slots, threads=threads, lib_path=path, respawn_delay=RESPAWN_DELAY)
         lib = self.lib = self.match.lib
         P, I, U = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint64
         lib.bot_new.restype, lib.bot_new.argtypes = P, [P, U, I]
