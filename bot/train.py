@@ -24,10 +24,9 @@ from .names import names
 ROOT = Path(__file__).resolve().parent.parent / "runs" / "bot"
 D = torch.device("cuda")
 SCRIPTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]  # gate and lane are never trained against: the exam
-SELF, SCRIPT = -1, -2
+SELF, SCRIPT, TURNS = -1, -2, -3  # TURNS: the turn-based bot at the keys
 SLOTS = 3  # old copies playing at once
 HEADS = ["move", "jump", "capture", "use", "yaw", "pitch"]
-HANDS = 2.0  # metres: closer than this, copying leaves it to the hands it had
 FLOORS = [0.25, 0.15, 0.03, 0.10, 0.20, 0.25]  # least share of randomness a head keeps (halved late)
 OBS = ("vec", "near", "far", "mask")
 
@@ -70,7 +69,7 @@ class Trainer:
         elif a.begin:
             self.begin(Path(a.begin))
         self.teacher = None
-        if a.copy or a.advice:
+        if a.copy or a.advice or a.facing:
             from .teacher import Teacher
             self.teacher = Teacher(self.env)
         self.layout()
@@ -159,6 +158,10 @@ class Trainer:
             for k in range(SLOTS):
                 self.kind[E - script - (k + 1) * old : E - script - k * old] = k
             self.kind[E - script :] = SCRIPT
+            if self.a.facing:  # fewer once it is beaten
+                share = self.a.facing * (1.0 if self.s.get("turns_wr", 0.5) < 0.8 else 0.4)
+                end = E - script - SLOTS * old
+                self.kind[end - int(E * share) : end] = TURNS
         self.env.style[:] = 0
         self.scripted = np.nonzero(self.kind == SCRIPT)[0]
         self.deal(self.scripted)
@@ -167,6 +170,7 @@ class Trainer:
         both[:, 1] = self.kind == SELF
         self.mine = torch.from_numpy(np.nonzero(both.reshape(-1))[0]).to(D)
         self.theirs = [torch.from_numpy(np.nonzero(self.kind == k)[0] * 2 + 1).to(D) for k in range(SLOTS)]
+        self.turns = torch.from_numpy(np.nonzero(self.kind == TURNS)[0] * 2 + 1).to(D)
         self.practice()
         self.env.reset()
         self.h = torch.zeros(1, len(self.mine), N.MEMORY, device=D)
@@ -247,12 +251,14 @@ class Trainer:
                 mine, logp = self.actor.act(y.float(), o["mask"][self.mine])
                 self.h = h.float()
                 act[self.mine] = mine
-                for k, who in enumerate(self.theirs):
-                    if len(who):
-                        h = self.ho[k] * (~self.first[who]).float()[None, :, None]
-                        y, h = self.slots[k].step(*(o[n][who] for n in OBS[:3]), h)
-                        act[who] = self.slots[k].act(y.float(), o["mask"][who])[0]
+                for k, them in enumerate(self.theirs):
+                    if len(them):
+                        h = self.ho[k] * (~self.first[them]).float()[None, :, None]
+                        y, h = self.slots[k].step(*(o[n][them] for n in OBS[:3]), h)
+                        act[them] = self.slots[k].act(y.float(), o["mask"][them])[0]
                         self.ho[k] = h.float()
+            if len(self.turns):
+                act[self.turns] = self.say(o["mask"], self.turns)[0][self.turns]
             for k in ("vec", "near", "far", "mask", "aux"):
                 b[k][t] = o[k][self.mine].to(b[k].dtype)
             b["other"][t] = o["vec"][other].half()
@@ -310,6 +316,8 @@ class Trainer:
             elif k >= 0 and self.slot_id[k] >= 0:
                 p = self.pool[self.slot_id[k]]
                 p["wins"], p["games"] = p["wins"] * 0.995 + won[i], p["games"] * 0.995 + 1
+            elif k == TURNS:
+                self.s["turns_wr"] = self.s.get("turns_wr", 0.5) * 0.995 + 0.005 * won[i]
             elif k == SCRIPT:
                 s = int(e.style[i])
                 self.script_wr[s] += 0.02 * (won[i] - self.script_wr[s])
@@ -330,9 +338,9 @@ class Trainer:
         return said, torch.from_numpy(ok).to(D).view(-1).bool() & (mask.gather(1, said[:, 3:4])[:, 0] > 0)
 
     def copying(self, minutes: float):
-        """Learns only to do what the turn-based bot would, and in a fight (HANDS) or where that one has nothing to say
-        what the brain it began from would, so its fighting isn't wiped. Part of the players are played by these two,
-        the others by the learner itself, so it also hears what to do in the places its own mistakes lead to."""
+        """Learns only to do what the turn-based bot would, in fights too: a self-taught bot's own fighting is mostly random
+        presses, and copying those as well drowned the rest. Part of the players are played by it (where it has nothing to
+        say, in a fall, by the brain it began from), the others by the learner itself, so it also hears what to do in the places its own mistakes lead to."""
         hands = N.Actor(self.size).to(D).eval()
         hands.load_state_dict(self.actor.state_dict())
         e, T = self.env, self.a.steps
@@ -342,7 +350,7 @@ class Trainer:
         opt = torch.optim.Adam(self.actor.parameters(), lr=4e-4, eps=1e-5, fused=True)
         n, t0, turn = e.E * 2, time.time(), 0
         h, first = torch.zeros(1, n, N.MEMORY, device=D), torch.ones(n, dtype=torch.bool, device=D)
-        hh, where = h.clone(), e.match.arrays()["pos"]
+        hh = h.clone()
         shown = {"loss": 0.0, "same": 0.0, "n": 0}
         while time.time() - t0 < minutes * 60:
             self.heat.wait()
@@ -351,7 +359,8 @@ class Trainer:
             for g in opt.param_groups:
                 g["lr"] = 4e-4 * (1 - 0.8 * part)
             pick = torch.randperm(n, device=D)[:6144]
-            led = torch.from_numpy(self.rng.random(n) < 0.6 - 0.4 * part).to(D)  # by the turn-based bot, for this stretch
+            led = torch.zeros(n, dtype=torch.bool, device=D)
+            led[pick] = torch.from_numpy(self.rng.random(len(pick)) < 0.6 - 0.5 * part).to(D)  # by the turn-based bot, for this stretch
             rows = {k: [] for k in (*OBS, "said", "valid", "first")}
             h0 = h[:, pick].clone()
             for _ in range(T):
@@ -363,15 +372,10 @@ class Trainer:
                     y, hh = hands.step(*(o[k] for k in OBS[:3]), hh.float() * (~first).float()[None, :, None])
                     theirs = hands.act(y.float(), o["mask"])[0]
                 h = h.float()
-                near = torch.from_numpy(np.linalg.norm(where[:, 0] - where[:, 1], axis=1) < HANDS).to(D).repeat_interleave(2)
-                asked = torch.zeros(n, dtype=torch.bool, device=D)
-                asked[pick] = True
-                said = torch.where((valid & ~near)[:, None], said, theirs.long())
-                valid = asked
                 for k in OBS:
                     rows[k].append(o[k][pick])
                 rows["said"].append(said[pick]), rows["valid"].append(valid[pick]), rows["first"].append(first[pick])
-                act = torch.where((led & valid)[:, None], said, act)
+                act = torch.where(led[:, None], torch.where(valid[:, None], said, theirs.long()), act)
                 e.step(act.view(e.E, 2, 6).int().cpu().numpy())
                 first = torch.from_numpy(e.done).to(D).repeat_interleave(2) > 0
             x = {k: torch.stack(v) for k, v in rows.items()}
@@ -391,8 +395,8 @@ class Trainer:
             if turn % 10 == 0:
                 print(f"copying {time.time() - t0:.0f}s loss {shown['loss'] / shown['n']:.2f} ent {[round(v, 2) for v in ent.tolist()]} cpu {self.heat.now.get('CPU temperature')}", flush=True)
                 shown["loss"], shown["n"] = 0.0, 0
-            if turn % 60 == 0:
-                self.write(half(self.actor.state_dict()), self.dir / "copying.pt")
+            if turn % 30 == 0:
+                self.write({"actor": half(self.actor.state_dict()), "size": self.size}, self.dir / "copying.pt")
         self.ema.load_state_dict(self.actor.state_dict())
         self.optim()
         self.to_pool()
@@ -669,11 +673,13 @@ class Trainer:
                        "ends": ends.tolist(), "length_s": round(float(np.mean(lengths)) / 15, 1) if lengths else None,
                        "used": {k: round(float(v), 5) for k, v in zip(USE_NAMES, used / max(used.sum(), 1))},
                        "scripts": {NAMES[k]: round(v, 2) for k, v in self.script_wr.items() if k in SCRIPTS},
+                       "turns_wr": round(self.s.get("turns_wr", 0.5), 3),
                        "pool": [round(p["wins"] / max(p["games"], 1), 2) for p in self.pool[-8:]], "coef": [round(c, 5) for c in s["coef"]], **out}
                 self.log(row)
                 print(f"{row['hour']:.2f}h r{row['round']} {row['rate']:,}/s play {row['play']} learn {row['learn']} kl {out.get('kl', 0):.4f} "
                       f"ev {out['explained']:.2f} ent {[round(e, 2) for e in out.get('ent', [])]} caps {caps:.0f} ends {ends[1:].astype(int).tolist()} "
                       f"len {row['length_s']} cpu {row['cpu']} thr {row['threads']} scripts {' '.join(f'{v:.2f}' for v in row['scripts'].values())}"
+                      + (f" TURNS {row['turns_wr']:.2f}" if self.a.facing else "")
                       + (f" EXPLOITER {self.exploit_wr[0]:.2f}" if self.main is not None else ""), flush=True)
                 shown, began = time.time(), s["choices"]
                 used[:], ends[:], caps, lengths = 0, 0, 0.0, []
@@ -716,6 +722,7 @@ def main():
     p.add_argument("--along", type=float, default=0.0, help="begin as if this share of the run were over: for a brain that already plays well")
     p.add_argument("--also", nargs="*", default=[], help="more finished brains to play against")
     p.add_argument("--copy", type=float, default=0.0, help="minutes of only copying the turn-based bot, before it learns to win")
+    p.add_argument("--facing", type=float, default=0.0, help="share of the matches against the turn-based bot")
     p.add_argument("--advice", type=float, default=0.0, help="how much copying it still counts after that, at first")
     p.add_argument("--advice-until", type=float, default=0.4, help="share of the run after which its advice is gone")
     p.add_argument("--warm", type=int, default=0, help="rounds in which only the judge learns")
