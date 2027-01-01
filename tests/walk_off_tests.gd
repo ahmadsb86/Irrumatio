@@ -94,6 +94,7 @@ func test_an_enemy_hit_leads_to_the_spawn() -> bool:
 	t.player.health.current = 40.0
 	t.player.receive_knockback_rpc(Vector3(0, 3, 3))
 	await _fall()
+	await t.create_timer(PlayerHealth.RESPAWN_DELAY).timeout
 	t.check(_is_at_spawn(), "at its spawn (%s)" % t.player.global_position)
 	t.check(is_equal_approx(t.player.health.current, PlayerHealth.MAX_HEALTH), "with full health")
 	t.check(not t.player.movement.walk_off.hit_off, "and that hit is over")

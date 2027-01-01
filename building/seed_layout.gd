@@ -2,13 +2,15 @@ class_name SeedLayout
 extends RefCounted
 
 ## The starting arena every match loads with: the two spawn floors, at the
-## ends of a straight line along +X, each in a row of flag floors across it, and the mints beside it, with nothing in
+## ends of a straight line along +X, each in a row of flag floors across it, the mints
+## beside it and one over its middle, with nothing in
 ## between (players build the way across themselves). The host spawns on the first, every other peer on
 ## the last. Pure data and maths, no networking: every peer derives the same
 ## layout and spawn from the peer id (node name).
 
 ## Cells from one spawn floor to the other, both included. Longer = a longer race.
-const LINE_LENGTH := 24
+## Odd, so that one cell is the very middle.
+const LINE_LENGTH := 41
 const LINE_Y := -1
 ## How high above its spawn floor a player appears, so it drops onto it.
 const SPAWN_HEIGHT := 2.0
@@ -19,7 +21,10 @@ const FLAG_FLOORS := 5
 const FLAG_STEP := 2
 ## The mints on the host's half; the far half has the same, turned half a circle
 ## about the middle, so both teams have equally far to go.
-const HOST_MINTS: Array[Vector3] = [Vector3(5, LINE_Y, -5), Vector3(9, LINE_Y, 6)]
+const HOST_MINTS: Array[Vector3] = [Vector3(9, LINE_Y, -5), Vector3(16, LINE_Y, 6)]
+## One more in the very middle, a level above the spawns: whoever fights higher up there can
+## drop onto it.
+const CENTRE_MINT := Vector3(LINE_LENGTH / 2, LINE_Y + 1, 0)
 
 ## Dev runs only (the host + client smoke run): start with the old full line of
 ## floors between the spawns, so its scripted steps have ground to stand on.
@@ -46,6 +51,7 @@ static func mint_cells() -> Array[Vector3]:
 		for cell: Vector3 in HOST_MINTS:
 			out.append(cell)
 			out.append(Vector3(LINE_LENGTH - 1 - cell.x, cell.y, -cell.z))
+		out.append(CENTRE_MINT)
 	return out
 
 

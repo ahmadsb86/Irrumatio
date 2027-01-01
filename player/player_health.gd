@@ -10,9 +10,9 @@ extends RefCounted
 ## KNOCKBACK_MIN_MULTIPLIER, KNOCKBACK_MAX_MULTIPLIER.
 
 const MAX_HEALTH := 100.0
-## Seconds between dying (or scoring, or falling) and appearing at spawn.
-## The usual wait; `respawn_delay` is the one in force.
-const RESPAWN_DELAY := 3.0
+## Seconds between being killed or hit off and appearing at the spawn, with the shop open
+## (Haiqa, 2027-01-01). After a capture: MatchRules.capture_wait.
+const RESPAWN_DELAY := 2.0
 const HIT_DAMAGE := 40.0
 ## A punch, once the bat is thrown: weak.
 const FIST_DAMAGE := 5.0
@@ -20,9 +20,8 @@ const FIST_DAMAGE := 5.0
 const KNOCKBACK_MIN_MULTIPLIER := 1.2
 const KNOCKBACK_MAX_MULTIPLIER := 2.0
 
-## The wait in force. 0 for now: respawns are instant while Haiqa tries that out.
-## Put RESPAWN_DELAY here to turn the wait back on (buying time: MatchRules.buy_time).
-static var respawn_delay := 0.0
+## The wait in force. Replays and tests set their own.
+static var respawn_delay := RESPAWN_DELAY
 
 var current := MAX_HEALTH
 

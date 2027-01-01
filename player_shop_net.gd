@@ -24,6 +24,8 @@ const MORE_SLIDES := -1
 ## Server and owning peer.
 var credits := ShopRules.START_CREDITS
 var bricks := MatchRules.START_BRICKS
+## Server: payments from mints this match; only every PAYS_PER_BRICK-th brings bricks.
+var _mint_pays := 0
 ## Always true since everyone has the bat (Haiqa, 2026-12-31); set_wallet still carries it.
 var owns_bat := true
 ## Item id -> how many were bought but not yet spawned with.
@@ -73,7 +75,9 @@ func _add_slides(_count: int) -> void:
 ## Server only: a mint paid out, for the shop and for building.
 func _server_mint_paid() -> void:
 	credits += MatchRules.MINT_PAY
-	bricks += MatchRules.MINT_BRICKS
+	_mint_pays += 1
+	if _mint_pays % MatchRules.PAYS_PER_BRICK == 0:
+		bricks += MatchRules.MINT_BRICKS
 	_share_wallet()
 
 
@@ -108,6 +112,7 @@ func _server_piece_broken() -> void:
 func _server_reset_wallet() -> void:
 	credits = ShopRules.START_CREDITS
 	bricks = MatchRules.START_BRICKS
+	_mint_pays = 0
 	pending = {}
 	_share_wallet()
 	_server_clear_teleport_stock()

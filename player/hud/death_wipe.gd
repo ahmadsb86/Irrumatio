@@ -5,11 +5,9 @@ extends Control
 ## player waits to respawn, then slides away top-first to show the new view.
 ## Owning peer only; it only reads the local player's state and listens to
 ## PlayerMovement.respawned. It covers as soon as the respawn countdown starts
-## (a death, a point by anyone, or a fall), so after a point every player who
-## respawns gets it, not only the scorer. Falls start it as soon as you drop
+## (a death or a fall). Falls start it as soon as you drop
 ## below PlayerMovement.RESPAWN_Y, before the server answers. A respawn that
-## comes with no countdown runs the wipe over a still of the last frame. With
-## instant respawns (PlayerHealth.respawn_delay 0) nothing covers the view first:
+## comes with no countdown (a capture, a new match) isn't covered first:
 ## the spawn is there at once, under black that is already sliding away.
 
 const COVER_TIME := 0.12
@@ -23,7 +21,6 @@ enum State { IDLE, COVERING, COVERED, REVEALING }
 var _state := State.IDLE
 var _respawned := false
 var _covered_for := 0.0
-var _still: TextureRect
 var _black: ColorRect
 var _tween: Tween
 
@@ -35,13 +32,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_still = TextureRect.new()
-	_still.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_still.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_still.stretch_mode = TextureRect.STRETCH_SCALE
-	_still.visible = false
-	add_child(_still)
 	_black = ColorRect.new()
 	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_black.color = Color.BLACK
@@ -54,7 +44,7 @@ func _ready() -> void:
 func update(delta: float, player_position: Vector3, waiting: bool) -> void:
 	var fell := player_position.y < PlayerMovement.RESPAWN_Y and not _is_instant()
 	if _state == State.IDLE and (waiting or fell):
-		_cover(false)
+		_cover()
 	if _state == State.COVERED:
 		if not waiting:  # the buying time before a match is longer than any timeout
 			_covered_for += delta
@@ -66,10 +56,7 @@ func update(delta: float, player_position: Vector3, waiting: bool) -> void:
 func on_respawned() -> void:
 	_respawned = true
 	if _state == State.IDLE or _state == State.REVEALING:
-		if _is_instant():
-			_cut()
-		else:
-			_cover(true)
+		_cut()
 
 
 func _is_instant() -> bool:
@@ -86,16 +73,12 @@ func _cut() -> void:
 	_reveal(0.0)
 
 
-func _cover(freeze: bool) -> void:
+func _cover() -> void:
 	if _tween:
 		_tween.kill()
-	_respawned = _respawned and freeze
+	_respawned = false
 	_covered_for = 0.0
 	_state = State.COVERING
-	# The viewport still holds the last frame drawn before the respawn moved the camera.
-	if freeze and DisplayServer.get_name() != "headless":  # headless has no frame to read
-		_still.texture = ImageTexture.create_from_image(get_viewport().get_texture().get_image())
-		_still.visible = true
 	_black.visible = true
 	_black.position = Vector2.ZERO
 	_black.size = Vector2(size.x, 0.0)
@@ -105,8 +88,6 @@ func _cover(freeze: bool) -> void:
 
 
 func _on_covered() -> void:
-	_still.visible = false
-	_still.texture = null
 	_state = State.COVERED
 
 

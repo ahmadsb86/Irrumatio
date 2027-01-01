@@ -4,7 +4,7 @@ extends Node3D
 ## every peer that draws makes its own from the same seed, nothing is sent and nothing can
 ## be touched.
 
-const MIDDLE := Vector3(11.5, 0.0, 0.0)  ## The arena's.
+const MIDDLE := Vector3((SeedLayout.LINE_LENGTH - 1) * 0.5, 0.0, 0.0)  ## The arena's.
 const SEED := 21
 const COUNT := 13
 const RADIUS_MIN := 215.0

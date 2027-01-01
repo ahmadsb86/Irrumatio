@@ -46,6 +46,7 @@ sky_mode = 1
 script = ExtResource("4_guard")
 
 [node name="Landscape" parent="." unique_id=1966894993 instance=ExtResource("3_land")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, 0)
 
 [node name="Clouds" type="Node3D" parent="." unique_id=1738293584]
 script = ExtResource("5_clouds")

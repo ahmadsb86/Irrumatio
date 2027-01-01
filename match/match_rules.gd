@@ -19,8 +19,10 @@ const MINT_PAY := 3
 const MINT_PAY_TIME := 5.0 / 0.75
 ## Bricks pay for builds and nothing else, credits only for the shop. Everyone starts
 ## a match with this many, and each held mint pays this many beside its credits.
-const START_BRICKS := 100
+const START_BRICKS := 50
 const MINT_BRICKS := 1
+## ...but only with every second payment a player gets (Haiqa, 2027-01-01: half the builds).
+const PAYS_PER_BRICK := 2
 ## Bricks one floor or ramp costs in each BUILD_PRICE_STEP seconds of a match, and
 ## what breaking one pays then. The last price stays: more than mints pay in
 ## minutes, so from there on a new build is paid for by breaking one.
@@ -34,9 +36,11 @@ const TOUCH_ABOVE := 1.0
 const TEAMS := 2
 const NO_TEAM := -1
 
-## The buying time in force. 0 for now, like PlayerHealth.respawn_delay; put BUY_TIME
+## The buying time in force. 0 for now; put BUY_TIME
 ## here to turn it back on. Dev runs set their own.
 static var buy_time := 0.0
+## Seconds everyone waits after a capture: none, only a death has a wait. Dev runs set their own.
+static var capture_wait := 0.0
 
 
 ## What a build costs, and breaking one pays, this many seconds into a match.
